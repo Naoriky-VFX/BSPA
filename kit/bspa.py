@@ -1,0 +1,470 @@
+#!/usr/bin/env python3
+"""Família BSPA 5.0. Leituras locais sob demanda. Python 3.9+.
+Só o subcomando 'conectar --provar' chama outra ferramenta (Codex, Antigravity), e apenas quando você pede."""
+from __future__ import annotations
+from collections import deque
+from pathlib import Path
+import argparse
+import codecs
+import io
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent
+HEADERS = ("Objetivo", "Método e modo", "Limites", "Critérios", "Estado e versão",
+           "Decisões", "Evidências", "Pendências e próxima ação")
+
+# Indícios de erro e aviso. NEGACAO tira da linha os casos de 'zero erro' ("0 errors", "no failures",
+# "sem erros", "failed: 0") antes da busca, para eles não contarem como erro.
+ERROR = re.compile(r"\b(?:error(?:s)?|erro(?:s)?|fail(?:s|ed|ure|ures)?|falh(?:a|ou|as)|"
+                   r"fatal|exception|traceback|panic|assertionerror|critical|crítico|timeout)\b", re.I)
+WARNING = re.compile(r"\b(?:warn(?:ing|ings)?|aviso(?:s)?|alerta(?:s)?|atenção)\b", re.I)
+_ALVO = r"(?:errors?|erros?|failures?|falhas?|failed|warnings?|avisos?|alertas?)"
+NEGACAO = re.compile(r"\b(?:0|zero|no|sem|nenhum(?:a)?)\s+" + _ALVO + r"\b|\b" + _ALVO + r"\s*[:=]\s*0\b", re.I)
+ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
+
+# Dados sensíveis: esconde SÓ o valor, nunca a linha inteira (4.0 apagava a linha e o erro sumia junto).
+_CHAVE = (r"authorization|cookie|set-cookie|senha|password|passwd|pwd|secret|client[_-]?secret|"
+          r"access[_-]?token|refresh[_-]?token|token|api[_-]?key|chave[_-]?api|private[_-]?key")
+CHAVE_VALOR = re.compile(r"(?i)\b(" + _CHAVE + r")\b(\s*[\x22\x27]?\s*[=:]\s*[\x22\x27]?)([^\s\x22\x27,;&]+)")
+CABECALHO = re.compile(r"(?i)\b(bearer|basic)\s+([A-Za-z0-9._~+/=-]{8,})")
+PREFIXOS = re.compile(r"(?:sk-|sk_live_|gh[pousr]_|github_pat_|xox[bpa]-|AIza)[A-Za-z0-9_-]{8,}")
+URL_SENHA = re.compile(r"(://)[^ /:@]+:[^ /@]+@")
+PRIVSTART = re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----")
+PRIVEND = re.compile(r"-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----")
+OCULTO = "[oculto]"
+
+# Métodos: número, identificador estável e apelidos antigos aceitos.
+IDS = {"01": ("bspa",), "02": ("bspa_plus",), "03": ("bspa_plus_essencial", "bspa_plus_extenso"),
+       "04": ("bspa_mais_plus",), "05": ("bspa_om_plus",), "06": ("bspa_om_plus_mais",),
+       "07": ("bspa_om_plus_mais_multi_ia",), "08": ("bspa_om_plus_mais_multi_ia_mais",)}
+AUTONOMOS = ("03", "04", "05", "06")
+CATEGORIAS = ("G", "GE", "A", "AE")
+MODO_ANTIGO = {"N": "G", "A": "A", "E": "AE"}   # códigos da 4.0 continuam aceitos
+NATURAL = {"01": "G", "02": "G", "03": "A", "04": "A", "05": "A", "06": "AE"}
+
+
+def regras():
+    import json
+    return json.loads((ROOT/"regras.json").read_text(encoding="utf-8"))
+
+
+def categoria(valor):
+    v = str(valor).strip().upper()
+    v = MODO_ANTIGO.get(v, v) if v in ("N", "E") else v
+    if v not in CATEGORIAS:
+        raise argparse.ArgumentTypeError("Use G, GE, A ou AE (ou N, A, E da 4.0).")
+    return v
+
+
+def aplicar(mid, cat, data):
+    """Método e categoria finais, seguindo os pares do padrão BSPA (01/03, 02/04, 05/06)."""
+    if cat is None:
+        if mid in ("07", "08"):
+            raise ValueError("Para 07 e 08, escolha --categoria G, GE, A ou AE.")
+        return mid, NATURAL[mid], ""
+    rota = data["route"][mid]
+    if cat not in rota:
+        raise ValueError("A %s é equipe autônoma: use A ou AE. Para equipe com aprovação do plano, use 07 ou 08 com G." % mid)
+    final = rota[cat]
+    aviso = "" if final == mid else "%s com %s vira %s (padrão BSPA)." % (mid, data["categories"][cat]["name"], final)
+    return final, cat, aviso
+
+
+def teto(mid, modo=None):
+    """Teto de agentes ativos (None = variável). modo: categoria G/GE/A/AE ou N/A/E antigo."""
+    modo = MODO_ANTIGO.get(modo, modo) if modo in ("N", "E") else modo
+    if mid in ("01", "02", "03", "04"):
+        return 1
+    if mid == "05":
+        return None
+    if mid in ("06", "07"):
+        return 3
+    return 6 if modo in ("GE", "AE") else 9
+
+
+def niveis(mid, economico):
+    """Metas de palavras só dos níveis que existem no método (igual ao Seletor)."""
+    sub, coord, glob = (40, 70, 120) if economico else (60, 100, 180)
+    if mid == "08":
+        return [("subagente", sub), ("equipe", coord), ("registro global", glob)]
+    if mid in ("05", "06"):
+        return [("especialista", sub), ("registro global", glob)]
+    if mid == "07":
+        return [("retorno direto", sub), ("registro global", glob)]
+    return [("registro global", glob)]
+
+
+def numero_do_metodo(valor):
+    v = str(valor).strip().lower()
+    if v.isdigit() and 1 <= int(v) <= 8:
+        return v.zfill(2)
+    for num, nomes in IDS.items():
+        if v in nomes:
+            return num
+    raise argparse.ArgumentTypeError("Use 01 a 08 ou um identificador estável (ex.: bspa_mais_plus).")
+
+
+def local_path(arg):
+    path = Path(arg).resolve(strict=True)
+    try:
+        path.relative_to(Path.cwd().resolve())
+    except ValueError as exc:
+        raise ValueError("Use um arquivo dentro da pasta de trabalho atual.") from exc
+    if not path.is_file():
+        raise ValueError("Indique um arquivo de texto local.")
+    return path
+
+
+def source(path):
+    raw = path.open("rb")
+    start = raw.peek(512)[:512]
+    if start.startswith((codecs.BOM_UTF16_BE, codecs.BOM_UTF16_LE)):
+        enc = "utf-16"
+    elif b"\0" in start:
+        raw.close()
+        raise ValueError("Arquivo binário ou sem codificação reconhecida. Use UTF-8.")
+    else:
+        enc = "utf-8-sig"
+    return io.TextIOWrapper(raw, encoding=enc, errors="replace")
+
+
+def excerpt(s, cap):
+    if len(s) <= cap:
+        return s
+    return s[:cap-24] + " [...] " + s[-17:]
+
+
+def mascarar(linha):
+    """(linha com os valores sensíveis trocados por [oculto], quantos trechos foram escondidos)."""
+    n = 0
+    for padrao, troca in ((CHAVE_VALOR, lambda m: m.group(1) + m.group(2) + OCULTO),
+                          (CABECALHO, lambda m: m.group(1) + " " + OCULTO),
+                          (PREFIXOS, lambda m: OCULTO),
+                          (URL_SENHA, lambda m: m.group(1) + OCULTO + "@")):
+        linha, k = padrao.subn(troca, linha)
+        n += k
+    return linha, n
+
+
+def classificar(linha):
+    """'erro', 'aviso' ou ''. Os casos de 'zero erro' não contam."""
+    resto = NEGACAO.sub(" ", linha)
+    if ERROR.search(resto):
+        return "erro"
+    if WARNING.search(resto):
+        return "aviso"
+    return ""
+
+
+def summary(args):
+    path = local_path(args.arquivo)
+    cap = args.limite
+    first = []
+    last = deque(maxlen=cap)
+    warnings = deque(maxlen=cap)
+    tail = deque(maxlen=cap)
+    count = err = warn = hidden = 0
+    inkey = False
+    with source(path) as src:
+        for count, raw in enumerate(src, 1):
+            line = " ".join(ANSI.sub("", raw).split())
+            if PRIVSTART.search(line):
+                inkey = True
+            if inkey:
+                if PRIVEND.search(line):
+                    inkey = False
+                hidden += 1
+                line = "[trecho de chave privada omitido]"
+                tipo = ""
+            else:
+                tipo = classificar(line)          # classifica ANTES de esconder o dado sensível
+                line, n = mascarar(line)
+                if n:
+                    hidden += 1
+            if not line:
+                continue
+            item = (count, excerpt(line, args.largura))
+            tail.append(item)
+            if tipo == "erro":
+                err += 1
+                if len(first) < max(1, cap//3):
+                    first.append(item)
+                last.append(item)
+            elif tipo == "aviso":
+                warn += 1
+                warnings.append(item)
+    selected = {}
+    seen = set()
+
+    def add(items, repetir=False):
+        for n, line in items:
+            if len(selected) >= cap:
+                break
+            if n in selected or (line in seen and not repetir):
+                continue
+            seen.add(line)
+            selected[n] = line
+    add(first, repetir=True)
+    add(list(tail)[-2:])
+    add(reversed(last))
+    add(reversed(warnings))
+    add(reversed(tail))
+    code = args.codigo
+    tag = "não informado" if code is None else str(code) + (" (falha)" if code else " (saída zero)")
+    print(f"Linhas lidas: {count} | Exibidas: {len(selected)} | Código de origem: {tag}")
+    print(f"Indícios textuais de erro: {err} | Avisos: {warn} | Linhas com dado sensível escondido: {hidden}")
+    for n, line in sorted(selected.items()):
+        print(f"L{n} | {line}")
+    print("Recorte parcial. Verifique as linhas no original antes de concluir. Revise dados sensíveis.")
+    return 0 if code in (None, 0) else (code if 0 < code <= 255 else 1)
+
+
+ATIVOS = re.compile(r"(?i)\b(?:participantes\s+ativos|agentes\s+ativos|ativos)\s*[:=]?\s*(\d+)")
+
+
+def status(args):
+    path = local_path(args.arquivo)
+    if path.stat().st_size > 131072:
+        raise ValueError("Registro grande demais para revisão rápida. Preserve o original e separe os detalhes.")
+    with source(path) as src:
+        data = src.read()
+    n = len(data.split())
+    issues = []
+    if n > args.palavras:
+        issues.append(f"{n} palavras. Meta sugerida: {args.palavras}. Mova detalhes para referências.")
+    for label in HEADERS:
+        pattern = r"^[ \t]*(?:[-*][ \t]*)?" + re.escape(label) + r"[ \t]*:[ \t]*(.*)$"
+        hits = re.findall(pattern, data, re.I | re.M)
+        if len(hits) != 1 or not hits[0].strip() or hits[0].strip().startswith(("[", "<", "{")):
+            issues.append("Preencha uma vez, na mesma linha: " + label)
+    if args.metodo:
+        limite = teto(args.metodo, args.modo)
+        achado = ATIVOS.search(data)
+        if limite is not None and not achado:
+            issues.append("Informe 'ativos: N' em Estado e versão para conferir o teto do método %s." % args.metodo)
+        elif limite is not None and int(achado.group(1)) > limite:
+            issues.append("Ativos: %s. O teto do método %s%s é %d. Libere vagas antes de continuar."
+                          % (achado.group(1), args.metodo, "-" + args.modo if args.modo else "", limite))
+    if any(mascarar(line)[1] or PRIVSTART.search(line) for line in data.splitlines()):
+        issues.append("Revise possíveis dados sensíveis antes de compartilhar o registro.")
+    print(f"{n} palavras. Conferência de estrutura, sem validação dos fatos.")
+    if issues:
+        print("\n".join(issues))
+        return 1
+    print("Oito campos presentes. Confira o estado real, as versões e as evidências.")
+    return 0
+
+
+def count_words(args):
+    path = local_path(args.arquivo)
+    with source(path) as src:
+        n = len(src.read().split())
+    eco = args.perfil == "economico"
+    metas = {"subagente": 40 if eco else 60, "especialista": 40 if eco else 60, "retorno": 40 if eco else 60,
+             "equipe": 70 if eco else 100, "coordenacao": 70 if eco else 100, "global": 120 if eco else 180}
+    meta = metas[args.nivel]
+    print(f"{n} palavras | nível {args.nivel} | perfil {args.perfil} | meta {meta}.")
+    if n > meta:
+        print("Acima da meta. Mantenha objetivo, decisões, versão, provas e próxima ação; mova o resto para referências.")
+        return 1
+    print("Dentro da meta.")
+    return 0
+
+
+def method(args):
+    data = regras()
+    pedido = args.numero
+    mid, cat, aviso = aplicar(pedido, args.categoria, data)
+    print((ROOT/"NUCLEO.md").read_text(encoding="utf-8").strip()+"\n")
+    print((ROOT/"metodos"/(mid+".md")).read_text(encoding="utf-8").strip()+"\n")
+    nome = data["categories"][cat]["name"]
+    top = teto(mid, cat)
+    codigo = mid + ("-" + cat if mid in ("07", "08") or cat in ("GE", "AE") and mid not in ("06",) else "")
+    if aviso:
+        print(aviso)
+    print(f"{codigo} | {data['methods'][int(mid)-1]['name']} | {nome} | Claude Code com Opus | "
+          + ("teto conforme a necessidade." if top is None else f"teto de {top} ativo{'s' if top > 1 else ''}."))
+    print(data["categories"][cat]["policy"])
+    if mid == "08":
+        print("Cada coordenador (Claude, Codex, Antigravity) coordena até %s. Conte o Claude uma vez. Subagentes não delegam."
+              % ("um subagente" if top == 6 else "dois subagentes"))
+    if cat in ("A", "AE"):
+        print(data["autonomy"])
+    print(data["leader"])
+    print(data["plugins_rule"])
+    eco = cat in ("GE", "AE") or mid == "06"
+    print("Metas de resumo em palavras: " + ", ".join("%s %d" % (n, v) for n, v in niveis(mid, eco)) + ".")
+    tarefas = list(args.tarefa)
+    if args.projeto:
+        proj = {p[0]: p for p in data["projects"]}[args.projeto]
+        print(f"Projeto: {proj[1]}. Chaves típicas (pedidas no fim): {proj[6]}.")
+        tarefas += [t for t in proj[5] if t not in tarefas]
+    for tag, name, _, advice in data["topics"]:
+        if tag in tarefas:
+            print(name+" | "+advice)
+    print(data["final_review"])
+    return 0
+
+
+def suggest(args):
+    data = regras()
+    proj = {p[0]: p for p in data["projects"]}
+    if not args.projeto:
+        print("Tipos de projeto (use --projeto TIPO --tamanho pequeno|medio|grande):")
+        for p in data["projects"]:
+            print(f"  {p[0]:<11} {p[1]} | pequeno {p[3][0]}, médio {p[3][1]}, grande {p[3][2]}")
+        return 0
+    p = proj[args.projeto]
+    base = p[3][("pequeno", "medio", "grande").index(args.tamanho)]
+    print(f"{p[1]} ({args.tamanho}): indicada a {base} | {data['methods'][int(base)-1]['name']}. {p[4]}")
+    for cat in CATEGORIAS:
+        rota = data["route"][base]
+        if cat in rota:
+            final = rota[cat]
+            print(f"  {data['categories'][cat]['name']:<19} -> {final}" + ("" if final == base else " (par da %s)" % base))
+        else:
+            print(f"  {data['categories'][cat]['name']:<19} -> não se aplica (equipe autônoma); use 07 ou 08 com {cat}")
+    print("Qualquer metodologia serve para qualquer projeto; esta é só a sugestão de partida.")
+    print(f"Chaves típicas (pedidas no fim): {p[6]}.")
+    return 0
+
+
+def _rodar(cmd, timeout):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace")
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, str(exc)
+
+
+def achar(nome, extras):
+    """Procura o programa no PATH e depois nos lugares conhecidos de instalação."""
+    caminho = shutil.which(nome)
+    if caminho:
+        return caminho
+    for padrao in extras:
+        achados = sorted(Path.home().glob(padrao)) if not Path(padrao).is_absolute() else             sorted(Path(padrao).parent.glob(Path(padrao).name))
+        if achados:
+            return str(achados[-1])
+    return None
+
+
+def connect(args):
+    """Confere Claude Code, Codex e Antigravity. Com --provar, manda uma tarefa curta (consome um pouco de cota).
+    Codex responde pelo terminal ('codex exec'). O Antigravity IDE não devolve resposta no terminal: a tarefa é aberta
+    com 'antigravity-ide chat -m agent' e a resposta volta por arquivo, que o Claude lê."""
+    import os
+    import time
+    local = os.environ.get("LOCALAPPDATA", "")
+    codex = achar(args.codex, [".vscode/extensions/openai.chatgpt-*/bin/windows-x86_64/codex.exe",
+                               ".vscode/extensions/openai.chatgpt-*/bin/*/codex"])
+    agy = achar(args.antigravity, [".gemini/bin/agy.exe", ".gemini/bin/agy"]) or achar("antigravity-ide", [
+        str(Path(local) / "Programs" / "Antigravity IDE" / "bin" / "antigravity-ide.cmd")] if local else [])
+    claude = achar(args.claude, [])
+    ok_total = True
+    linhas = []
+    for nome, caminho in (("Claude Code", claude), ("Codex", codex), ("Antigravity", agy)):
+        if not caminho:
+            ok_total = False
+            linhas.append(f"{nome}: não encontrado. Instale ou indique o caminho (--{nome.split()[0].lower()}).")
+            continue
+        rc, saida = _rodar([caminho, "--version"], 30)
+        versao = " ".join(saida.split())[:60] if rc == 0 else "versão não informada"
+        linha = f"{nome}: instalado ({versao}) em {caminho}."
+        if args.provar and nome == "Codex":
+            rc, saida = _rodar([caminho, "exec", "Responda apenas a palavra BSPA-OK. Não altere arquivos."], args.tempo)
+            ok = rc == 0 and "BSPA-OK" in saida
+            ok_total &= ok
+            linha += " Prova: respondeu BSPA-OK." if ok else " Prova: falhou (%s)." % ("sem resposta" if rc is None else "código %s" % rc)
+        if args.provar and nome == "Antigravity":
+            alvo = Path.cwd() / "bspa-prova-antigravity.txt"
+            if alvo.exists():
+                alvo.unlink()
+            if Path(caminho).name.lower().startswith("agy"):
+                cmd = [caminho, "-p", "Responda apenas a palavra BSPA-OK. Não altere arquivos."]
+                rc, saida = _rodar(cmd, args.tempo)
+                ok = rc == 0 and "BSPA-OK" in saida
+            else:
+                _rodar([caminho, "chat", "-m", "agent", "-r",
+                        f"Crie o arquivo {alvo.name} nesta pasta contendo apenas BSPA-OK. Não altere mais nada."], 60)
+                fim = time.time() + args.tempo
+                while time.time() < fim and not alvo.exists():
+                    time.sleep(3)
+                ok = alvo.exists() and "BSPA-OK" in alvo.read_text(encoding="utf-8", errors="replace")
+            ok_total &= ok
+            linha += " Prova: BSPA-OK recebido." if ok else " Prova: sem BSPA-OK no tempo (confira a janela do Antigravity)."
+        linhas.append(linha)
+    print("\n".join(linhas))
+    if not args.provar:
+        print("Sem --provar: só conferi a instalação. A delegação real não foi testada.")
+    resultado = "completa" if ok_total and args.provar else "parcial"
+    print(f"Para o CHECKPOINT: conexão 07/08 {resultado}. Use a 08 completa só com as três provas aprovadas.")
+    return 0 if ok_total else 1
+
+
+def between(lo, hi):
+    def parse(value):
+        v = int(value)
+        if not lo <= v <= hi:
+            raise argparse.ArgumentTypeError(f"Use valor entre {lo} e {hi}.")
+        return v
+    return parse
+
+
+def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="acao", required=True)
+    m = sub.add_parser("metodo", help="Ler apenas o núcleo e a ficha selecionada.")
+    m.add_argument("numero", type=numero_do_metodo, help="01 a 08 ou identificador estável.")
+    temas = [t[0] for t in regras()["topics"]]
+    tipos = [p[0] for p in regras()["projects"]]
+    m.add_argument("--categoria", "--modo", type=categoria, help="G, GE, A ou AE (N, A, E da 4.0 também valem).")
+    m.add_argument("--modelo", choices=["opus"], type=str.lower, help="Sempre Opus. Fable só pelo pedido de permissão.")
+    m.add_argument("--projeto", choices=tipos, help="Tipo de projeto: acrescenta os assuntos e as chaves típicas.")
+    m.add_argument("--tarefa", action="append", choices=temas, default=[])
+    m.set_defaults(run=method)
+    g = sub.add_parser("sugerir", help="Sugerir a metodologia pelo tipo e tamanho do projeto.")
+    g.add_argument("--projeto", choices=tipos)
+    g.add_argument("--tamanho", choices=["pequeno", "medio", "grande"], default="medio")
+    g.set_defaults(run=suggest)
+    s = sub.add_parser("resumo", help="Selecionar indícios de erro, avisos e o final de um log local.")
+    s.add_argument("arquivo")
+    s.add_argument("--codigo", type=int, help="Código original do processo. Omita se desconhecido.")
+    s.add_argument("--limite", type=between(4, 100), default=12, help="Linhas de trecho, de 4 a 100.")
+    s.add_argument("--largura", type=between(60, 500), default=180, help="Caracteres por trecho.")
+    s.set_defaults(run=summary)
+    k = sub.add_parser("estado", help="Conferir o formato do registro de retomada e o teto de agentes.")
+    k.add_argument("arquivo", nargs="?", default="CHECKPOINT.md")
+    k.add_argument("--palavras", type=between(60, 1000), default=180)
+    k.add_argument("--metodo", type=numero_do_metodo, help="Confere 'ativos: N' contra o teto do método.")
+    k.add_argument("--categoria", "--modo", dest="modo", type=categoria)
+    k.set_defaults(run=status)
+    c = sub.add_parser("contar", help="Contar as palavras de um resumo e comparar com a meta do nível.")
+    c.add_argument("arquivo")
+    c.add_argument("--nivel", choices=["subagente", "especialista", "retorno", "equipe", "coordenacao", "global"],
+                   default="global")
+    c.add_argument("--perfil", choices=["padrao", "economico"], default="padrao")
+    c.set_defaults(run=count_words)
+    x = sub.add_parser("conectar", help="Conferir Claude Code, Codex e Antigravity antes da 07/08.")
+    x.add_argument("--provar", action="store_true",
+                   help="Manda uma tarefa curta ao Codex e ao Antigravity. Consome um pouco de cota. Só com autorização.")
+    x.add_argument("--claude", default="claude")
+    x.add_argument("--codex", default="codex")
+    x.add_argument("--antigravity", default="agy")
+    x.add_argument("--tempo", type=between(10, 600), default=120, help="Segundos de espera por prova.")
+    x.set_defaults(run=connect)
+    args = p.parse_args()
+    try:
+        return args.run(args)
+    except (OSError, ValueError) as exc:
+        print("Não foi possível concluir a leitura: "+str(exc), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>Família BSPA - 8 metodologias</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1600px; height: 820px; overflow: hidden; }
+  body { background: #08121F; font-family: "Space Grotesk", sans-serif; color: #E8F1F8; padding: 56px 64px; }
+  h1 { font-size: 40px; font-weight: 700; letter-spacing: -.02em; }
+  .lead { font-size: 19px; color: #9DB3C6; margin-top: 8px; }
+  .grupos { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 22px; margin-top: 40px; }
+  .grupo { border-top: 3px solid; padding-top: 14px; }
+  .grupo .nome { font-size: 17px; font-weight: 600; }
+  .grupo .desc { font-size: 14.5px; color: #8EA6BB; margin-top: 4px; height: 40px; line-height: 1.35; }
+  .met { background: #0D1D30; border: 1px solid #1C3550; border-radius: 14px; padding: 16px 18px; margin-top: 14px; }
+  .met .n { font-family: "IBM Plex Mono", monospace; font-size: 30px; font-weight: 500; }
+  .met .t { font-size: 17px; font-weight: 600; margin-top: 2px; }
+  .met .s { font-size: 14px; color: #9DB3C6; margin-top: 5px; line-height: 1.4; }
+  .cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; margin-top: 34px; }
+  .cat { border: 1px dashed #2A4A6A; border-radius: 12px; padding: 13px 16px; }
+  .cat b { font-family: "IBM Plex Mono", monospace; font-weight: 500; color: #29D7FF; margin-right: 8px; }
+  .cat span { font-size: 15.5px; font-weight: 600; }
+  .cat p { font-size: 13.5px; color: #8EA6BB; margin-top: 4px; line-height: 1.35; }
+  .rodape { position: absolute; left: 64px; bottom: 40px; font-family: "IBM Plex Mono", monospace; font-size: 14px; color: #6E8AA3; }
+  .rodape b { color: #29D7FF; font-weight: 500; }
+</style>
+</head>
+<body>
+  <h1>Família BSPA: oito metodologias, quatro categorias</h1>
+  <p class="lead">Escolha pelo tamanho do trabalho. O líder é sempre o Claude com Opus, e a revisão final é sempre dele.</p>
+
+  <div class="grupos">
+    <div class="grupo" style="border-color:#29D7FF">
+      <div class="nome">Um agente</div><div class="desc">o mesmo método, guiado ou autônomo</div>
+      <div class="met"><div class="n" style="color:#29D7FF">01</div><div class="t">BSPA</div><div class="s">Plano aprovado por você, execução e teste do uso principal.</div></div>
+      <div class="met"><div class="n" style="color:#29D7FF">03</div><div class="t">BSPA PLUS</div><div class="s">A 01 sem perguntas: planeja, executa e testa sozinho.</div></div>
+    </div>
+    <div class="grupo" style="border-color:#5FD3B0">
+      <div class="nome">Um agente com auditoria</div><div class="desc">sete fases, cada requisito conferido</div>
+      <div class="met"><div class="n" style="color:#5FD3B0">02</div><div class="t">BSPA+</div><div class="s">Especificação e plano aprovados, auditoria no fim.</div></div>
+      <div class="met"><div class="n" style="color:#5FD3B0">04</div><div class="t">BSPA+ PLUS</div><div class="s">A 02 sem perguntas, com registro de cada etapa.</div></div>
+    </div>
+    <div class="grupo" style="border-color:#F2A65A">
+      <div class="nome">Equipe</div><div class="desc">coordenador e especialistas</div>
+      <div class="met"><div class="n" style="color:#F2A65A">05</div><div class="t">BSPA-OM PLUS</div><div class="s">Especialistas por área, com revisão cruzada.</div></div>
+      <div class="met"><div class="n" style="color:#F2A65A">06</div><div class="t">BSPA-OM PLUS+</div><div class="s">A 05 econômica: até três agentes ativos.</div></div>
+    </div>
+    <div class="grupo" style="border-color:#A98BFF">
+      <div class="nome">Multi-IA</div><div class="desc">Claude, Codex e Antigravity</div>
+      <div class="met"><div class="n" style="color:#A98BFF">07</div><div class="t">MULTI-IA</div><div class="s">Claude lidera as outras duas IAs direto, sem subagentes.</div></div>
+      <div class="met"><div class="n" style="color:#A98BFF">08</div><div class="t">MULTI-IA+</div><div class="s">Três equipes, cada IA com seus subagentes. Até nove ativos.</div></div>
+    </div>
+  </div>
+
+  <div class="cats">
+    <div class="cat"><b>G</b><span>Guiado</span><p>Mostra o plano e espera a sua aprovação.</p></div>
+    <div class="cat"><b>GE</b><span>Guiado Econômico</span><p>Com aprovação e o menor gasto de cota possível.</p></div>
+    <div class="cat"><b>A</b><span>Autônomo</span><p>Faz tudo sem perguntar; pede as chaves de API só no fim.</p></div>
+    <div class="cat"><b>AE</b><span>Autônomo Econômico</span><p>Autônomo com menos agentes e resumos menores.</p></div>
+  </div>
+
+  <div class="rodape">Família BSPA <b>5.0</b> · criada por Evandro Tavares (Naoriky)</div>
+</body>
+</html>

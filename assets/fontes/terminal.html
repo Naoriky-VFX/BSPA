@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>Terminal BSPA</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1400px; height: 420px; overflow: hidden; background: #08121F; }
+  .janela { margin: 36px; height: 348px; border-radius: 14px; background: #0B1726; border: 1px solid #1C3550; overflow: hidden; }
+  .barra { height: 38px; background: #0F2033; display: flex; align-items: center; padding: 0 16px; gap: 8px; }
+  .barra i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .barra span { margin-left: 14px; font-family: "IBM Plex Mono", monospace; font-size: 13px; color: #6E8AA3; }
+  pre { font-family: "IBM Plex Mono", monospace; font-size: 17px; line-height: 1.65; color: #CFE0EE; padding: 22px 26px; white-space: pre-wrap; }
+  .p { color: #29D7FF; } .c { color: #F2E7A8; } .d { color: #7E97AD; } .ok { color: #5FD3B0; }
+</style>
+</head>
+<body>
+<div class="janela">
+  <div class="barra"><i style="background:#FF6B6B"></i><i style="background:#F2C14E"></i><i style="background:#5FD3B0"></i><span>kit · python bspa.py</span></div>
+<pre id="saida"></pre>
+</div>
+<script>
+  // a saída abaixo é real, copiada do comando rodado no kit
+  const saida = __SAIDA__;
+  document.getElementById('saida').innerHTML = saida;
+</script>
+</body>
+</html>

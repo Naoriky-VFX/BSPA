@@ -1,0 +1,758 @@
+{
+ "versao": "5.0",
+ "atualizado": "2026-12-15",
+ "regra": "Grátis = não pagar pelo plugin. Quem decide é a Claude (líder): escolhe pelo tipo de projeto (PROJETOS.md), instala só no escopo da pasta do projeto, testa e descarta o que não servir; anota no CHECKPOINT. Plugin que precisa de chave entra igual: no autônomo o agente deixa o lugar da chave marcado, testa com simulação e põe a chave na lista do fim. Nunca cria conta, compra crédito ou sobe de plano. Nos multi-IA, Codex e Antigravity não instalam nada: usam os conectores MCP que a Claude liberar.",
+ "plugins": [
+  {
+   "n": 1,
+   "tipo": "Web / visual",
+   "plugin": "Design",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01NihsByPfMrNrrZNJ71sjDZ",
+   "repo": "https://github.com/anthropics/knowledge-work-plugins",
+   "caminho": "design"
+  },
+  {
+   "n": 2,
+   "tipo": "Web / visual",
+   "plugin": "frontend-design",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_016WkCjDZNAp2VwfqCc2ys5r",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/frontend-design"
+  },
+  {
+   "n": 3,
+   "tipo": "Web / visual",
+   "plugin": "playground",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01PVxF6gp7yiXzE5esxW13JX",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/playground"
+  },
+  {
+   "n": 4,
+   "tipo": "Dados / dashboard",
+   "plugin": "dataviz",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "skill",
+   "obs": "skill dataviz já instalada no Claude"
+  },
+  {
+   "n": 5,
+   "tipo": "Testes no navegador",
+   "plugin": "playwright",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_015Hrgog4AiEPSVU1rzCeFXS",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "external_plugins/playwright"
+  },
+  {
+   "n": 6,
+   "tipo": "Testes no navegador",
+   "plugin": "Browser Use (modo local)",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01H22Hfe7tm4y5NQNffQ1i5H",
+   "repo": "https://github.com/browser-use/plugins",
+   "caminho": "browser-use"
+  },
+  {
+   "n": 7,
+   "tipo": "Celular",
+   "plugin": "Dart and Flutter",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01VHbvkDrppGneudyLzt8gRT",
+   "repo": "https://github.com/flutter/agent-plugins",
+   "caminho": null
+  },
+  {
+   "n": 8,
+   "tipo": "Celular",
+   "plugin": "expo",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01GeKBm9wT4TEFYH32DvEcVo",
+   "repo": "https://github.com/expo/skills",
+   "caminho": "plugins/expo"
+  },
+  {
+   "n": 9,
+   "tipo": "Código grande",
+   "plugin": "serena",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01ML1DrUm3ECMrF117PRqR2H",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "external_plugins/serena"
+  },
+  {
+   "n": 10,
+   "tipo": "Código grande",
+   "plugin": "LSP da linguagem (pyright, typescript, kotlin, swift)",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "plugins": [
+    "pyright-lsp",
+    "typescript-lsp",
+    "kotlin-lsp",
+    "swift-lsp"
+   ]
+  },
+  {
+   "n": 11,
+   "tipo": "Qualidade",
+   "plugin": "code-review",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01C6GUm4RjB18UXz4nswo3jR",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/code-review"
+  },
+  {
+   "n": 12,
+   "tipo": "Qualidade",
+   "plugin": "code-simplifier",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_0169Sn8x5BnKRTvikV8TUX3S",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/code-simplifier"
+  },
+  {
+   "n": 13,
+   "tipo": "Qualidade",
+   "plugin": "feature-dev",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01H2b1SNCyLiDAHuAwB9oyru",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/feature-dev"
+  },
+  {
+   "n": 14,
+   "tipo": "Qualidade",
+   "plugin": "pr-review-toolkit",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01HpFoxT4AXSomnsUsdNwNmJ",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/pr-review-toolkit"
+  },
+  {
+   "n": 15,
+   "tipo": "Segurança",
+   "plugin": "Security Guidance",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_016ydqnK7c6L5KkLtX7u9eZe",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/security-guidance"
+  },
+  {
+   "n": 16,
+   "tipo": "Segurança",
+   "plugin": "Claude Security plugin",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01MkFZwCXx2sgwCsYBY7hesv",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/claude-security"
+  },
+  {
+   "n": 17,
+   "tipo": "Automação / economia",
+   "plugin": "superpowers",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01EHy1YLV4sSFaCaZ5zowWX2",
+   "repo": "https://github.com/obra/superpowers",
+   "caminho": null
+  },
+  {
+   "n": 18,
+   "tipo": "Automação / economia",
+   "plugin": "hookify",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01DPj6zRvnrEDJmxQQxau3sh",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/hookify"
+  },
+  {
+   "n": 19,
+   "tipo": "Automação / economia",
+   "plugin": "session-report",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01NHhWgHyH3JsN1gtunxx458",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/session-report"
+  },
+  {
+   "n": 20,
+   "tipo": "Automação / economia",
+   "plugin": "claude-md-management",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01JG8UYsyjGG78nRUjqX4zDy",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/claude-md-management"
+  },
+  {
+   "n": 21,
+   "tipo": "Automação",
+   "plugin": "commit-commands",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_013tXApMKxxVX9WB2935CxEC",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/commit-commands"
+  },
+  {
+   "n": 22,
+   "tipo": "Automação",
+   "plugin": "skill-creator",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01AFwazU2BTWND9QztZYk5Lm",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/skill-creator"
+  },
+  {
+   "n": 23,
+   "tipo": "Automação",
+   "plugin": "ralph-loop",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01A12nLYcve5NkNi7GDoCFew",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "plugins/ralph-loop"
+  },
+  {
+   "n": 24,
+   "tipo": "Automação",
+   "plugin": "Desktop Commander",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01JTAeRBKz5qZmrFddrzgi1w",
+   "repo": "https://github.com/wonderwhy-er/desktopcommandermcp",
+   "caminho": "plugins/claude"
+  },
+  {
+   "n": 25,
+   "tipo": "Documentos",
+   "plugin": "document-skills",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01Ja4fp3VGuZJMGzj4ubp98K",
+   "repo": "https://github.com/anthropics/skills",
+   "caminho": null
+  },
+  {
+   "n": 26,
+   "tipo": "Documentação",
+   "plugin": "context7",
+   "revisado": true,
+   "chave_conta": "Funciona sem chave; chave grátis dá mais uso",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01TMFRmzYxAFEnvSDaES5sMX",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "external_plugins/context7"
+  },
+  {
+   "n": 27,
+   "tipo": "Documentação",
+   "plugin": "microsoft-docs",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01PqegdHovgt1xRQarhh9gSr",
+   "repo": "https://github.com/microsoftdocs/mcp",
+   "caminho": null
+  },
+  {
+   "n": 28,
+   "tipo": "Pesquisa web",
+   "plugin": "firecrawl",
+   "revisado": true,
+   "chave_conta": "scrape/search sem chave (com limite); resto com chave",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01BQKGRNrB73v7htZcidMUHU",
+   "repo": "https://github.com/firecrawl/firecrawl-claude-plugin",
+   "caminho": null
+  },
+  {
+   "n": 29,
+   "tipo": "Pesquisa web",
+   "plugin": "Exa",
+   "revisado": true,
+   "chave_conta": "Funciona sem chave (com limite)",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01HGtSnvRokiy8TtWCpGNbGQ",
+   "repo": "https://github.com/exa-labs/exa-mcp-server",
+   "caminho": null
+  },
+  {
+   "n": 30,
+   "tipo": "Pesquisa web",
+   "plugin": "Tavily",
+   "revisado": true,
+   "chave_conta": "Chave Tavily",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01DdMHVRVmDp4KxF6hNQRjrj",
+   "repo": "https://github.com/tavily-ai/skills",
+   "caminho": null
+  },
+  {
+   "n": 31,
+   "tipo": "Testes de IA",
+   "plugin": "DeepEval",
+   "revisado": true,
+   "chave_conta": "— (nuvem Confident AI é opcional)",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01BhaZwnvRLsEFWTWBcKovZ3",
+   "repo": "https://github.com/confident-ai/deepeval",
+   "caminho": null
+  },
+  {
+   "n": 32,
+   "tipo": "Banco de dados",
+   "plugin": "supabase",
+   "revisado": true,
+   "chave_conta": "Conta Supabase",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_018nsutC6TcBmEn1aMZx1WLp",
+   "repo": "https://github.com/supabase-community/supabase-plugin",
+   "caminho": null
+  },
+  {
+   "n": 33,
+   "tipo": "Banco de dados",
+   "plugin": "neon",
+   "revisado": true,
+   "chave_conta": "Conta Neon",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01WtMpZuoEUMdwTwV3oHf8rF",
+   "repo": "https://github.com/neondatabase/agent-skills",
+   "caminho": "plugins/neon-postgres"
+  },
+  {
+   "n": 34,
+   "tipo": "Banco de dados",
+   "plugin": "firebase",
+   "revisado": true,
+   "chave_conta": "Conta Google/Firebase",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01Bum4QJpVjX6cHrbAyyGsCR",
+   "repo": "https://github.com/anthropics/claude-plugins-official",
+   "caminho": "external_plugins/firebase"
+  },
+  {
+   "n": 35,
+   "tipo": "Banco de dados",
+   "plugin": "MongoDB Atlas",
+   "revisado": true,
+   "chave_conta": "Conta MongoDB",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01BS4FGHvueaEt3sRkoZuq9Z",
+   "repo": "https://github.com/mongodb/agent-skills",
+   "caminho": "plugins/mongodb-atlas"
+  },
+  {
+   "n": 36,
+   "tipo": "Banco de dados",
+   "plugin": "Prisma",
+   "revisado": true,
+   "chave_conta": "Conta Prisma (só para a parte na nuvem)",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_015pexE68skqmEKBnKhHG1xb",
+   "repo": "https://github.com/prisma/claude-plugin",
+   "caminho": null
+  },
+  {
+   "n": 37,
+   "tipo": "Publicar",
+   "plugin": "Vercel",
+   "revisado": true,
+   "chave_conta": "Conta Vercel",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01HCuQuLxGMRQ7ttHKH7bRYV",
+   "repo": "https://github.com/vercel/vercel-plugin",
+   "caminho": null
+  },
+  {
+   "n": 38,
+   "tipo": "Publicar",
+   "plugin": "Cloudflare",
+   "revisado": true,
+   "chave_conta": "Conta Cloudflare",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01MPG8MvUC7j7HBGBLof3HSP",
+   "repo": "https://github.com/cloudflare/skills",
+   "caminho": null
+  },
+  {
+   "n": 39,
+   "tipo": "Erros / uso",
+   "plugin": "sentry",
+   "revisado": true,
+   "chave_conta": "Conta Sentry",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01EQqFBo4Dpi1tnmDTkJXKLU",
+   "repo": "https://github.com/getsentry/plugin-claude",
+   "caminho": null
+  },
+  {
+   "n": 40,
+   "tipo": "Erros / uso",
+   "plugin": "posthog",
+   "revisado": true,
+   "chave_conta": "Conta PostHog",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_012ekFBTpAtGio1Cq2rof1yp",
+   "repo": "https://github.com/posthog/ai-plugin",
+   "caminho": null
+  },
+  {
+   "n": 41,
+   "tipo": "Jogos",
+   "plugin": "Unreal Engine Skills",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01PmEcZwv4mEjdZ5m6yd7Pkz",
+   "repo": "https://github.com/epicgames/unreal-engine-skills-for-claude-code-plugin",
+   "caminho": null
+  },
+  {
+   "n": 42,
+   "tipo": "Jogos",
+   "plugin": "Unity",
+   "revisado": true,
+   "chave_conta": "—",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_013nz3YHswfyrGivPmgdEwzf",
+   "repo": "https://github.com/unity-technologies/unity-agent-plugin",
+   "caminho": null
+  },
+  {
+   "n": 43,
+   "tipo": "Vídeo",
+   "plugin": "Remotion (remotion-dev)",
+   "revisado": false,
+   "chave_conta": "— (licença: ver regra 5)",
+   "origem": "github",
+   "repo": "https://github.com/remotion-dev/claude-code-plugin"
+  },
+  {
+   "n": 44,
+   "tipo": "Vídeo",
+   "plugin": "Notes-to-Video (Manim)",
+   "revisado": false,
+   "chave_conta": "README não lido: conferir de onde vem a voz",
+   "origem": "github",
+   "repo": "https://github.com/cymcymcymcym/notes-to-video"
+  },
+  {
+   "n": 45,
+   "tipo": "Vídeo: cortes",
+   "plugin": "lossless-cut",
+   "revisado": false,
+   "chave_conta": "—",
+   "origem": "github",
+   "repo": "https://github.com/mifi/lossless-cut"
+  },
+  {
+   "n": 46,
+   "tipo": "Vídeo: cortes",
+   "plugin": "auto-editor",
+   "revisado": false,
+   "chave_conta": "—",
+   "origem": "github",
+   "repo": "https://github.com/WyattBlue/auto-editor"
+  },
+  {
+   "n": 47,
+   "tipo": "Vídeo: cortes",
+   "plugin": "ffmpeg-skill",
+   "revisado": false,
+   "chave_conta": "— (README: sem nuvem, sem chave)",
+   "origem": "github",
+   "repo": "https://github.com/kajisho5/ffmpeg-skill"
+  },
+  {
+   "n": 48,
+   "tipo": "Vídeo: cortes",
+   "plugin": "openshorts",
+   "revisado": false,
+   "chave_conta": "Gemini (ElevenLabs e fal.ai opcionais)",
+   "origem": "github",
+   "repo": "https://github.com/mutonby/openshorts"
+  },
+  {
+   "n": 49,
+   "tipo": "Vídeo: cortes",
+   "plugin": "AI-Youtube-Shorts-Generator",
+   "revisado": false,
+   "chave_conta": "OpenAI ou Gemini",
+   "origem": "github",
+   "repo": "https://github.com/Anil-matcha/AI-Youtube-Shorts-Generator"
+  },
+  {
+   "n": 50,
+   "tipo": "Vídeo: cortes",
+   "plugin": "NarratoAI",
+   "revisado": false,
+   "chave_conta": "IA compatível com OpenAI",
+   "origem": "github",
+   "repo": "https://github.com/linyqh/NarratoAI"
+  },
+  {
+   "n": 51,
+   "tipo": "Vídeo: montagem",
+   "plugin": "hyperframes (HeyGen)",
+   "revisado": false,
+   "chave_conta": "— (o Studio na nuvem fica fora)",
+   "origem": "github",
+   "repo": "https://github.com/heygen-com/hyperframes"
+  },
+  {
+   "n": 52,
+   "tipo": "Vídeo: montagem",
+   "plugin": "OpenMontage",
+   "revisado": false,
+   "chave_conta": "Opcional (mais chaves = mais recursos)",
+   "origem": "github",
+   "repo": "https://github.com/OpenMontageInc/OpenMontage"
+  },
+  {
+   "n": 53,
+   "tipo": "Vídeo: montagem",
+   "plugin": "Concat",
+   "revisado": false,
+   "chave_conta": "— (modelos de voz e legenda baixados à parte)",
+   "origem": "github",
+   "repo": "https://github.com/jub0t/Concat"
+  },
+  {
+   "n": 54,
+   "tipo": "Vídeo: montagem",
+   "plugin": "openfilm",
+   "revisado": false,
+   "chave_conta": "README não detalhou: conferir",
+   "origem": "github",
+   "repo": "https://github.com/openfilm/openfilm"
+  },
+  {
+   "n": 55,
+   "tipo": "Vídeo: montagem",
+   "plugin": "herk-edit-kit",
+   "revisado": false,
+   "chave_conta": "Opcional (ElevenLabs/Kie.ai; Whisper local serve)",
+   "origem": "github",
+   "repo": "https://github.com/nateherkai/herk-edit-kit"
+  },
+  {
+   "n": 56,
+   "tipo": "Vídeo: análise",
+   "plugin": "rea-video",
+   "revisado": false,
+   "chave_conta": "— no modo só ferramentas; Gemini opcional",
+   "origem": "github",
+   "repo": "https://github.com/JuneYaooo/rea-video"
+  },
+  {
+   "n": 57,
+   "tipo": "Vídeo: gerar",
+   "plugin": "Kling AI",
+   "revisado": true,
+   "chave_conta": "Chave/créditos Kling",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01TsKNYfE2bmkGErm8m3xFFs",
+   "repo": "https://github.com/klingai-tech/claude-plugin",
+   "caminho": null
+  },
+  {
+   "n": 58,
+   "tipo": "Vídeo: gerar",
+   "plugin": "Runway Dev",
+   "revisado": true,
+   "chave_conta": "Chave/créditos Runway",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01XTLPfXcguvTz8SAUDAhwLw",
+   "repo": "https://github.com/runwayml/skills",
+   "caminho": "claude"
+  },
+  {
+   "n": 59,
+   "tipo": "Vídeo: cortes",
+   "plugin": "VideoDB",
+   "revisado": true,
+   "chave_conta": "Chave VideoDB",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01BEpM9JUPDqvH2wxjsXLa66",
+   "repo": "https://github.com/video-db/skills",
+   "caminho": null
+  },
+  {
+   "n": 60,
+   "tipo": "Vídeo: cortes",
+   "plugin": "AI Producer (OpusClip)",
+   "revisado": true,
+   "chave_conta": "Conta OpusClip",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01PSiASxygajiaTGc72Zvpzr",
+   "repo": "https://github.com/opus-pro/ai-producer-plugin",
+   "caminho": "plugins/aip"
+  },
+  {
+   "n": 61,
+   "tipo": "Vídeo: cortes",
+   "plugin": "Tella",
+   "revisado": true,
+   "chave_conta": "Conta Tella",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01NDg1PSgGVLDEsptfZvWX1H",
+   "repo": "https://github.com/tellahq/skills",
+   "caminho": null
+  },
+  {
+   "n": 62,
+   "tipo": "Web / visual",
+   "plugin": "Mobbin",
+   "revisado": true,
+   "chave_conta": "Conta Mobbin (a maior parte é assinatura)",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_013TbvxewBtubVSuBgdhbwTn",
+   "repo": "https://github.com/mobbin/skills",
+   "caminho": null
+  },
+  {
+   "n": 63,
+   "tipo": "Testes",
+   "plugin": "Cypress",
+   "revisado": true,
+   "chave_conta": "— (Cypress Cloud opcional)",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01H3Eq4h1wc6aoS1RW7JxYLm",
+   "repo": "https://github.com/cypress-io/ai-toolkit",
+   "caminho": null
+  },
+  {
+   "n": 64,
+   "tipo": "Erros / uso",
+   "plugin": "Datadog",
+   "revisado": true,
+   "chave_conta": "Conta Datadog",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_013o3WvNmLGQARbHrN7NwnKf",
+   "repo": "https://github.com/datadog-labs/claude-code-plugin",
+   "caminho": null
+  },
+  {
+   "n": 65,
+   "tipo": "Dados / dashboard",
+   "plugin": "BigQuery",
+   "revisado": true,
+   "chave_conta": "Conta Google Cloud",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01XkqjFVTzcYhMM7x5JdrUc6",
+   "repo": "https://github.com/gemini-cli-extensions/bigquery-data-analytics",
+   "caminho": null
+  },
+  {
+   "n": 66,
+   "tipo": "Publicar",
+   "plugin": "aws-amplify",
+   "revisado": true,
+   "chave_conta": "Conta AWS",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_0181PH1SZoUjgvUC7NNRHbzC",
+   "repo": "https://github.com/awslabs/agent-plugins",
+   "caminho": "plugins/aws-amplify"
+  },
+  {
+   "n": 67,
+   "tipo": "Pagamentos",
+   "plugin": "Stripe",
+   "revisado": true,
+   "chave_conta": "Conta Stripe (taxa só por venda)",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01CFsqYWU2wWxAdUeLYrd4jG",
+   "repo": "https://github.com/stripe/ai",
+   "caminho": "providers/claude/plugin"
+  },
+  {
+   "n": 68,
+   "tipo": "Qualidade",
+   "plugin": "CodeRabbit",
+   "revisado": true,
+   "chave_conta": "Conta CodeRabbit",
+   "origem": "catalogo",
+   "catalogo_id": "plugin_01RU1wohTaaFcjmELeetA5A4",
+   "repo": "https://github.com/coderabbitai/skills",
+   "caminho": null
+  },
+  {
+   "n": 69,
+   "tipo": "Vídeo: montagem",
+   "plugin": "video-shotcraft",
+   "revisado": false,
+   "chave_conta": "—",
+   "origem": "github",
+   "repo": "https://github.com/Vincentwei1021/video-shotcraft"
+  },
+  {
+   "reserva": true,
+   "tipo": "Vídeo",
+   "plugin": "peepshow",
+   "origem": "github",
+   "repo": "https://github.com/t0mtaylor/peepshow"
+  },
+  {
+   "reserva": true,
+   "tipo": "Vídeo",
+   "plugin": "ffmpeg-llm",
+   "origem": "github",
+   "repo": "https://github.com/rendi-api/ffmpeg-llm"
+  },
+  {
+   "reserva": true,
+   "tipo": "Vídeo",
+   "plugin": "watch-video",
+   "origem": "github",
+   "repo": "https://github.com/MarcinSufa/claude-watch-video"
+  }
+ ]
+}
