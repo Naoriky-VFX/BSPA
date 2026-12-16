@@ -1,0 +1,154 @@
+# BSPA Family 5.0: step-by-step guide
+
+This guide takes you from zero to your first project run with BSPA. It assumes you have used an AI coding agent before, but not BSPA.
+
+[Back to the README](../README.md) · [Leia em português](../README.pt-BR.md)
+
+---
+
+## 1. What you need
+
+| Tool | Needed for | How to check |
+|---|---|---|
+| Claude Code with Opus | every methodology (Opus is always the leader) | run `/model` inside Claude Code |
+| Python 3.9+ | the `bspa.py` terminal tool (optional) | `python --version` (on Windows, `py -3 --version`) |
+| Codex | methodologies 07 and 08 | `python bspa.py conectar` |
+| Antigravity | methodologies 07 and 08 | `python bspa.py conectar` |
+
+You do not need Codex or Antigravity for methodologies 01 to 06.
+
+## 2. Get the kit
+
+Download this repository (green **Code** button, then **Download ZIP**) or clone it:
+
+```bash
+git clone https://github.com/Naoriky-VFX/BSPA.git
+```
+
+Everything you need is in the `kit` folder. You do not have to copy it into your project.
+
+## 3. Your first project in five minutes
+
+1. Open Claude Code in your project folder.
+2. Attach `kit/BSPA_5_0.en.md` to the conversation.
+3. Type: **"Start a new project with the BSPA Family"**.
+4. Answer the three questions:
+   - **What do you want to build?** Describe it in your own words. Example: *"A booking system for a small clinic, with a patient area and an admin panel."*
+   - **Methodology.** The agent suggests one from the project type and size and explains why. Accept it or pick another.
+   - **Category.** Guided, Guided Economy, Autonomous or Autonomous Economy (see section 5).
+5. Say whether you want only the prompt or the full execution.
+
+That is it. If you chose a guided category, the agent shows you the plan before building anything.
+
+## 4. Choosing the methodology
+
+Think about the **size of the job**, not only the type.
+
+| If the job is... | Start with |
+|---|---|
+| Small and clear, one person could do it in a day | 01 (guided) or 03 (autonomous) |
+| Has many rules or requirements that must not be forgotten | 02 (guided) or 04 (autonomous) |
+| Has several fronts at once: screens, server, database, billing | 05, or 06 on a budget |
+| Large, and you want more than one AI on it | 07 (three agents) or 08 (three teams) |
+
+The README has a table with 40 project types and the suggested methodology for each size. When in doubt, pick the type "Other" and let the size decide.
+
+## 5. Choosing the category
+
+| Category | Choose it when |
+|---|---|
+| **Guided (G)** | You want to approve the plan before anything is built. |
+| **Guided Economy (GE)** | Same, but your quota is tight. |
+| **Autonomous (A)** | You want to describe the goal and come back to a finished project. |
+| **Autonomous Economy (AE)** | Same, with fewer agents at the same time to save quota. |
+
+Some combinations turn into another methodology. For example, 01 in Autonomous becomes 03, and 05 in Autonomous Economy becomes 06. The agent does this for you.
+
+**About API keys in autonomous mode:** the agent does not stop to ask for keys. It leaves a placeholder for each one (`.env.example`), tests with mocks and, at the end, gives you a list: which key, what it is for, where to get it and where to paste it.
+
+## 6. Running methodology 08 (Claude + Codex + Antigravity)
+
+1. Install Codex and Antigravity and sign in to both.
+2. In the `kit` folder, run:
+
+   ```bash
+   python bspa.py conectar
+   ```
+
+   It shows where it found each tool. It finds the Codex bundled with the VS Code extension and the Antigravity `agy` command line.
+3. With your permission, prove that each AI answers. This uses a small amount of quota:
+
+   ```bash
+   python bspa.py conectar --provar
+   ```
+
+4. Start the project as in section 3 and pick methodology 08.
+
+What happens next:
+
+- Claude (Opus) splits the project and gives each team its own writing area.
+- Each coordinator (Claude, Codex, Antigravity) opens up to two subagents (one in the economy categories).
+- Each team tests its own part. Claude merges everything and runs the integration test.
+- Opus runs the final review of the whole project before delivering.
+
+If one of the three AIs does not answer, the work continues in sequence and the run is logged as partial. BSPA never claims a full 08 without proof from all three tools.
+
+## 7. Long projects
+
+For jobs that span several sessions:
+
+- Copy `kit/CHECKPOINT.modelo.md` into your project as `CHECKPOINT.md`. The agent keeps it updated, so a new session can resume where the last one stopped.
+- Use `kit/TAREFA.modelo.md` to describe a task you want to hand off to a subagent or another AI.
+- Check the checkpoint format and the agent limit:
+
+  ```bash
+  python bspa.py estado CHECKPOINT.md --metodo 08 --categoria AE
+  ```
+
+## 8. Saving quota
+
+- Prefer the economy categories (GE, AE) when your quota is limited. They never cut the mandatory tests.
+- Never paste a whole log into the chat. Filter it first:
+
+  ```bash
+  python bspa.py resumo test.log --codigo 1
+  ```
+
+  It keeps only errors, warnings and the ending, and hides the value of passwords and keys. The original log is untouched.
+- Version 5.1 adds the **Script Engine**: every repetitive task (reading, waiting, checking) becomes a local script shared by all agents.
+
+## 9. Fable (the expensive model)
+
+Opus does almost everything. Fable is used only with your permission, when the same problem was not solved in three attempts through different approaches, or when the project is too large for Opus. The agent tells you what it tried, why it failed, why Fable would help and the cost warning. You decide.
+
+## 10. Terminal command reference
+
+The command names are in Portuguese. Here is what each one means:
+
+| Command | Meaning | What it does |
+|---|---|---|
+| `sugerir` | suggest | Lists the project types, or suggests a methodology with `--projeto` and `--tamanho` |
+| `metodo NN` | method | Prints the full instruction for a methodology, with `--categoria` (G, GE, A, AE) and `--projeto` |
+| `estado` | status | Checks a CHECKPOINT file and the agent limit |
+| `resumo` | summary | Filters a log down to errors, warnings and the ending |
+| `contar` | count | Compares a summary with the word target of its level |
+| `conectar` | connect | Finds Codex and Antigravity; `--provar` (prove) sends each one a short task |
+
+Sizes: `pequeno` (small), `medio` (medium), `grande` (large).
+
+## 11. FAQ
+
+**Does BSPA only work for the 40 project types?**
+No. The list is a starting point. Any project you can split into tasks and verify works, and "Other" covers the rest.
+
+**Do I need all three AIs?**
+Only for 07 and 08. Methodologies 01 to 06 run with Claude Code alone.
+
+**Can I use another model as the leader?**
+BSPA is designed around Claude Code with Opus as the leader and final reviewer. Other agents can follow the instruction, but the guarantees (final review, plugin choice, Fable rule) assume Opus.
+
+**Does the kit install anything or publish anything?**
+No. It never switches the model, installs plugins on its own, creates accounts, buys credits or publishes anything without your permission.
+
+**Can I use BSPA at my company?**
+For personal, study and non-profit use, yes, with credit. Commercial use needs written permission from the author. See [LICENSE](../LICENSE).
