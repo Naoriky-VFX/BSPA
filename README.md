@@ -152,6 +152,10 @@ python bspa.py conectar --provar                                 # prova real co
 
 O `bspa.py resumo` esconde o valor de senhas e chaves nos logs, mas essa proteção é parcial: revise antes de compartilhar qualquer log. Nenhum comando do kit envia dados para fora, a não ser o `conectar --provar`, e só quando você pede.
 
+## Licença
+
+Uso livre para fins pessoais, de estudo e sem fins lucrativos, com crédito ao autor. **Uso comercial proibido** sem autorização por escrito. Licença [CC BY-NC 4.0](LICENSE).
+
 ## Autor
 
 Criada por **Evandro Tavares (Naoriky)**, engenheiro de IA e desenvolvedor full stack.
