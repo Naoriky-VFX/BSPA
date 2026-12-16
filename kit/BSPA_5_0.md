@@ -40,6 +40,8 @@ Na 08, Guiado e Autônomo admitem três coordenadores e até dois subagentes por
 
 ## Tipo de projeto (ponto de partida)
 
+São 40 tipos. Se o projeto não estiver aqui, use "Outro": a sugestão vem só do tamanho.
+
 | Projeto | Pequeno | Médio | Grande |
 |---|---|---|---|
 | Site ou landing page | 01 | 01 | 03 |
@@ -58,6 +60,30 @@ Na 08, Guiado e Autônomo admitem três coordenadores e até dois subagentes por
 | Jogo | 04 | 05 | 08 |
 | Correção ou melhoria em projeto existente | 02 | 04 | 05 |
 | Sistema grande de empresa | 05 | 07 | 08 |
+| Loja virtual (e-commerce) | 04 | 05 | 08 |
+| Marketplace | 05 | 07 | 08 |
+| CRM e funil de vendas | 02 | 04 | 05 |
+| ERP ou gestão de empresa | 04 | 05 | 08 |
+| Sistema de agendamento | 02 | 04 | 05 |
+| Plataforma de cursos | 04 | 05 | 08 |
+| Base de conhecimento com IA | 04 | 06 | 08 |
+| Servidor MCP, plugin ou skill de IA | 03 | 04 | 05 |
+| Treino ou ajuste de modelo de IA | 02 | 04 | 06 |
+| Agente de voz ou telefone | 04 | 06 | 08 |
+| Chat de atendimento no site | 03 | 04 | 06 |
+| Coleta de dados de sites | 03 | 04 | 06 |
+| Pipeline de dados (ETL) | 02 | 04 | 05 |
+| Relatório ou análise de dados | 02 | 02 | 04 |
+| Planilhas e automação de escritório | 01 | 03 | 04 |
+| Servidor, Docker e publicação automática | 02 | 04 | 05 |
+| Auditoria de segurança do próprio sistema | 02 | 04 | 05 |
+| Migração de sistema antigo | 02 | 04 | 07 |
+| Refatoração grande de código | 04 | 05 | 07 |
+| Automação residencial e dispositivos (IoT) | 03 | 04 | 05 |
+| Design system e identidade visual | 01 | 03 | 05 |
+| Pesquisa e relatório técnico | 01 | 03 | 04 |
+| Conteúdo e marketing | 01 | 03 | 06 |
+| Outro (não está na lista) | 01 | 04 | 05 |
 
 A categoria escolhida ajusta a sugestão pela tabela de categorias. Exemplo: SaaS médio indica 05; com Autônomo Econômico, vira 06.
 

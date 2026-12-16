@@ -58,21 +58,54 @@ As categorias mudam o comportamento de qualquer uma delas:
 
 ## Qual usar no meu projeto?
 
-O kit sugere um ponto de partida pelo tipo e tamanho do projeto. É só sugestão: **qualquer metodologia serve para qualquer projeto**.
+A BSPA serve para **qualquer projeto que dê para dividir em tarefas e conferir se ficou certo**: sites, sistemas, IA, apps, dados, infraestrutura e até trabalho fora do código, como documentos, pesquisa e marketing.
 
-| Projeto | Pequeno | Médio | Grande |
-|---|---|---|---|
-| Site ou landing page | 01 | 01 | 03 |
-| Sistema web | 02 | 04 | 05 |
-| SaaS | 04 | 05 | 08 |
-| Dashboard | 02 | 02 | 04 |
-| Bot de WhatsApp ou agente de IA | 04 | 06 | 08 |
-| API, integração ou automação | 03 | 04 | 05 |
-| App de celular, Windows ou extensão | 03 | 04 | 05 |
-| Jogo | 04 | 05 | 08 |
-| Sistema grande de empresa | 05 | 07 | 08 |
+O kit sugere a metodologia de partida pelo tipo e pelo tamanho do projeto. São **40 tipos**, e o "Outro" cobre o que não estiver aqui. É só sugestão: qualquer metodologia serve para qualquer projeto.
 
-A tabela completa, com 16 tipos de projeto, está em [`kit/PROJETOS.md`](kit/PROJETOS.md).
+| Área | Projeto | Exemplos | Pequeno | Médio | Grande |
+|---|---|---|---|---|---|
+| **Sites, sistemas e negócios** | Site ou landing page | página de empresa, portfólio, página de vendas | 01 | 01 | 03 |
+|  | Sistema web | cadastro, agenda, controle interno com login | 02 | 04 | 05 |
+|  | SaaS | sistema por assinatura com login, planos e cobrança | 04 | 05 | 08 |
+|  | Dashboard | painel de indicadores, gráficos, relatórios | 02 | 02 | 04 |
+|  | Painel administrativo | painel para gerenciar um bot, loja ou sistema | 02 | 04 | 05 |
+|  | Loja virtual (e-commerce) | catálogo, carrinho, pagamento, frete | 04 | 05 | 08 |
+|  | Marketplace | vários vendedores, comissão, avaliações | 05 | 07 | 08 |
+|  | CRM e funil de vendas | clientes, contatos, etapas de venda, lembretes | 02 | 04 | 05 |
+|  | ERP ou gestão de empresa | estoque, financeiro, compras, notas | 04 | 05 | 08 |
+|  | Sistema de agendamento | clínica, salão, aulas, reservas | 02 | 04 | 05 |
+|  | Plataforma de cursos | aulas, alunos, progresso, certificados | 04 | 05 | 08 |
+|  | Design system e identidade visual | cores, componentes, padrão de telas | 01 | 03 | 05 |
+| **Inteligência artificial** | Bot de WhatsApp ou agente de IA | atendente, assistente, bot de grupo com painel | 04 | 06 | 08 |
+|  | Base de conhecimento com IA | IA que responde com base nos seus documentos | 04 | 06 | 08 |
+|  | Chat de atendimento no site | assistente de IA no canto do site | 03 | 04 | 06 |
+|  | Agente de voz ou telefone | atendente que fala, URA, assistente por áudio | 04 | 06 | 08 |
+|  | Servidor MCP, plugin ou skill de IA | ferramenta nova para o Claude, Codex ou outra IA | 03 | 04 | 05 |
+|  | Treino ou ajuste de modelo de IA | classificador, ajuste fino, avaliação de modelo | 02 | 04 | 06 |
+| **Apps e ferramentas** | App de celular | app Android, Flutter ou Expo | 03 | 04 | 05 |
+|  | App Windows ou desktop | programa instalável, ferramenta local | 03 | 04 | 05 |
+|  | Extensão ou ferramenta de programação | extensão do VS Code, CLI, plugin | 03 | 04 | 05 |
+|  | API, integração ou automação | API REST, webhook, fluxo no n8n, robô de rotina | 03 | 04 | 05 |
+|  | Automação residencial e dispositivos (IoT) | sensores, casa inteligente, painel de dispositivos | 03 | 04 | 05 |
+|  | Jogo | jogo 2D/3D, servidor de jogo | 04 | 05 | 08 |
+| **Dados** | Banco de dados e dados | modelagem, migração, importação, limpeza de dados | 02 | 02 | 04 |
+|  | Pipeline de dados (ETL) | buscar, limpar e gravar dados sozinho, em rotina | 02 | 04 | 05 |
+|  | Coleta de dados de sites | preços, notícias, catálogos (respeitando os termos do site) | 03 | 04 | 06 |
+|  | Relatório ou análise de dados | análise de planilhas, indicadores, estudo | 02 | 02 | 04 |
+|  | Planilhas e automação de escritório | planilhas inteligentes, macros, relatórios automáticos | 01 | 03 | 04 |
+| **Infraestrutura e manutenção** | Servidor, Docker e publicação automática | deploy, CI/CD, monitoramento, backup | 02 | 04 | 05 |
+|  | Auditoria de segurança do próprio sistema | revisão de código, senhas, permissões, dependências | 02 | 04 | 05 |
+|  | Migração de sistema antigo | trocar tecnologia, banco ou servidor sem perder dados | 02 | 04 | 07 |
+|  | Refatoração grande de código | organizar, modernizar ou dividir um código grande | 04 | 05 | 07 |
+|  | Correção ou melhoria em projeto existente | bug, refatoração, nova função num sistema que já existe | 02 | 04 | 05 |
+|  | Sistema grande de empresa | vários módulos, várias equipes, muitos arquivos | 05 | 07 | 08 |
+| **Conteúdo e documentos** | Documentos e apresentações | PDF, apostila, planilha, apresentação | 01 | 03 | 04 |
+|  | Vídeo | cortes automáticos, montagem, legendas, shorts | 03 | 03 | 06 |
+|  | Pesquisa e relatório técnico | comparar ferramentas, estudar um assunto, levantar dados | 01 | 03 | 04 |
+|  | Conteúdo e marketing | posts, roteiros, campanhas, textos de site | 01 | 03 | 06 |
+| **Qualquer outro** | Outro (não está na lista) | qualquer projeto que dê para dividir em tarefas e conferir | 01 | 04 | 05 |
+
+O motivo de cada sugestão e as chaves de API típicas de cada tipo estão em [`kit/PROJETOS.md`](kit/PROJETOS.md).
 
 ## Tutorial passo a passo
 
@@ -99,7 +132,7 @@ A tabela completa, com 16 tipos de projeto, está em [`kit/PROJETOS.md`](kit/PRO
 O `bspa.py` não precisa de nenhuma instalação além do Python 3.9 ou mais novo. Na pasta `kit`:
 
 ```bash
-python bspa.py sugerir                                  # lista os 16 tipos de projeto
+python bspa.py sugerir                                  # lista os 40 tipos de projeto
 python bspa.py sugerir --projeto saas --tamanho medio   # metodologia indicada e as 4 categorias
 python bspa.py metodo 05 --categoria AE --projeto saas  # instrução completa (aqui a 05 econômica vira 06)
 python bspa.py conectar                                 # confere se Claude, Codex e Antigravity estão instalados
@@ -127,6 +160,16 @@ python bspa.py conectar --provar                                 # prova real co
 4. **Integração.** Cada coordenador consolida os testes da sua área. O Claude junta as versões, resolve conflitos e roda o teste integrado.
 5. **Revisão final.** O Opus estuda o projeto inteiro, inclusive o que Codex, Antigravity e subagentes fizeram, e só então entrega.
 
+## Em construção: versão 5.1
+
+<p align="center">
+  <img src="assets/bspa-scripts.png" alt="Motor de Scripts BSPA: os agentes Claude, Codex e Antigravity pedem ao motor, e scripts locais (vigia, trecho, resumo, gerar, conferir, fila) fazem o trabalho braçal sem gastar cota" width="100%" />
+</p>
+
+- **Motor de Scripts em todas as metodologias.** Antes de ler, esperar, conferir ou repetir algo, o agente verifica se um script resolve. O script é criado uma vez e usado por todos os agentes, sem gastar cota. A IA fica com o que exige raciocínio.
+- **Metodologia 09 · Enxame.** Três equipes maiores (Claude, Codex e Antigravity) com até 15 agentes. Começa pequena e um script de fila libera mais agentes só quando há trabalho parado esperando. Nas categorias econômicas, até 9.
+- **Escritório visual.** Uma tela para ver os agentes trabalhando ao vivo, como robôs num escritório.
+
 ## O que vem no kit
 
 | Arquivo | Para quê |
@@ -136,7 +179,7 @@ python bspa.py conectar --provar                                 # prova real co
 | [`kit/bspa.py`](kit/bspa.py) | Ferramenta de terminal: sugerir, metodo, estado, resumo, contar, conectar. |
 | [`kit/NUCLEO.md`](kit/NUCLEO.md) | Regras que valem em todas as metodologias. |
 | [`kit/CATEGORIAS.md`](kit/CATEGORIAS.md) | As quatro categorias e os tetos de agentes. |
-| [`kit/PROJETOS.md`](kit/PROJETOS.md) | Os 16 tipos de projeto e a metodologia de partida. |
+| [`kit/PROJETOS.md`](kit/PROJETOS.md) | Os 40 tipos de projeto e a metodologia de partida. |
 | [`kit/metodos/`](kit/metodos) | Uma ficha por metodologia (01 a 08). |
 | [`kit/plugins.json`](kit/plugins.json) | 69 plugins com origem e tipo de chave, para o Claude escolher. |
 | [`kit/CHECKPOINT.modelo.md`](kit/CHECKPOINT.modelo.md) e [`kit/TAREFA.modelo.md`](kit/TAREFA.modelo.md) | Modelos para retomar projetos longos e delegar tarefas. |

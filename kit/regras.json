@@ -397,6 +397,415 @@
     "economia"
    ],
    "as de cada módulo"
+  ],
+  [
+   "loja",
+   "Loja virtual (e-commerce)",
+   "catálogo, carrinho, pagamento, frete",
+   [
+    "04",
+    "05",
+    "08"
+   ],
+   "Produto, estoque, pagamento e entrega precisam bater: equipe com revisão cruzada.",
+   [
+    "web",
+    "banco",
+    "pagamento",
+    "teste",
+    "publicar"
+   ],
+   "Stripe ou Mercado Pago, frete, hospedagem"
+  ],
+  [
+   "marketplace",
+   "Marketplace",
+   "vários vendedores, comissão, avaliações",
+   [
+    "05",
+    "07",
+    "08"
+   ],
+   "Muitos tipos de usuário e dinheiro passando por vários lados: várias frentes em paralelo.",
+   [
+    "web",
+    "banco",
+    "pagamento",
+    "teste",
+    "publicar"
+   ],
+   "pagamento com repasse, hospedagem, e-mail"
+  ],
+  [
+   "crm",
+   "CRM e funil de vendas",
+   "clientes, contatos, etapas de venda, lembretes",
+   [
+    "02",
+    "04",
+    "05"
+   ],
+   "Dados de clientes e regras de funil: a auditoria confere cada etapa.",
+   [
+    "web",
+    "banco",
+    "teste"
+   ],
+   "e-mail ou WhatsApp, se integrar"
+  ],
+  [
+   "erp",
+   "ERP ou gestão de empresa",
+   "estoque, financeiro, compras, notas",
+   [
+    "04",
+    "05",
+    "08"
+   ],
+   "Módulos que dependem uns dos outros: equipe e teste integrado.",
+   [
+    "web",
+    "banco",
+    "dados",
+    "teste"
+   ],
+   "as de cada módulo (nota fiscal, banco, e-mail)"
+  ],
+  [
+   "agenda",
+   "Sistema de agendamento",
+   "clínica, salão, aulas, reservas",
+   [
+    "02",
+    "04",
+    "05"
+   ],
+   "Horários e conflitos de agenda: requisitos claros e auditoria.",
+   [
+    "web",
+    "banco",
+    "api",
+    "teste"
+   ],
+   "Google Agenda, WhatsApp ou e-mail, se integrar"
+  ],
+  [
+   "cursos",
+   "Plataforma de cursos",
+   "aulas, alunos, progresso, certificados",
+   [
+    "04",
+    "05",
+    "08"
+   ],
+   "Vídeo, pagamento e área do aluno são frentes separadas.",
+   [
+    "web",
+    "banco",
+    "pagamento",
+    "video"
+   ],
+   "pagamento, hospedagem de vídeo"
+  ],
+  [
+   "rag",
+   "Base de conhecimento com IA",
+   "IA que responde com base nos seus documentos",
+   [
+    "04",
+    "06",
+    "08"
+   ],
+   "Ler, dividir, indexar e responder são etapas separadas: rendem com equipe.",
+   [
+    "ia",
+    "dados",
+    "busca",
+    "banco"
+   ],
+   "chave do modelo de IA e de embeddings"
+  ],
+  [
+   "mcp",
+   "Servidor MCP, plugin ou skill de IA",
+   "ferramenta nova para o Claude, Codex ou outra IA",
+   [
+    "03",
+    "04",
+    "05"
+   ],
+   "Entrada e saída definidas pelo protocolo: um agente autônomo testa cada ferramenta.",
+   [
+    "ia",
+    "api",
+    "teste"
+   ],
+   "as do serviço conectado"
+  ],
+  [
+   "ml",
+   "Treino ou ajuste de modelo de IA",
+   "classificador, ajuste fino, avaliação de modelo",
+   [
+    "02",
+    "04",
+    "06"
+   ],
+   "Experimento caro: plano aprovado e consumo controlado.",
+   [
+    "ia",
+    "dados",
+    "economia"
+   ],
+   "GPU na nuvem, se precisar"
+  ],
+  [
+   "voz",
+   "Agente de voz ou telefone",
+   "atendente que fala, URA, assistente por áudio",
+   [
+    "04",
+    "06",
+    "08"
+   ],
+   "Voz, cérebro e integração com telefone são frentes separadas.",
+   [
+    "ia",
+    "api",
+    "teste"
+   ],
+   "voz (ElevenLabs ou OpenAI) e telefonia"
+  ],
+  [
+   "chatsite",
+   "Chat de atendimento no site",
+   "assistente de IA no canto do site",
+   [
+    "03",
+    "04",
+    "06"
+   ],
+   "Escopo fechado: um agente faz e testa as conversas.",
+   [
+    "ia",
+    "web",
+    "api"
+   ],
+   "chave do modelo de IA"
+  ],
+  [
+   "coleta",
+   "Coleta de dados de sites",
+   "preços, notícias, catálogos (respeitando os termos do site)",
+   [
+    "03",
+    "04",
+    "06"
+   ],
+   "Muitas páginas e repetição: autonomia com scripts e consumo controlado.",
+   [
+    "dados",
+    "busca",
+    "api"
+   ],
+   "API de coleta ou proxy, se o site exigir"
+  ],
+  [
+   "pipeline",
+   "Pipeline de dados (ETL)",
+   "buscar, limpar e gravar dados sozinho, em rotina",
+   [
+    "02",
+    "04",
+    "05"
+   ],
+   "Dado errado se espalha: auditoria de cada etapa do fluxo.",
+   [
+    "dados",
+    "banco",
+    "teste"
+   ],
+   "acesso às fontes e ao destino"
+  ],
+  [
+   "relatorio",
+   "Relatório ou análise de dados",
+   "análise de planilhas, indicadores, estudo",
+   [
+    "02",
+    "02",
+    "04"
+   ],
+   "Os números precisam ser conferidos com a origem.",
+   [
+    "dados",
+    "docs"
+   ],
+   "acesso aos dados"
+  ],
+  [
+   "planilha",
+   "Planilhas e automação de escritório",
+   "planilhas inteligentes, macros, relatórios automáticos",
+   [
+    "01",
+    "03",
+    "04"
+   ],
+   "Entrega que você quer ver: guiado no pequeno, autônomo no grande.",
+   [
+    "docs",
+    "dados",
+    "planejamento"
+   ],
+   "Google ou Microsoft, se integrar"
+  ],
+  [
+   "infra",
+   "Servidor, Docker e publicação automática",
+   "deploy, CI/CD, monitoramento, backup",
+   [
+    "02",
+    "04",
+    "05"
+   ],
+   "Mexe no que está no ar: plano aprovado e teste antes e depois.",
+   [
+    "publicar",
+    "teste",
+    "planejamento"
+   ],
+   "acesso ao servidor ou à nuvem"
+  ],
+  [
+   "seguranca",
+   "Auditoria de segurança do próprio sistema",
+   "revisão de código, senhas, permissões, dependências",
+   [
+    "02",
+    "04",
+    "05"
+   ],
+   "Só no seu sistema e com autorização: auditoria item por item.",
+   [
+    "busca",
+    "teste"
+   ],
+   "nenhuma; acesso apenas ao próprio sistema"
+  ],
+  [
+   "migracao",
+   "Migração de sistema antigo",
+   "trocar tecnologia, banco ou servidor sem perder dados",
+   [
+    "02",
+    "04",
+    "07"
+   ],
+   "Difícil de desfazer: plano aprovado, cópia de segurança e conferência dos dados.",
+   [
+    "banco",
+    "busca",
+    "teste"
+   ],
+   "acesso ao sistema antigo e ao novo"
+  ],
+  [
+   "refatoracao",
+   "Refatoração grande de código",
+   "organizar, modernizar ou dividir um código grande",
+   [
+    "04",
+    "05",
+    "07"
+   ],
+   "Muitos arquivos com o mesmo objetivo: equipe com áreas separadas e testes.",
+   [
+    "busca",
+    "teste",
+    "economia"
+   ],
+   "as que o projeto já usa"
+  ],
+  [
+   "iot",
+   "Automação residencial e dispositivos (IoT)",
+   "sensores, casa inteligente, painel de dispositivos",
+   [
+    "03",
+    "04",
+    "05"
+   ],
+   "Software e dispositivo precisam conversar: teste com o aparelho real.",
+   [
+    "api",
+    "teste"
+   ],
+   "conta da plataforma dos dispositivos"
+  ],
+  [
+   "design",
+   "Design system e identidade visual",
+   "cores, componentes, padrão de telas",
+   [
+    "01",
+    "03",
+    "05"
+   ],
+   "Visual que você aprova: guiado no pequeno; equipe no grande.",
+   [
+    "web",
+    "docs"
+   ],
+   "nenhuma"
+  ],
+  [
+   "pesquisa",
+   "Pesquisa e relatório técnico",
+   "comparar ferramentas, estudar um assunto, levantar dados",
+   [
+    "01",
+    "03",
+    "04"
+   ],
+   "Fontes e conclusões conferidas, com a data de cada informação.",
+   [
+    "pesquisa",
+    "docs"
+   ],
+   "opcional: Tavily ou Exa"
+  ],
+  [
+   "marketing",
+   "Conteúdo e marketing",
+   "posts, roteiros, campanhas, textos de site",
+   [
+    "01",
+    "03",
+    "06"
+   ],
+   "Muitas peças parecidas: autonomia econômica no volume.",
+   [
+    "docs",
+    "pesquisa",
+    "video"
+   ],
+   "redes sociais, só para publicar"
+  ],
+  [
+   "outro",
+   "Outro (não está na lista)",
+   "qualquer projeto que dê para dividir em tarefas e conferir",
+   [
+    "01",
+    "04",
+    "05"
+   ],
+   "Sem tipo definido: a sugestão vem só do tamanho. A família serve para qualquer projeto.",
+   [
+    "teste"
+   ],
+   "as que o projeto pedir"
   ]
  ],
  "sizes": {

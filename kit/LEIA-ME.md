@@ -4,7 +4,7 @@ O manual completo está no PDF que acompanha o kit.
 
 ## O que mudou da 4.0 para a 5.0
 
-- **Tipo de projeto:** o kit sugere a metodologia pelo tipo e tamanho do projeto (16 tipos, em PROJETOS.md). A sugestão é só o ponto de partida, porque qualquer metodologia serve para qualquer projeto.
+- **Tipo de projeto:** o kit sugere a metodologia pelo tipo e tamanho do projeto (40 tipos, em PROJETOS.md, mais "Outro" para o que não estiver na lista). A sugestão é só o ponto de partida, porque qualquer metodologia serve para qualquer projeto.
 - **Quatro categorias em todas as metodologias:** Guiado, Guiado Econômico, Autônomo e Autônomo Econômico (CATEGORIAS.md). Os pares do padrão BSPA continuam: 01/03 e 02/04 (guiado e autônomo), 05/06 (equipe e equipe econômica).
 - **Autônomo de verdade:** faz todo o código e toda a escrita sem perguntar nada. As chaves de API são pedidas só no fim, com o sistema pronto.
 - **Opus é o líder, sempre.** O Fable saiu das escolhas e só entra com o pedido de permissão (três tentativas sem resolver o mesmo problema ou projeto grande demais).
@@ -23,7 +23,7 @@ O manual completo está no PDF que acompanha o kit.
 Na pasta do kit (no Windows, use py -3 se python não abrir):
 
 ~~~powershell
-python bspa.py sugerir                                  # lista os 16 tipos de projeto
+python bspa.py sugerir                                  # lista os 40 tipos de projeto
 python bspa.py sugerir --projeto saas --tamanho medio   # metodologia indicada e as 4 categorias
 python bspa.py metodo 05 --categoria AE --projeto saas  # 05 econômica vira 06; regras, plugins e chaves típicas
 python bspa.py metodo 01 --categoria A                  # 01 autônoma vira 03
