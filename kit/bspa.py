@@ -54,9 +54,33 @@ MODO_ANTIGO = {"N": "G", "A": "A", "E": "AE"}   # códigos da 4.0 continuam acei
 NATURAL = {"01": "G", "02": "G", "03": "A", "04": "A", "05": "A", "06": "AE"}
 
 
+# Idioma da saída: --en em qualquer posição do comando ou BSPA_LANG=en. Vale para metodo, sugerir, estado e contar.
+EN = os.environ.get("BSPA_LANG", "").lower().startswith("en")
+if "--en" in sys.argv:
+    sys.argv.remove("--en")
+    EN = True
+
+
+def tr(pt, en):
+    return en if EN else pt
+
+
 def regras():
     import json
-    return json.loads((ROOT/"regras.json").read_text(encoding="utf-8"))
+    data = json.loads((ROOT/"regras.json").read_text(encoding="utf-8"))
+    if EN and "en" in data:
+        data.update(data["en"])
+    return data
+
+
+def ler_kit(*partes):
+    """Lê um arquivo do kit; em inglês usa a versão .en.md quando ela existe."""
+    alvo = ROOT.joinpath(*partes)
+    if EN:
+        en = alvo.with_name(alvo.stem + ".en.md")
+        if en.exists():
+            alvo = en
+    return alvo.read_text(encoding="utf-8").strip()
 
 
 def categoria(valor):
@@ -79,7 +103,7 @@ def aplicar(mid, cat, data):
     if cat not in rota:
         raise ValueError("A %s é equipe autônoma: use A ou AE. Para equipe com aprovação do plano, use 07 ou 08 com G." % mid)
     final = rota[cat]
-    aviso = "" if final == mid else "%s com %s vira %s (padrão BSPA)." % (mid, data["categories"][cat]["name"], final)
+    aviso = "" if final == mid else tr("%s com %s vira %s (padrão BSPA).", "%s with %s becomes %s (BSPA default).") % (mid, data["categories"][cat]["name"], final)
     return final, cat, aviso
 
 
@@ -102,12 +126,12 @@ def niveis(mid, economico):
     """Metas de palavras só dos níveis que existem no método (igual ao Seletor)."""
     sub, coord, glob = (40, 70, 120) if economico else (60, 100, 180)
     if mid in MULTI and MULTI[mid][1]:
-        return [("subagente", sub), ("equipe", coord), ("registro global", glob)]
+        return [(tr("subagente", "subagent"), sub), (tr("equipe", "team"), coord), (tr("registro global", "global record"), glob)]
     if mid in ("05", "06"):
-        return [("especialista", sub), ("registro global", glob)]
+        return [(tr("especialista", "specialist"), sub), (tr("registro global", "global record"), glob)]
     if mid in MULTI:
-        return [("retorno direto", sub), ("registro global", glob)]
-    return [("registro global", glob)]
+        return [(tr("retorno direto", "direct return"), sub), (tr("registro global", "global record"), glob)]
+    return [(tr("registro global", "global record"), glob)]
 
 
 def numero_do_metodo(valor):
@@ -263,11 +287,12 @@ def status(args):
                           % (achado.group(1), args.metodo, "-" + args.modo if args.modo else "", limite))
     if any(mascarar(line)[1] or PRIVSTART.search(line) for line in data.splitlines()):
         issues.append("Revise possíveis dados sensíveis antes de compartilhar o registro.")
-    print(f"{n} palavras. Conferência de estrutura, sem validação dos fatos.")
+    print(tr(f"{n} palavras. Conferência de estrutura, sem validação dos fatos.", f"{n} words. Structure check only; facts are not validated."))
     if issues:
         print("\n".join(issues))
         return 1
-    print("Oito campos presentes. Confira o estado real, as versões e as evidências.")
+    print(tr("Oito campos presentes. Confira o estado real, as versões e as evidências.",
+             "All eight fields present. Check the real state, the versions and the evidence."))
     return 0
 
 
@@ -279,11 +304,13 @@ def count_words(args):
     metas = {"subagente": 40 if eco else 60, "especialista": 40 if eco else 60, "retorno": 40 if eco else 60,
              "equipe": 70 if eco else 100, "coordenacao": 70 if eco else 100, "global": 120 if eco else 180}
     meta = metas[args.nivel]
-    print(f"{n} palavras | nível {args.nivel} | perfil {args.perfil} | meta {meta}.")
+    print(tr(f"{n} palavras | nível {args.nivel} | perfil {args.perfil} | meta {meta}.",
+             f"{n} words | level {args.nivel} | profile {args.perfil} | target {meta}."))
     if n > meta:
-        print("Acima da meta. Mantenha objetivo, decisões, versão, provas e próxima ação; mova o resto para referências.")
+        print(tr("Acima da meta. Mantenha objetivo, decisões, versão, provas e próxima ação; mova o resto para referências.",
+                 "Above the target. Keep goal, decisions, version, evidence and next action; move the rest to references."))
         return 1
-    print("Dentro da meta.")
+    print(tr("Dentro da meta.", "Within the target."))
     return 0
 
 
@@ -291,35 +318,41 @@ def method(args):
     data = regras()
     pedido = args.numero
     mid, cat, aviso = aplicar(pedido, args.categoria, data)
-    print((ROOT/"NUCLEO.md").read_text(encoding="utf-8").strip()+"\n")
-    print((ROOT/"metodos"/(mid+".md")).read_text(encoding="utf-8").strip()+"\n")
+    print(ler_kit("NUCLEO.md")+"\n")
+    print(ler_kit("metodos", mid+".md")+"\n")
     nome = data["categories"][cat]["name"]
     top = teto(mid, cat)
     codigo = mid + ("-" + cat if mid in MULTI or cat in ("GE", "AE") and mid not in ("06",) else "")
     if aviso:
         print(aviso)
-    print(f"{codigo} | {data['methods'][int(mid)-1]['name']} | {nome} | Claude Code com Opus | "
-          + ("teto conforme a necessidade." if top is None else f"teto de {top} ativo{'s' if top > 1 else ''}."))
+    print(f"{codigo} | {data['methods'][int(mid)-1]['name']} | {nome} | " + tr("Claude Code com Opus | ", "Claude Code with Opus | ")
+          + (tr("teto conforme a necessidade.", "cap as needed.") if top is None
+             else tr(f"teto de {top} ativo{'s' if top > 1 else ''}.", f"cap of {top} active agent{'s' if top > 1 else ''}.")))
     print(data["categories"][cat]["policy"])
     if mid in MULTI:
         ias, subs = MULTI[mid]
         fora = [x for x in ("Codex", "Antigravity", "OpenCode") if x not in ias]
-        print("Equipe desta execução: %s, com o Claude como líder. Trabalhe só com essas IAs%s."
-              % (" + ".join(ias), ("; não chame " + " nem ".join(fora)) if fora else ""))
+        print(tr("Equipe desta execução: %s, com o Claude como líder. Trabalhe só com essas IAs%s.",
+                 "Team for this run: %s, with Claude as leader. Work only with these AIs%s.")
+              % (" + ".join(ias), (tr("; não chame ", "; do not call ") + tr(" nem ", " or ").join(fora)) if fora else ""))
         if subs:
-            print("Cada coordenador (%s) coordena até %s. Conte o Claude uma vez. Subagentes não delegam."
-                  % (", ".join(ias), "um subagente" if cat in ("GE", "AE") else "dois subagentes"))
-        print("Antes de distribuir: python bspa.py conectar --metodo %s" % mid)
+            eco1 = cat in ("GE", "AE")
+            print(tr("Cada coordenador (%s) coordena até %s. Conte o Claude uma vez. Subagentes não delegam.",
+                     "Each coordinator (%s) handles up to %s. Count Claude once. Subagents do not delegate.")
+                  % (", ".join(ias), tr("um subagente" if eco1 else "dois subagentes", "one subagent" if eco1 else "two subagents")))
+        print(tr("Antes de distribuir: ", "Before handing out work: ") + "python bspa.py conectar --metodo %s --provar%s"
+              % (mid, " --subagentes" if subs else ""))
     if cat in ("A", "AE"):
         print(data["autonomy"])
     print(data["leader"])
     print(data["plugins_rule"])
     eco = cat in ("GE", "AE") or mid == "06"
-    print("Metas de resumo em palavras: " + ", ".join("%s %d" % (n, v) for n, v in niveis(mid, eco)) + ".")
+    print(tr("Metas de resumo em palavras: ", "Summary targets in words: ") + ", ".join("%s %d" % (n, v) for n, v in niveis(mid, eco)) + ".")
     tarefas = list(args.tarefa)
     if args.projeto:
         proj = {p[0]: p for p in data["projects"]}[args.projeto]
-        print(f"Projeto: {proj[1]}. Chaves típicas (pedidas no fim): {proj[6]}.")
+        print(tr(f"Projeto: {proj[1]}. Chaves típicas (pedidas no fim): {proj[6]}.",
+                 f"Project: {proj[1]}. Typical keys (asked at the end): {proj[6]}."))
         tarefas += [t for t in proj[5] if t not in tarefas]
     for tag, name, _, advice in data["topics"]:
         if tag in tarefas:
@@ -332,24 +365,30 @@ def suggest(args):
     data = regras()
     proj = {p[0]: p for p in data["projects"]}
     if not args.projeto:
-        print("Tipos de projeto (use --projeto TIPO --tamanho pequeno|medio|grande):")
+        print(tr("Tipos de projeto (use --projeto TIPO --tamanho pequeno|medio|grande):",
+                 "Project types (use --projeto TYPE --tamanho pequeno|medio|grande = small|medium|large):"))
         for p in data["projects"]:
-            print(f"  {p[0]:<11} {p[1]} | pequeno {p[3][0]}, médio {p[3][1]}, grande {p[3][2]}")
+            print(f"  {p[0]:<11} {p[1]} | " + tr(f"pequeno {p[3][0]}, médio {p[3][1]}, grande {p[3][2]}",
+                                                   f"small {p[3][0]}, medium {p[3][1]}, large {p[3][2]}"))
         return 0
     p = proj[args.projeto]
     base = p[3][("pequeno", "medio", "grande").index(args.tamanho)]
-    print(f"{p[1]} ({args.tamanho}): indicada a {base} | {data['methods'][int(base)-1]['name']}. {p[4]}")
+    tam = data["sizes"][args.tamanho].lower()
+    print(f"{p[1]} ({tam}): " + tr("indicada a ", "suggested ") + f"{base} | {data['methods'][int(base)-1]['name']}. {p[4]}")
     for cat in CATEGORIAS:
         rota = data["route"][base]
         if cat in rota:
             final = rota[cat]
-            print(f"  {data['categories'][cat]['name']:<19} -> {final}" + ("" if final == base else " (par da %s)" % base))
+            print(f"  {data['categories'][cat]['name']:<19} -> {final}" + ("" if final == base else tr(" (par da %s)", " (pair of %s)") % base))
         else:
-            print(f"  {data['categories'][cat]['name']:<19} -> não se aplica (equipe autônoma); use 07 a 12 com {cat}")
+            print(f"  {data['categories'][cat]['name']:<19} -> " + tr(f"não se aplica (equipe autônoma); use 07 a 12 com {cat}",
+                                                                      f"does not apply (autonomous team); use 07 to 12 with {cat}"))
     if base in ("07", "08"):
-        print("  Sem o Codex: 09 ou 10 (Claude + Antigravity). Com o OpenCode: 11 ou 12 (Claude + Antigravity + OpenCode).")
-    print("Qualquer metodologia serve para qualquer projeto; esta é só a sugestão de partida.")
-    print(f"Chaves típicas (pedidas no fim): {p[6]}.")
+        print(tr("  Sem o Codex: 09 ou 10 (Claude + Antigravity). Com o OpenCode: 11 ou 12 (Claude + Antigravity + OpenCode).",
+                 "  Without Codex: 09 or 10 (Claude + Antigravity). With OpenCode: 11 or 12 (Claude + Antigravity + OpenCode)."))
+    print(tr("Qualquer metodologia serve para qualquer projeto; esta é só a sugestão de partida.",
+             "Any methodology works for any project; this is only the suggested starting point."))
+    print(tr(f"Chaves típicas (pedidas no fim): {p[6]}.", f"Typical keys (asked at the end): {p[6]}."))
     return 0
 
 
@@ -905,7 +944,7 @@ def between(lo, hi):
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
-    p = argparse.ArgumentParser(description=__doc__)
+    p = argparse.ArgumentParser(description=__doc__, epilog="--en (ou BSPA_LANG=en): saída em inglês em metodo, sugerir, estado e contar.")
     sub = p.add_subparsers(dest="acao", required=True)
     m = sub.add_parser("metodo", help="Ler apenas o núcleo e a ficha selecionada.")
     m.add_argument("numero", type=numero_do_metodo, help="01 a 12 ou identificador estável.")
@@ -979,7 +1018,7 @@ def main():
     try:
         return args.run(args)
     except (OSError, ValueError) as exc:
-        print("Não foi possível concluir a leitura: "+str(exc), file=sys.stderr)
+        print(tr("Não foi possível concluir a leitura: ", "Could not finish: ")+str(exc), file=sys.stderr)
         return 2
 
 

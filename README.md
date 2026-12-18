@@ -235,17 +235,17 @@ The kit suggests a starting methodology from the project type and size. There ar
 `bspa.py` needs nothing but Python 3.9 or newer. Inside the `kit` folder:
 
 ```bash
-python bspa.py sugerir                                  # list the 40 project types
-python bspa.py sugerir --projeto saas --tamanho medio   # suggested methodology and the 4 categories
-python bspa.py metodo 05 --categoria AE --projeto saas  # full instruction (here economy 05 becomes 06)
-python bspa.py conectar                                 # check whether Claude, Codex and Antigravity are installed
+python bspa.py sugerir --en                                  # list the 40 project types
+python bspa.py sugerir --projeto saas --tamanho medio --en   # suggested methodology and the 4 categories
+python bspa.py metodo 05 --categoria AE --projeto saas --en  # full instruction (here economy 05 becomes 06)
+python bspa.py conectar                                      # check whether Claude, Codex, Antigravity and OpenCode are installed
 ```
 
 <p align="center">
-  <img src="assets/terminal.png" alt="Real output of python bspa.py sugerir --projeto saas --tamanho medio" width="100%" />
+  <img src="assets/terminal.en.png" alt="Real output of python bspa.py sugerir --projeto saas --tamanho medio --en" width="100%" />
 </p>
 
-> The command names and output are in Portuguese (`sugerir` = suggest, `metodo` = method, `conectar` = connect, `pequeno/medio/grande` = small/medium/large).
+> Add `--en` (or set `BSPA_LANG=en`) for English output in `sugerir`, `metodo`, `estado` and `contar`. The command names stay in Portuguese: `sugerir` = suggest, `metodo` = method, `conectar` = connect, `pequeno/medio/grande` = small/medium/large.
 
 ## How multi-AI works
 

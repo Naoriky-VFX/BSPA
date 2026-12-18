@@ -234,7 +234,7 @@ O `bspa.py` não precisa de nenhuma instalação além do Python 3.9 ou mais nov
 python bspa.py sugerir                                  # lista os 40 tipos de projeto
 python bspa.py sugerir --projeto saas --tamanho medio   # metodologia indicada e as 4 categorias
 python bspa.py metodo 05 --categoria AE --projeto saas  # instrução completa (aqui a 05 econômica vira 06)
-python bspa.py conectar                                 # confere se Claude, Codex e Antigravity estão instalados
+python bspa.py conectar                                 # confere se Claude, Codex, Antigravity e OpenCode estão instalados
 ```
 
 <p align="center">

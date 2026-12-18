@@ -20,11 +20,11 @@ The full manual is in the PDF that comes with the kit. Portuguese version: [LEIA
 
 ## From the terminal (Python 3.9+)
 
-In the kit folder (on Windows, use py -3 if python does not open). The command names are in Portuguese: `sugerir` = suggest, `metodo` = method, `estado` = state, `resumo` = summary, `contar` = count, `conectar` = connect, `equipe` = team, `escritorio` = office; sizes `pequeno/medio/grande` = small/medium/large.
+In the kit folder (on Windows, use py -3 if python does not open). Add `--en` anywhere in the command (or set `BSPA_LANG=en`) for English output in `sugerir`, `metodo`, `estado` and `contar`; `metodo --en` reads the English sheets (NUCLEO.en.md, metodos/NN.en.md). The command names are in Portuguese: `sugerir` = suggest, `metodo` = method, `estado` = state, `resumo` = summary, `contar` = count, `conectar` = connect, `equipe` = team, `escritorio` = office; sizes `pequeno/medio/grande` = small/medium/large.
 
 ~~~powershell
 python bspa.py sugerir                                  # list the 40 project types
-python bspa.py sugerir --projeto saas --tamanho medio   # suggested methodology and the 4 categories
+python bspa.py sugerir --projeto saas --tamanho medio --en  # suggested methodology and the 4 categories, in English
 python bspa.py metodo 05 --categoria AE --projeto saas  # economy 05 becomes 06; rules, plugins and typical keys
 python bspa.py metodo 01 --categoria A                  # autonomous 01 becomes 03
 python bspa.py metodo 08 --categoria A --tarefa video
