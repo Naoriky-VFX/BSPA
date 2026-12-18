@@ -222,14 +222,11 @@ data = {
  "leader": leader,
  "final_review": final_review,
  "plugins_rule": plugins_rule,
- "multi_rule": ("Multi-IA, regras do teste real (18/12): 1) o líder começa este projeto numa conversa nova, só dele, "
+ "multi_rule": ("Multi-IA, regras confirmadas no teste real: 1) o líder começa este projeto numa conversa nova, só dele, "
                 "porque reler uma conversa longa a cada passo multiplica o gasto; 2) antes de soltar as equipes, mostre ao "
                 "programador como o resultado vai ficar e o que fica de fora (ex.: imagens reais ou desenhadas) e só siga com o ok; "
                 "3) abra cada equipe com python bspa.py equipe --ia NOME --tarefa @arquivo.md (a janela mostra o código mudando); "
-                "nas metodologias com subagentes use --ajudantes N, que manda a IA usar a ferramenta de subagentes dela "
-                "(Codex: spawn_agent; Antigravity: invoke_subagent; OpenCode: subagent) e mostra cada ajudante no escritório; "
-                "4) conferência visual por prints: no máximo 2 rodadas por equipe; 5) antes do projeto, prove a equipe com "
-                "python bspa.py conectar --metodo NN --provar --subagentes."),
+                "4) conferência visual por prints: no máximo 2 rodadas por equipe."),
  "opencode_rule": ("OpenCode: use sempre o DeepSeek V4.1 Flash grátis do OpenCode Zen (opencode/deepseek-v4.1-flash-free); "
                    "no plano OpenCode Go, opencode-go/deepseek-v4.1-flash. Troque de modelo só se eu pedir. "
                    "Para abrir a equipe: python bspa.py equipe --ia opencode (aceita --modelo)."),
@@ -323,3 +320,83 @@ linhas += ["", "AI teams: where the table says 07 or 08 (Claude + Codex + Antigr
 linhas += ["", "The plugins for each subject are in FERRAMENTAS.en.md and plugins.json. Claude, the project leader, picks and installs them."]
 (KIT / "PROJETOS.en.md").write_text("\n".join(linhas) + "\n", encoding="utf-8")
 print("ok PROJETOS.en.md")
+
+# regras.json "en": the same data in English, used by the Selector's EN mode (and by bspa.py --en).
+import re as _re
+_ferr = (KIT / "FERRAMENTAS.en.md").read_text(encoding="utf-8")
+DICA_EN = {m.group(2): m.group(3).strip() for m in _re.finditer(r"^- \*\*(.+?)\*\* \(`(\w+)`\) \| (.+)$", _ferr, _re.M)}
+REGEX_EN = {"web": "website|landing|page|browser|ui", "dados": "chart|graph|kpi|metrics|report|analytics",
+            "banco": "database|db|table", "teste": "test|review|quality|audit", "android": "mobile|app store|ios",
+            "busca": "refactor|large codebase|many files|legacy", "api": "integration|automation|rest",
+            "pesquisa": "research|search the web|scraping|news", "video": "video|clip|editing|subtitle|shorts",
+            "docs": "document|spreadsheet|slides|presentation|word|excel", "jogo": "game", "publicar": "deploy|hosting|publish|production|monitor",
+            "pagamento": "payment|billing|subscription|checkout", "ia": "agent|ai|chatbot|llm|prompt",
+            "economia": "context|logs?|tokens?|quota|memory", "planejamento": "automation|workflow|plugins?|hooks|routine"}
+METODOS_EN = [
+ ("Guided", "One agent. You approve the plan before it runs.",
+  "Present a short specification and a verifiable plan. Wait for the plan to be approved. Carry out what was approved, test the main flow and report the observed result."),
+ ("Guided with audit", "One agent through the seven phases. You approve the specification and the plan. The agent audits the delivery.",
+  "Follow the seven phases. Get approval for the specification and the plan. Link each requirement to its evidence. Fix serious failures and confirm the fixes before delivery."),
+ ("Autonomous essentials", "One agent decides the details, does everything without asking and tests the main result.",
+  "Work alone. Record the assumptions, make a short plan and carry it out without asking. Validate the main use, fix failures and deliver objective evidence."),
+ ("Autonomous with audit", "One agent runs the seven phases without asking and keeps resume records.",
+  "Run the seven phases alone, without approvals. Update the record at each phase. Audit the criteria, fix serious failures and revisit the hypothesis after three attempts without progress."),
+ ("Specialist team", "A coordinator splits the work among specialists and organizes cross-review.",
+  "Coordinate specialists as needed. Split independent tasks, define owners and contracts, run cross-review and validate the integrated delivery."),
+ ("Team with usage control", "A team of one to three active agents, counting the coordinator.",
+  "Start alone. Respect the global cap of three active agents, including the coordinator. Share only what is needed, reuse valid evidence and keep the essential tests."),
+ ("Coordination across AIs", "Claude leads up to three agents in total (Claude, Codex, Antigravity), on a single level, without subagents.",
+  "Run a direct team with Claude Code in the lead. Use up to three active agents in total, without inner teams. Follow the chosen category and test the integration."),
+ ("Coordination of three teams", "Claude leads three teams: its own, Codex's and Antigravity's, each with its own subagents.",
+  "Keep Claude as global and local leader. Codex and Antigravity coordinate only their own subagents. Respect the category cap, isolate writing and validate the three deliveries."),
+ ("Claude and Antigravity", "Claude leads Antigravity: two agents in total, a single level, no subagents.",
+  "Run a pair with Claude Code in the lead and Antigravity as executor. Use at most two active agents, without subagents. Antigravity receives closed tasks with a writing area of its own, and Claude checks before accepting. Follow the chosen category and test the integration."),
+ ("Two teams: Claude and Antigravity", "Claude leads two teams: its own and Antigravity's, each with its own subagents.",
+  "Keep Claude as global and local leader. Antigravity coordinates only its own subagents. Respect the category cap, isolate writing and validate the two deliveries."),
+ ("Claude, Antigravity and OpenCode", "Claude leads Antigravity and OpenCode directly: up to three agents in total, no subagents.",
+  "Run a direct team with Claude Code in the lead, Antigravity and OpenCode as executors. Use up to three active agents in total, without subagents. Each one receives closed tasks with its own writing area, and Claude checks before accepting. Follow the chosen category and test the integration."),
+ ("Three teams: Claude, Antigravity and OpenCode", "Claude leads three teams: its own, Antigravity's and OpenCode's, each with its own subagents.",
+  "Keep Claude as global and local leader. Antigravity and OpenCode coordinate only their own subagents. Respect the category cap, isolate writing and validate the three deliveries."),
+]
+assert len(METODOS_EN) == len(methods)
+falta_dica = [t[0] for t in topics if t[0] not in DICA_EN]
+assert not falta_dica, f"FERRAMENTAS.en.md sem: {falta_dica}"
+data["en"] = {
+ "categories": {
+  "G":  {"name": "Guided", "policy": "Present the plan and wait for my approval before running it. Reuse approvals that are still valid. Ask again only if the scope changes."},
+  "GE": {"name": "Guided Economy", "policy": "Present the plan and wait for approval. When running, start with the minimum, use local scripts, filter output and avoid rereading what was already read. Keep the required tests."},
+  "A":  {"name": "Autonomous", "policy": "Decide the technical details, delegate only independent tasks and fix failures within scope, without asking."},
+  "AE": {"name": "Autonomous Economy", "policy": "Work with the smallest useful group. Grow the team only if it pays off. Use local scripts, filter output and keep the required tests."},
+ },
+ "sizes": {"pequeno": "Small", "medio": "Medium", "grande": "Large"},
+ "methods": [dict(m, name=m["name"].replace("MULTI-IA", "MULTI-AI"), short=e[0], desc=e[1], prompt=e[2]) for m, e in zip(methods, METODOS_EN)],
+ "projects": [[p[0], nomes_en[p[0]][0], nomes_en[p[0]][1], p[3], EN[p[0]][0], p[5], EN[p[0]][1]] for p in projects],
+ "topics": [[t[0], TOPICOS_EN[t[0]], t[2] + "|" + REGEX_EN[t[0]], DICA_EN[t[0]]] for t in topics],
+ "autonomy": ("Full autonomy: write all the code and all the text without asking me anything until the end. "
+              "An API key or account never blocks the work: mark the place of each key (.env.example), test with mocks where it is missing "
+              "and, only at the end, hand over the list 'missing keys' (which, what for, where to get it, where to paste it). "
+              "The only question allowed midway is the Fable request."),
+ "leader": ("Leadership: Claude Code with Opus, always. Check the real model with /model. Do not switch models on your own. "
+            "Fable request: if the same problem is not solved in three attempts by different paths, or the project is too large for Opus, "
+            "stop only that point and ask for my permission (what you tried, why it failed, why Fable would solve it, cost warning). "
+            "Use Fable only with my yes, only on that problem, and go back to Opus. While waiting, keep working on the parts that do not depend on it. "
+            "Log it in the CHECKPOINT."),
+ "final_review": ("Final review by Opus, always: study the whole project (including what the other AIs and the subagents did), "
+                  "check each requirement, run the full test the way the user would, fix or send back what is wrong and repeat the test. "
+                  "Only then deliver: what was done, what was tested, what was left untested, plugins used and the list of missing keys."),
+ "plugins_rule": ("Plugins: Claude (the leader) decides. Read plugins.json, take only the ones for the project type (plus Quality, Security and Automation), "
+                  "prefer reviewed ones with more stars, install only in the project folder scope, test and drop what does not help. "
+                  "In multi-AI runs, tell the other AIs on the team (Codex, Antigravity, OpenCode) which MCP connectors each one may use; "
+                  "they install nothing on their own. Never create an account, buy credits or upgrade a plan. "
+                  "A plugin that needs a key still comes in: the key goes to the list at the end."),
+ "multi_rule": ("Multi-AI, rules confirmed in the real test: 1) the leader starts this project in a new conversation of its own, "
+                "because rereading a long conversation at every step multiplies the cost; 2) before releasing the teams, show the developer "
+                "how the result will look and what is left out (e.g. real or drawn images) and go on only with their ok; "
+                "3) open each team with python bspa.py equipe --ia NAME --tarefa @file.md (the window shows the code changing); "
+                "4) visual check through screenshots: at most 2 rounds per team."),
+ "opencode_rule": ("OpenCode: always use the free DeepSeek V4.1 Flash from OpenCode Zen (opencode/deepseek-v4.1-flash-free); "
+                   "on the OpenCode Go plan, opencode-go/deepseek-v4.1-flash. Switch models only if I ask. "
+                   "To open the team: python bspa.py equipe --ia opencode (accepts --modelo)."),
+}
+(KIT / "regras.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+print("ok regras.json com en")

@@ -217,13 +217,13 @@ O motivo de cada sugestão e as chaves de API típicas de cada tipo estão em [`
 
 ### Jeito 2: pelo Seletor visual
 
-1. Baixe a pasta [`kit`](kit) e abra o arquivo `Seletor_BSPA_5_0.html` no navegador. Ele funciona sem internet.
+1. Baixe a pasta [`kit`](kit) e abra o arquivo `Seletor_BSPA_5_0.html` no navegador. Ele funciona sem internet e troca entre português e inglês (botão PT/EN no topo).
 2. Escolha o tipo e o tamanho do projeto. O Seletor indica a metodologia.
 3. Escolha a categoria.
 4. Clique em **Copiar instrução** e cole no seu agente.
 
 <p align="center">
-  <img src="assets/seletor.png" alt="Tela do Seletor BSPA 5.0: à esquerda o tipo de projeto, o tamanho, a metodologia e a categoria; à direita a instrução pronta para copiar" width="100%" />
+  <img src="assets/seletor.png" alt="Seletor BSPA em português: à esquerda o tipo de projeto, o tamanho, a metodologia e a categoria; à direita a equipe de robôs e a instrução pronta para copiar" width="100%" />
 </p>
 
 ### Jeito 3: pelo terminal

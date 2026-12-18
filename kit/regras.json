@@ -1003,6 +1003,919 @@
  "leader": "Liderança: Claude Code com Opus, sempre. Confira o modelo real com /model. Não troque de modelo sozinho. Pedido de Fable: se o mesmo problema não for resolvido em três tentativas por caminhos diferentes, ou o projeto for grande demais para o Opus, pare só aquele ponto e peça minha permissão (o que tentou, por que falhou, por que o Fable resolveria, aviso de custo). Use o Fable só com meu sim, só naquele problema, e volte ao Opus. Enquanto espera, siga nas partes que não dependem dele. Registre no CHECKPOINT.",
  "final_review": "Revisão final do Opus, sempre: estude o projeto inteiro (inclusive o que as outras IAs e os subagentes fizeram), confira cada requisito, rode o teste completo como o usuário usaria, corrija ou devolva o que estiver errado e repita o teste. Só então entregue: o que foi feito, o que foi testado, o que ficou sem teste, plugins usados e a lista de chaves que faltam.",
  "plugins_rule": "Plugins: quem decide é a Claude (líder). Leia plugins.json, pegue só os do tipo do projeto (mais Qualidade, Segurança e Automação), prefira os revisados e com mais estrelas, instale só no escopo da pasta do projeto, teste e descarte o que não servir. Nos multi-IA, diga às outras IAs da equipe (Codex, Antigravity, OpenCode) quais conectores MCP cada uma pode usar; elas não instalam nada sozinhas. Nunca crie conta, compre crédito ou suba de plano. Plugin que precisa de chave entra igual: a chave vai para a lista do fim.",
- "multi_rule": "Multi-IA, regras do teste real (18/12): 1) o líder começa este projeto numa conversa nova, só dele, porque reler uma conversa longa a cada passo multiplica o gasto; 2) antes de soltar as equipes, mostre ao programador como o resultado vai ficar e o que fica de fora (ex.: imagens reais ou desenhadas) e só siga com o ok; 3) abra cada equipe com python bspa.py equipe --ia NOME --tarefa @arquivo.md (a janela mostra o código mudando); nas metodologias com subagentes use --ajudantes N, que manda a IA usar a ferramenta de subagentes dela (Codex: spawn_agent; Antigravity: invoke_subagent; OpenCode: subagent) e mostra cada ajudante no escritório; 4) conferência visual por prints: no máximo 2 rodadas por equipe; 5) antes do projeto, prove a equipe com python bspa.py conectar --metodo NN --provar --subagentes.",
- "opencode_rule": "OpenCode: use sempre o DeepSeek V4.1 Flash grátis do OpenCode Zen (opencode/deepseek-v4.1-flash-free); no plano OpenCode Go, opencode-go/deepseek-v4.1-flash. Troque de modelo só se eu pedir. Para abrir a equipe: python bspa.py equipe --ia opencode (aceita --modelo)."
+ "multi_rule": "Multi-IA, regras confirmadas no teste real: 1) o líder começa este projeto numa conversa nova, só dele, porque reler uma conversa longa a cada passo multiplica o gasto; 2) antes de soltar as equipes, mostre ao programador como o resultado vai ficar e o que fica de fora (ex.: imagens reais ou desenhadas) e só siga com o ok; 3) abra cada equipe com python bspa.py equipe --ia NOME --tarefa @arquivo.md (a janela mostra o código mudando); 4) conferência visual por prints: no máximo 2 rodadas por equipe.",
+ "opencode_rule": "OpenCode: use sempre o DeepSeek V4.1 Flash grátis do OpenCode Zen (opencode/deepseek-v4.1-flash-free); no plano OpenCode Go, opencode-go/deepseek-v4.1-flash. Troque de modelo só se eu pedir. Para abrir a equipe: python bspa.py equipe --ia opencode (aceita --modelo).",
+ "en": {
+  "categories": {
+   "G": {
+    "name": "Guided",
+    "policy": "Present the plan and wait for my approval before running it. Reuse approvals that are still valid. Ask again only if the scope changes."
+   },
+   "GE": {
+    "name": "Guided Economy",
+    "policy": "Present the plan and wait for approval. When running, start with the minimum, use local scripts, filter output and avoid rereading what was already read. Keep the required tests."
+   },
+   "A": {
+    "name": "Autonomous",
+    "policy": "Decide the technical details, delegate only independent tasks and fix failures within scope, without asking."
+   },
+   "AE": {
+    "name": "Autonomous Economy",
+    "policy": "Work with the smallest useful group. Grow the team only if it pays off. Use local scripts, filter output and keep the required tests."
+   }
+  },
+  "sizes": {
+   "pequeno": "Small",
+   "medio": "Medium",
+   "grande": "Large"
+  },
+  "methods": [
+   {
+    "name": "BSPA",
+    "short": "Guided",
+    "desc": "One agent. You approve the plan before it runs.",
+    "prompt": "Present a short specification and a verifiable plan. Wait for the plan to be approved. Carry out what was approved, test the main flow and report the observed result."
+   },
+   {
+    "name": "BSPA+",
+    "short": "Guided with audit",
+    "desc": "One agent through the seven phases. You approve the specification and the plan. The agent audits the delivery.",
+    "prompt": "Follow the seven phases. Get approval for the specification and the plan. Link each requirement to its evidence. Fix serious failures and confirm the fixes before delivery."
+   },
+   {
+    "name": "BSPA PLUS",
+    "short": "Autonomous essentials",
+    "desc": "One agent decides the details, does everything without asking and tests the main result.",
+    "prompt": "Work alone. Record the assumptions, make a short plan and carry it out without asking. Validate the main use, fix failures and deliver objective evidence."
+   },
+   {
+    "name": "BSPA+ PLUS",
+    "short": "Autonomous with audit",
+    "desc": "One agent runs the seven phases without asking and keeps resume records.",
+    "prompt": "Run the seven phases alone, without approvals. Update the record at each phase. Audit the criteria, fix serious failures and revisit the hypothesis after three attempts without progress."
+   },
+   {
+    "name": "BSPA-OM PLUS",
+    "short": "Specialist team",
+    "desc": "A coordinator splits the work among specialists and organizes cross-review.",
+    "prompt": "Coordinate specialists as needed. Split independent tasks, define owners and contracts, run cross-review and validate the integrated delivery."
+   },
+   {
+    "name": "BSPA-OM PLUS+",
+    "short": "Team with usage control",
+    "desc": "A team of one to three active agents, counting the coordinator.",
+    "prompt": "Start alone. Respect the global cap of three active agents, including the coordinator. Share only what is needed, reuse valid evidence and keep the essential tests."
+   },
+   {
+    "name": "BSPA-OM PLUS+ MULTI-AI",
+    "short": "Coordination across AIs",
+    "desc": "Claude leads up to three agents in total (Claude, Codex, Antigravity), on a single level, without subagents.",
+    "prompt": "Run a direct team with Claude Code in the lead. Use up to three active agents in total, without inner teams. Follow the chosen category and test the integration.",
+    "ias": [
+     "Claude",
+     "Codex",
+     "Antigravity"
+    ],
+    "subs": false
+   },
+   {
+    "name": "BSPA-OM PLUS+ MULTI-AI+",
+    "short": "Coordination of three teams",
+    "desc": "Claude leads three teams: its own, Codex's and Antigravity's, each with its own subagents.",
+    "prompt": "Keep Claude as global and local leader. Codex and Antigravity coordinate only their own subagents. Respect the category cap, isolate writing and validate the three deliveries.",
+    "ias": [
+     "Claude",
+     "Codex",
+     "Antigravity"
+    ],
+    "subs": true
+   },
+   {
+    "name": "BSPA-OM PLUS+ DUO",
+    "short": "Claude and Antigravity",
+    "desc": "Claude leads Antigravity: two agents in total, a single level, no subagents.",
+    "prompt": "Run a pair with Claude Code in the lead and Antigravity as executor. Use at most two active agents, without subagents. Antigravity receives closed tasks with a writing area of its own, and Claude checks before accepting. Follow the chosen category and test the integration.",
+    "ias": [
+     "Claude",
+     "Antigravity"
+    ],
+    "subs": false
+   },
+   {
+    "name": "BSPA-OM PLUS+ DUO+",
+    "short": "Two teams: Claude and Antigravity",
+    "desc": "Claude leads two teams: its own and Antigravity's, each with its own subagents.",
+    "prompt": "Keep Claude as global and local leader. Antigravity coordinates only its own subagents. Respect the category cap, isolate writing and validate the two deliveries.",
+    "ias": [
+     "Claude",
+     "Antigravity"
+    ],
+    "subs": true
+   },
+   {
+    "name": "BSPA-OM PLUS+ MULTI-AI OC",
+    "short": "Claude, Antigravity and OpenCode",
+    "desc": "Claude leads Antigravity and OpenCode directly: up to three agents in total, no subagents.",
+    "prompt": "Run a direct team with Claude Code in the lead, Antigravity and OpenCode as executors. Use up to three active agents in total, without subagents. Each one receives closed tasks with its own writing area, and Claude checks before accepting. Follow the chosen category and test the integration.",
+    "ias": [
+     "Claude",
+     "Antigravity",
+     "OpenCode"
+    ],
+    "subs": false
+   },
+   {
+    "name": "BSPA-OM PLUS+ MULTI-AI+ OC",
+    "short": "Three teams: Claude, Antigravity and OpenCode",
+    "desc": "Claude leads three teams: its own, Antigravity's and OpenCode's, each with its own subagents.",
+    "prompt": "Keep Claude as global and local leader. Antigravity and OpenCode coordinate only their own subagents. Respect the category cap, isolate writing and validate the three deliveries.",
+    "ias": [
+     "Claude",
+     "Antigravity",
+     "OpenCode"
+    ],
+    "subs": true
+   }
+  ],
+  "projects": [
+   [
+    "site",
+    "Website or landing page",
+    "company page, portfolio, sales page",
+    [
+     "01",
+     "01",
+     "03"
+    ],
+    "Short, visual scope: one agent handles it; guided lets you approve the look first.",
+    [
+     "web",
+     "publicar"
+    ],
+    "usually none; a hosting account to publish"
+   ],
+   [
+    "webapp",
+    "Web system",
+    "sign-up, scheduling, internal tools with login",
+    [
+     "02",
+     "04",
+     "05"
+    ],
+    "Has rules and data: the seven phases with audit avoid forgotten requirements.",
+    [
+     "web",
+     "banco",
+     "teste"
+    ],
+    "cloud database, if any"
+   ],
+   [
+    "saas",
+    "SaaS",
+    "subscription product with login, plans and billing",
+    [
+     "04",
+     "05",
+     "08"
+    ],
+    "Many fronts (screens, server, database, billing, security) call for a team with cross-review.",
+    [
+     "web",
+     "banco",
+     "pagamento",
+     "teste",
+     "publicar"
+    ],
+    "Stripe, cloud database, hosting, e-mail"
+   ],
+   [
+    "dashboard",
+    "Dashboard",
+    "KPI panel, charts, reports",
+    [
+     "02",
+     "02",
+     "04"
+    ],
+    "The numbers must match the source: the audit checks each indicator.",
+    [
+     "dados",
+     "web",
+     "banco"
+    ],
+    "access to the data source"
+   ],
+   [
+    "admin",
+    "Admin panel",
+    "panel to manage a bot, store or system",
+    [
+     "02",
+     "04",
+     "05"
+    ],
+    "Reads and writes real data: the per-phase record lets you resume without losing anything.",
+    [
+     "web",
+     "banco",
+     "teste"
+    ],
+    "access to the managed system"
+   ],
+   [
+    "bot",
+    "WhatsApp bot or AI agent",
+    "support agent, assistant, group bot with a panel",
+    [
+     "04",
+     "06",
+     "08"
+    ],
+    "Bridge, brain, memory and panel are separate fronts; 06 builds a team without blowing the quota.",
+    [
+     "ia",
+     "api",
+     "banco",
+     "teste"
+    ],
+    "AI model key (Claude, Gemini, OpenAI), WhatsApp number"
+   ],
+   [
+    "api",
+    "API, integration or automation",
+    "REST API, webhook, n8n flow, scheduled robot",
+    [
+     "03",
+     "04",
+     "05"
+    ],
+    "Well-defined input and output: one autonomous agent tests each route.",
+    [
+     "api",
+     "teste",
+     "planejamento"
+    ],
+    "keys of the integrated services"
+   ],
+   [
+    "android",
+    "Mobile app",
+    "Android, Flutter or Expo app",
+    [
+     "03",
+     "04",
+     "05"
+    ],
+    "It must compile and run on the device: the per-phase record helps resume the build.",
+    [
+     "android",
+     "teste"
+    ],
+    "developer account only to publish in the store"
+   ],
+   [
+    "desktop",
+    "Windows or desktop app",
+    "installable program, local tool",
+    [
+     "03",
+     "04",
+     "05"
+    ],
+    "Runs on the user's machine: testing as a real user is the main criterion.",
+    [
+     "teste",
+     "planejamento"
+    ],
+    "usually none"
+   ],
+   [
+    "extensao",
+    "Extension or developer tool",
+    "VS Code extension, CLI, plugin",
+    [
+     "03",
+     "04",
+     "05"
+    ],
+    "Depends on the tool's API: official documentation and extension tests.",
+    [
+     "api",
+     "busca",
+     "teste"
+    ],
+    "marketplace publisher account, only to publish"
+   ],
+   [
+    "banco",
+    "Database and data",
+    "modeling, migration, import, data cleaning",
+    [
+     "02",
+     "02",
+     "04"
+    ],
+    "Changing data is hard to undo: plan approval and audit before running.",
+    [
+     "banco",
+     "dados"
+    ],
+    "database access"
+   ],
+   [
+    "video",
+    "Video",
+    "auto cuts, editing, subtitles, shorts",
+    [
+     "03",
+     "03",
+     "06"
+    ],
+    "Batch processing: autonomy with usage control.",
+    [
+     "video"
+    ],
+    "optional: Gemini, OpenAI or ElevenLabs for voice and subtitles"
+   ],
+   [
+    "docs",
+    "Documents and presentations",
+    "PDF, handbook, spreadsheet, slides",
+    [
+     "01",
+     "03",
+     "04"
+    ],
+    "A visual delivery you want to see first: guided when small, autonomous when large.",
+    [
+     "docs"
+    ],
+    "none"
+   ],
+   [
+    "jogo",
+    "Game",
+    "2D/3D game, game server",
+    [
+     "04",
+     "05",
+     "08"
+    ],
+    "Art, rules, server and tests are separate fronts.",
+    [
+     "jogo",
+     "teste"
+    ],
+    "none to start"
+   ],
+   [
+    "manutencao",
+    "Fix or improve an existing project",
+    "bug, refactor, new feature in a live system",
+    [
+     "02",
+     "04",
+     "05"
+    ],
+    "There is code in production already: audit and test before and after.",
+    [
+     "busca",
+     "teste"
+    ],
+    "the ones the project already uses"
+   ],
+   [
+    "grande",
+    "Large company system",
+    "many modules, many teams, many files",
+    [
+     "05",
+     "07",
+     "08"
+    ],
+    "Large volume: several AIs in parallel, Claude in charge and the final review by Opus.",
+    [
+     "busca",
+     "teste",
+     "economia"
+    ],
+    "the ones of each module"
+   ],
+   [
+    "loja",
+    "Online store (e-commerce)",
+    "catalog, cart, payment, shipping",
+    [
+     "04",
+     "05",
+     "08"
+    ],
+    "Product, stock, payment and shipping must match: a team with cross-review.",
+    [
+     "web",
+     "banco",
+     "pagamento",
+     "teste",
+     "publicar"
+    ],
+    "Stripe or Mercado Pago, shipping, hosting"
+   ],
+   [
+    "marketplace",
+    "Marketplace",
+    "many sellers, commissions, reviews",
+    [
+     "05",
+     "07",
+     "08"
+    ],
+    "Many user types and money flowing several ways: many fronts in parallel.",
+    [
+     "web",
+     "banco",
+     "pagamento",
+     "teste",
+     "publicar"
+    ],
+    "payment with split payouts, hosting, e-mail"
+   ],
+   [
+    "crm",
+    "CRM and sales funnel",
+    "customers, contacts, deal stages, reminders",
+    [
+     "02",
+     "04",
+     "05"
+    ],
+    "Customer data and funnel rules: the audit checks each stage.",
+    [
+     "web",
+     "banco",
+     "teste"
+    ],
+    "e-mail or WhatsApp, if integrated"
+   ],
+   [
+    "erp",
+    "ERP or business management",
+    "inventory, finance, purchasing, invoices",
+    [
+     "04",
+     "05",
+     "08"
+    ],
+    "Modules that depend on each other: a team and an integrated test.",
+    [
+     "web",
+     "banco",
+     "dados",
+     "teste"
+    ],
+    "the ones of each module (invoicing, bank, e-mail)"
+   ],
+   [
+    "agenda",
+    "Booking system",
+    "clinic, salon, classes, reservations",
+    [
+     "02",
+     "04",
+     "05"
+    ],
+    "Time slots and booking conflicts: clear requirements and audit.",
+    [
+     "web",
+     "banco",
+     "api",
+     "teste"
+    ],
+    "Google Calendar, WhatsApp or e-mail, if integrated"
+   ],
+   [
+    "cursos",
+    "Online course platform",
+    "lessons, students, progress, certificates",
+    [
+     "04",
+     "05",
+     "08"
+    ],
+    "Video, payment and the student area are separate fronts.",
+    [
+     "web",
+     "banco",
+     "pagamento",
+     "video"
+    ],
+    "payment, video hosting"
+   ],
+   [
+    "rag",
+    "AI knowledge base",
+    "AI that answers from your own documents",
+    [
+     "04",
+     "06",
+     "08"
+    ],
+    "Reading, splitting, indexing and answering are separate steps: they pay off with a team.",
+    [
+     "ia",
+     "dados",
+     "busca",
+     "banco"
+    ],
+    "AI model and embeddings keys"
+   ],
+   [
+    "mcp",
+    "MCP server, plugin or AI skill",
+    "a new tool for Claude, Codex or another AI",
+    [
+     "03",
+     "04",
+     "05"
+    ],
+    "Input and output defined by the protocol: one autonomous agent tests each tool.",
+    [
+     "ia",
+     "api",
+     "teste"
+    ],
+    "the ones of the connected service"
+   ],
+   [
+    "ml",
+    "AI model training or fine-tuning",
+    "classifier, fine-tuning, model evaluation",
+    [
+     "02",
+     "04",
+     "06"
+    ],
+    "Expensive experiments: approved plan and controlled usage.",
+    [
+     "ia",
+     "dados",
+     "economia"
+    ],
+    "cloud GPU, if needed"
+   ],
+   [
+    "voz",
+    "Voice or phone agent",
+    "talking assistant, IVR, audio assistant",
+    [
+     "04",
+     "06",
+     "08"
+    ],
+    "Voice, brain and phone integration are separate fronts.",
+    [
+     "ia",
+     "api",
+     "teste"
+    ],
+    "voice (ElevenLabs or OpenAI) and telephony"
+   ],
+   [
+    "chatsite",
+    "Website support chat",
+    "AI assistant in the corner of a site",
+    [
+     "03",
+     "04",
+     "06"
+    ],
+    "Closed scope: one agent builds and tests the conversations.",
+    [
+     "ia",
+     "web",
+     "api"
+    ],
+    "AI model key"
+   ],
+   [
+    "coleta",
+    "Web data collection",
+    "prices, news, catalogs (respecting the site's terms)",
+    [
+     "03",
+     "04",
+     "06"
+    ],
+    "Many pages and repetition: autonomy with scripts and controlled usage.",
+    [
+     "dados",
+     "busca",
+     "api"
+    ],
+    "scraping API or proxy, if the site requires it"
+   ],
+   [
+    "pipeline",
+    "Data pipeline (ETL)",
+    "fetch, clean and store data on a schedule",
+    [
+     "02",
+     "04",
+     "05"
+    ],
+    "Bad data spreads: audit of every step of the flow.",
+    [
+     "dados",
+     "banco",
+     "teste"
+    ],
+    "access to the sources and the destination"
+   ],
+   [
+    "relatorio",
+    "Report or data analysis",
+    "spreadsheet analysis, KPIs, studies",
+    [
+     "02",
+     "02",
+     "04"
+    ],
+    "The numbers must be checked against the source.",
+    [
+     "dados",
+     "docs"
+    ],
+    "data access"
+   ],
+   [
+    "planilha",
+    "Spreadsheets and office automation",
+    "smart spreadsheets, macros, automatic reports",
+    [
+     "01",
+     "03",
+     "04"
+    ],
+    "A delivery you want to see: guided when small, autonomous when large.",
+    [
+     "docs",
+     "dados",
+     "planejamento"
+    ],
+    "Google or Microsoft, if integrated"
+   ],
+   [
+    "infra",
+    "Servers, Docker and automatic deploy",
+    "deploy, CI/CD, monitoring, backup",
+    [
+     "02",
+     "04",
+     "05"
+    ],
+    "It touches what is live: approved plan and tests before and after.",
+    [
+     "publicar",
+     "teste",
+     "planejamento"
+    ],
+    "server or cloud access"
+   ],
+   [
+    "seguranca",
+    "Security audit of your own system",
+    "code review, passwords, permissions, dependencies",
+    [
+     "02",
+     "04",
+     "05"
+    ],
+    "Only on your own system and with permission: audit item by item.",
+    [
+     "busca",
+     "teste"
+    ],
+    "none; access only to your own system"
+   ],
+   [
+    "migracao",
+    "Legacy system migration",
+    "change stack, database or server without losing data",
+    [
+     "02",
+     "04",
+     "07"
+    ],
+    "Hard to undo: approved plan, backup and data check.",
+    [
+     "banco",
+     "busca",
+     "teste"
+    ],
+    "access to the old and the new system"
+   ],
+   [
+    "refatoracao",
+    "Large code refactor",
+    "organize, modernize or split a large codebase",
+    [
+     "04",
+     "05",
+     "07"
+    ],
+    "Many files with the same goal: a team with separate areas and tests.",
+    [
+     "busca",
+     "teste",
+     "economia"
+    ],
+    "the ones the project already uses"
+   ],
+   [
+    "iot",
+    "Home automation and devices (IoT)",
+    "sensors, smart home, device panel",
+    [
+     "03",
+     "04",
+     "05"
+    ],
+    "Software and device must talk: test with the real device.",
+    [
+     "api",
+     "teste"
+    ],
+    "device platform account"
+   ],
+   [
+    "design",
+    "Design system and visual identity",
+    "colors, components, screen patterns",
+    [
+     "01",
+     "03",
+     "05"
+    ],
+    "A look you approve: guided when small; a team when large.",
+    [
+     "web",
+     "docs"
+    ],
+    "none"
+   ],
+   [
+    "pesquisa",
+    "Research and technical report",
+    "compare tools, study a subject, gather data",
+    [
+     "01",
+     "03",
+     "04"
+    ],
+    "Sources and conclusions checked, with the date of each piece of information.",
+    [
+     "pesquisa",
+     "docs"
+    ],
+    "optional: Tavily or Exa"
+   ],
+   [
+    "marketing",
+    "Content and marketing",
+    "posts, scripts, campaigns, website copy",
+    [
+     "01",
+     "03",
+     "06"
+    ],
+    "Many similar pieces: economy autonomy for the volume.",
+    [
+     "docs",
+     "pesquisa",
+     "video"
+    ],
+    "social networks, only to publish"
+   ],
+   [
+    "outro",
+    "Other (not on the list)",
+    "any project you can split into tasks and verify",
+    [
+     "01",
+     "04",
+     "05"
+    ],
+    "No defined type: the suggestion comes from the size only. The BSPA Methodology works for any project.",
+    [
+     "teste"
+    ],
+    "whatever the project needs"
+   ]
+  ],
+  "topics": [
+   [
+    "web",
+    "Web interface",
+    "site|web|frontend|layout|css|navegador|portal|interface|html|landing|website|landing|page|browser|ui",
+    "Web / visual: frontend-design or Design. Test in the browser with playwright."
+   ],
+   [
+    "dados",
+    "Data and charts",
+    "dashboard|indicadores|grafico|mapa|painel|visualizacao|relatorio|chart|graph|kpi|metrics|report|analytics",
+    "Data / dashboard: dataviz. Check the source data, the totals and the visual result."
+   ],
+   [
+    "banco",
+    "Database",
+    "banco|sql|postgres|mysql|sqlite|supabase|firebase|mongo|prisma|tabela|database|db|table",
+    "Database: supabase, neon, firebase, MongoDB Atlas or Prisma, matching the project's database. Prefer a local database for tests."
+   ],
+   [
+    "teste",
+    "Tests and review",
+    "auditor|qualidade|teste|revis|bug|erro|falha|test|review|quality|audit",
+    "Quality: code-review, pr-review-toolkit. Browser: playwright or Cypress. Prefer the existing tests."
+   ],
+   [
+    "android",
+    "Mobile",
+    "apk|android|mobile|flutter|dart|expo|celular|mobile|app store|ios",
+    "Mobile: Dart and Flutter or expo. Confirm the available device or emulator."
+   ],
+   [
+    "busca",
+    "Large codebase",
+    "monorepo|refator|referencias|varios arquivos|repositorio grande|codigo extenso|muitos arquivos|refactor|large codebase|many files|legacy",
+    "Large code: serena and the language's LSP. Start with Git and ripgrep."
+   ],
+   [
+    "api",
+    "APIs and services",
+    "gemini|openai|api|google cloud|sdk|integracao|n8n|webhook|integration|automation|rest",
+    "Documentation: context7 or microsoft-docs. Check the documentation of the vendor involved."
+   ],
+   [
+    "pesquisa",
+    "Web research",
+    "pesquisa|pesquisar|internet|scrap|noticia|buscar na web|research|search the web|scraping|news",
+    "Web research: Exa or firecrawl (work without a key, with limits); Tavily with a key."
+   ],
+   [
+    "video",
+    "Video",
+    "video|corte|cortes|montagem|shorts|reels|edicao|legenda|video|clip|editing|subtitle|shorts",
+    "Video: ffmpeg-skill, auto-editor and lossless-cut for cuts; Remotion, hyperframes or OpenMontage for editing. Read the README of unreviewed ones before installing."
+   ],
+   [
+    "docs",
+    "Documents",
+    "pdf|docx|planilha|xlsx|apresentacao|pptx|documento|contrato|document|spreadsheet|slides|presentation|word|excel",
+    "Documents: document-skills (PDF, Word, Excel, PowerPoint)."
+   ],
+   [
+    "jogo",
+    "Games",
+    "jogo|game|unity|unreal|godot|game",
+    "Games: Unity or Unreal Engine Skills, matching the engine."
+   ],
+   [
+    "publicar",
+    "Publish and monitor",
+    "deploy|publicar|hospedar|vercel|cloudflare|producao|monitorar|sentry|deploy|hosting|publish|production|monitor",
+    "Publish: Vercel, Cloudflare or aws-amplify. Errors and usage: sentry or posthog. Publish only with permission."
+   ],
+   [
+    "pagamento",
+    "Payments",
+    "pagamento|cobranca|assinatura|stripe|checkout|plano pago|payment|billing|subscription|checkout",
+    "Payments: Stripe (test mode until authorized)."
+   ],
+   [
+    "ia",
+    "AI tests",
+    "agente|llm|prompt|bot|chatbot|ia|inteligencia artificial|agent|ai|chatbot|llm|prompt",
+    "AI tests: DeepEval to measure model answers."
+   ],
+   [
+    "economia",
+    "Context and logs",
+    "contexto|logs?|token|cota|memoria|projeto grande|context|logs?|tokens?|quota|memory",
+    "Economy: filter logs with 'bspa.py resumo', use session-report and hookify. Never send a whole log to the model."
+   ],
+   [
+    "planejamento",
+    "Automation",
+    "automacao|processo|planejamento|plugins?|hooks|rotina|automation|workflow|plugins?|hooks|routine",
+    "Automation: superpowers, commit-commands, skill-creator. Keep a single plan."
+   ]
+  ],
+  "autonomy": "Full autonomy: write all the code and all the text without asking me anything until the end. An API key or account never blocks the work: mark the place of each key (.env.example), test with mocks where it is missing and, only at the end, hand over the list 'missing keys' (which, what for, where to get it, where to paste it). The only question allowed midway is the Fable request.",
+  "leader": "Leadership: Claude Code with Opus, always. Check the real model with /model. Do not switch models on your own. Fable request: if the same problem is not solved in three attempts by different paths, or the project is too large for Opus, stop only that point and ask for my permission (what you tried, why it failed, why Fable would solve it, cost warning). Use Fable only with my yes, only on that problem, and go back to Opus. While waiting, keep working on the parts that do not depend on it. Log it in the CHECKPOINT.",
+  "final_review": "Final review by Opus, always: study the whole project (including what the other AIs and the subagents did), check each requirement, run the full test the way the user would, fix or send back what is wrong and repeat the test. Only then deliver: what was done, what was tested, what was left untested, plugins used and the list of missing keys.",
+  "plugins_rule": "Plugins: Claude (the leader) decides. Read plugins.json, take only the ones for the project type (plus Quality, Security and Automation), prefer reviewed ones with more stars, install only in the project folder scope, test and drop what does not help. In multi-AI runs, tell the other AIs on the team (Codex, Antigravity, OpenCode) which MCP connectors each one may use; they install nothing on their own. Never create an account, buy credits or upgrade a plan. A plugin that needs a key still comes in: the key goes to the list at the end.",
+  "multi_rule": "Multi-AI, rules confirmed in the real test: 1) the leader starts this project in a new conversation of its own, because rereading a long conversation at every step multiplies the cost; 2) before releasing the teams, show the developer how the result will look and what is left out (e.g. real or drawn images) and go on only with their ok; 3) open each team with python bspa.py equipe --ia NAME --tarefa @file.md (the window shows the code changing); 4) visual check through screenshots: at most 2 rounds per team.",
+  "opencode_rule": "OpenCode: always use the free DeepSeek V4.1 Flash from OpenCode Zen (opencode/deepseek-v4.1-flash-free); on the OpenCode Go plan, opencode-go/deepseek-v4.1-flash. Switch models only if I ask. To open the team: python bspa.py equipe --ia opencode (accepts --modelo)."
+ }
 }

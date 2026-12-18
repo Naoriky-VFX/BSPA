@@ -219,13 +219,13 @@ The kit suggests a starting methodology from the project type and size. There ar
 
 ### Option 2: the visual Selector
 
-1. Download the [`kit`](kit) folder and open `Seletor_BSPA_5_0.html` in your browser. It works offline.
+1. Download the [`kit`](kit) folder and open `Seletor_BSPA_5_0.html` in your browser. It works offline and switches between English and Portuguese (EN/PT button at the top).
 2. Pick the project type and size. The Selector suggests the methodology.
 3. Pick the category.
 4. Click **Copiar instrução** (copy instruction) and paste it into your agent.
 
 <p align="center">
-  <img src="assets/seletor.png" alt="BSPA 5.0 Selector screen: project type, size, methodology and category on the left; the ready-to-copy instruction on the right" width="100%" />
+  <img src="assets/seletor.en.png" alt="BSPA Selector in English: project type, size, methodology and category on the left; the robot team and the ready-to-copy instruction on the right" width="100%" />
 </p>
 
 > The Selector interface is in Portuguese for now. An English version is planned for 5.1.
