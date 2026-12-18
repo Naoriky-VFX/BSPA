@@ -15,6 +15,11 @@ Cenário: variável BSPA_SIM_CENARIO com uma lista JSON de passos:
     {"dorme": segundos}                        silêncio
     {"pulsa": segundos}                        uma fala por segundo durante esse tempo (sinal de vida)
     {"sai": código}                            termina com esse código
+    {"item": n, "estado": "metade|feito", "arquivos": [...], "texto": "..."}
+                                               marca o item em .bspa/itens-<ia>.json (como a IA faria, pela edição)
+    {"erro": "texto"}                          erro no formato da IA (aviso de cota ou de rede, para o motivo da parada)
+    {"rate_limits": {"primary": {...}, "secondary": {...}}}
+                                               só Codex: evento com rate_limits (medidor de cota sem gastar cota)
 BSPA_SIM_ECO: se definida, o simulador grava ali a tarefa que recebeu (para conferir o texto da área).
 """
 import json
@@ -48,6 +53,30 @@ def main():
         emitir({"event": "init"})
     for p in passos:
         passo_agy += 1
+        if "item" in p:
+            arq = Path(".bspa") / f"itens-{ia}.json"
+            dados = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else {"itens": []}
+            itens = dados.setdefault("itens", [])
+            it = next((i for i in itens if int(i.get("n", 0)) == int(p["item"])), None)
+            if it is None:
+                it = {"n": int(p["item"]), "texto": p.get("texto", f"item {p['item']}"), "estado": "nao", "arquivos": []}
+                itens.append(it)
+            it["estado"] = p.get("estado", "feito")
+            if "arquivos" in p:
+                it["arquivos"] = p["arquivos"]
+            p = {"escreve": str(arq), "texto": json.dumps(dados, ensure_ascii=False, indent=1)}
+        if "erro" in p:
+            if ia == "codex":
+                emitir({"type": "error", "message": p["erro"]})
+                emitir({"type": "turn.failed", "error": {"message": p["erro"]}})
+            elif ia == "opencode":
+                emitir({"type": "error", "error": {"name": "APIError", "data": {"message": p["erro"]}}})
+            else:
+                emitir({"event": "result", "result": {"status": "ERROR", "error": p["erro"]}})
+            continue
+        if "rate_limits" in p:
+            emitir({"type": "event_msg", "payload": {"type": "token_count", "rate_limits": p["rate_limits"]}})
+            continue
         if "escreve" in p or "terminal" in p:
             alvo = Path(p.get("escreve") or p.get("terminal")).resolve()
             if "terminal" in p:

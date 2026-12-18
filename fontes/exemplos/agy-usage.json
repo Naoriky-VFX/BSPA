@@ -1,0 +1,23 @@
+{
+  "command": {
+    "name": "usage",
+    "data": {
+      "groups": [
+        {
+          "name": "Gemini Models",
+          "buckets": [
+            {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.62, "reset_time": "2026-12-23T08:00:00Z"},
+            {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.18, "reset_time": "2026-12-19T01:30:00Z"}
+          ]
+        },
+        {
+          "name": "Claude and GPT models",
+          "buckets": [
+            {"id": "claude-gpt-weekly", "window": "weekly", "remaining_fraction": 0.9, "reset_time": "2026-12-23T08:00:00Z"},
+            {"id": "claude-gpt-5h", "window": "5h", "remaining_fraction": 0.95, "reset_time": "2026-12-19T01:30:00Z"}
+          ]
+        }
+      ]
+    }
+  }
+}

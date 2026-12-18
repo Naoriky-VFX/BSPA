@@ -227,9 +227,19 @@ data = {
                 "programador como o resultado vai ficar e o que fica de fora (ex.: imagens reais ou desenhadas) e só siga com o ok; "
                 "3) abra cada equipe com python bspa.py equipe --ia NOME --tarefa @arquivo.md (a janela mostra o código mudando); "
                 "4) conferência visual por prints: no máximo 2 rodadas por equipe; "
-                "5) antes de soltar as equipes, crie e preencha o contrato (python bspa.py contrato criar, áreas de cada equipe e "
+                "5) antes de soltar as equipes, crie e preencha o contrato (python bspa.py contrato criar --metodo NN --categoria CAT, áreas de cada equipe e "
                 "pasta contratos/ só sua) e confira (contrato conferir); abra cada equipe com --tarefa-id N; mudança de contrato "
-                "volta a você (contrato mudar sobe a versão; avise só as afetadas); no fim rode contrato conferir e tarefas antes da revisão final."),
+                "volta a você (contrato mudar sobe a versão; avise só as afetadas); no fim rode contrato conferir e tarefas antes da revisão final; "
+                "6) ao começar, rode python bspa.py retomar --checar --pasta .; numere as tarefas (cada equipe marca .bspa/itens-EQUIPE.json) e "
+                "mantenha .bspa/lider.md atualizado (lider atualizar); equipe parada (energia, internet, cota, queda): retomar mostra o feito, "
+                "o pela metade e o próximo passo; cota das equipes: python bspa.py cotas (80% atenção, 90% quase no máximo); em 90%, "
+                "substituir --equipe NOME, nesta ordem: trocar de modelo só onde a cota é separada (OpenCode por modelo, Antigravity por "
+                "grupo; Claude e Codex pulam), outra IA do mesmo nível com cota, dividir entre as que ficaram (por arquivo, item pela metade "
+                "para uma só, contrato sobe a versão), pausar até a volta; volta em menos de 30 min: espere; guiado pede meu ok, autônomo "
+                "aplica e avisa; sua cota em 85%: me avise com a hora da volta; em 90%: salve lider.md e uma foto das equipes e pause o "
+                "projeto (lider cota N; aguardar-cota retoma numa conversa nova); se a cota acabar de repente, o líder interino do contrato "
+                "só termina o planejado, junta as partes e roda o teste de integração (sem mudar o plano, sem dividir área nova, sem revisão "
+                "final); o que está em arquivo não se perde, o raciocínio não gravado da IA se perde."),
  "opencode_rule": ("OpenCode: use sempre o DeepSeek V4.1 Flash grátis do OpenCode Zen (opencode/deepseek-v4.1-flash-free); "
                    "no plano OpenCode Go, opencode-go/deepseek-v4.1-flash. Troque de modelo só se eu pedir. "
                    "Para abrir a equipe: python bspa.py equipe --ia opencode (aceita --modelo)."),
@@ -397,9 +407,19 @@ data["en"] = {
                 "how the result will look and what is left out (e.g. real or drawn images) and go on only with their ok; "
                 "3) open each team with python bspa.py equipe --ia NAME --tarefa @file.md (the window shows the code changing); "
                 "4) visual check through screenshots: at most 2 rounds per team; "
-                "5) before releasing the teams, create and fill in the contract (python bspa.py contrato criar, each team's area and "
+                "5) before releasing the teams, create and fill in the contract (python bspa.py contrato criar --metodo NN --categoria CAT, each team's area and "
                 "the contratos/ folder that only you change) and check it (contrato conferir); open each team with --tarefa-id N; a contract "
-                "change comes back to you (contrato mudar bumps the version; tell only the affected teams); at the end run contrato conferir and tarefas before the final review."),
+                "change comes back to you (contrato mudar bumps the version; tell only the affected teams); at the end run contrato conferir and tarefas before the final review; "
+                "6) at the start, run python bspa.py retomar --checar --pasta .; number the tasks (each team marks .bspa/itens-TEAM.json) and "
+                "keep .bspa/lider.md up to date (lider atualizar); a stopped team (power, internet, quota, crash): retomar shows what is done, "
+                "half-done and the next step; team quotas: python bspa.py cotas (80% heads-up, 90% almost max); at 90%, substituir --equipe "
+                "NAME, in this order: switch model only where the quota is separate (OpenCode per model, Antigravity per group; Claude and "
+                "Codex skip), another same-level AI with quota, split among the ones left (by file, half-done item to one team only, "
+                "contract version goes up), pause until it is back; back in under 30 min: wait; guided asks for my ok, autonomous applies "
+                "and tells; your quota at 85%: warn me with the time it comes back; at 90%: save lider.md and a snapshot of the teams and "
+                "pause the project (lider cota N; aguardar-cota resumes in a new conversation); if the quota runs out suddenly, the "
+                "contract's acting leader only finishes what is planned, joins the parts and runs the integration test (no plan change, no "
+                "new area split, no final review); what is in files is not lost, the AI's unsaved reasoning is lost."),
  "opencode_rule": ("OpenCode: always use the free DeepSeek V4.1 Flash from OpenCode Zen (opencode/deepseek-v4.1-flash-free); "
                    "on the OpenCode Go plan, opencode-go/deepseek-v4.1-flash. Switch models only if I ask. "
                    "To open the team: python bspa.py equipe --ia opencode (accepts --modelo)."),

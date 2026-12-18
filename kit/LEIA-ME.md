@@ -36,12 +36,21 @@ python bspa.py conectar                                 # confere Claude, Codex,
 python bspa.py conectar --metodo 11                     # só as IAs da 11 (Claude, Antigravity, OpenCode)
 python bspa.py metodo 10                                # 09 a 12 já vêm em Autônomo Econômico
 python bspa.py conectar --provar                        # prova real: consome um pouco de cota; só com autorização
-python bspa.py contrato criar --pasta .                 # cria .bspa/contrato.json e a pasta contratos/
+python bspa.py contrato criar --metodo NN --categoria CAT --pasta .                 # cria .bspa/contrato.json e a pasta contratos/
 python bspa.py contrato conferir --pasta .              # versão, histórico, áreas sobrepostas, que não existem e escrita fora da área
 python bspa.py contrato mudar --pasta . --nota "rota /api/pedidos ganhou o campo total" --afeta codex,opencode   # sobe a versão
 python bspa.py equipe --ia codex --pasta . --tarefa @tarefa.md --tarefa-id 3   # equipe com trava, vigia e teto
 python bspa.py tarefas --pasta .                        # estado de cada tarefa pelo registro
 python bspa.py conectar --provar --barreira             # teste de barreira: consome um pouco de cota; só com autorização
+python bspa.py retomar --checar --pasta .              # na abertura da sessão: o que parou e os alertas de cota (curto)
+python bspa.py retomar --pasta .                        # por equipe: feito, pela metade, não começado, motivo e próximo passo
+python bspa.py cotas --pasta .                          # cota de todas as IAs sem gastar cota (80% atenção, 90% quase no máximo)
+python bspa.py substituir --pasta . --equipe codex      # equipe em 90%: modelo, outra IA, dividir ou pausar (nesta ordem)
+python bspa.py dividir --pasta . --de codex --para claude,antigravity   # divide o que falta, por arquivo
+python bspa.py lider atualizar --pasta . --nota "decisão" --proximo "passo"   # mantém .bspa/lider.md
+python bspa.py lider cota 87 --volta 21:40 --pasta .    # cota do líder (sem número: lê do escritório); 85% avisa, 90% pausa
+python bspa.py aguardar-cota --pasta .                  # espera a cota do líder voltar e retoma (autônomo) ou avisa (guiado)
+python bspa.py lider interino --pasta .                 # cota do líder acabou de repente: interino só termina, junta e testa
 ~~~
 
 Os códigos da 4.0 continuam valendo: --modo N vira Guiado, A vira Autônomo, E vira Autônomo Econômico.
@@ -75,6 +84,16 @@ Os códigos da 4.0 continuam valendo: --modo N vira Guiado, A vira Autônomo, E 
 - **tarefas:** mostra o estado de cada tarefa (reservada, feita ou livre, e o motivo) calculado pelo registro. Reserva sem sinal há mais que o limite conta como livre (cobre computador desligado). `--silencio MIN` muda o limite.
 - **Registro** (`.bspa/registro.jsonl`): só acrescenta linhas, nunca reescreve. Cada linha tem hora, equipe, IA, modelo, versão da IA, resumo (hash) da tarefa, id da tarefa, versão do contrato, evento (reservou, vivo, barrado, fora_da_area, feita, liberada), detalhe e código de saída.
 
+- **Recuperação de emergência e cota** (multi-IA). Regra de abertura: ponha no CLAUDE.md do projeto "ao começar, rode `python bspa.py retomar --checar --pasta .`".
+  - **Motivo da parada** (no registro, sem adivinhar): computador ligou depois do último "vivo" = energia ou reinício; erro de rede da IA = internet; aviso de limite da IA = cota (com a hora da volta, se a IA disser); senão, "caiu". Os avisos reais do Codex, do Antigravity e do OpenCode ficam em listas fáceis de ajustar no `bspa.py` (`AVISOS_COTA`, `AVISOS_REDE`).
+  - **retomar:** por equipe, o feito, o pela metade, o não começado, o motivo, o tempo parado, a última foto e o próximo passo. `--checar` é curto; `--continuar` encerra a pausa do líder.
+  - **Itens e fotos:** o `equipe` pede à IA que marque os itens em `.bspa/itens-<equipe>.json` (os itens numerados da tarefa já entram lá) e grava sozinho, a cada `foto_min` minutos, os arquivos da área que mudaram (`.bspa/fotos/`). A tarefa fica guardada em `.bspa/tarefas/` para relançar.
+  - **cotas:** mede a cota sem gastar cota: Claude pela statusline (escritório `/api/snapshot`), Codex pelos `rate_limits` (stream do `equipe` e `~/.codex/sessions`), Antigravity por `agy usage --json` (por grupo de modelos), OpenCode grátis só pelo aviso de limite. 80% = atenção, 90% = quase no máximo (`alerta_cota` no contrato): alerta no registro, no escritório e em `.bspa/alertas.jsonl`. O `equipe` confere antes de lançar (em 90% só lança com `--ignorar-cota`) e a cada `cota_min` minutos.
+  - **substituir** (equipe em 90%), nesta ordem: 1) trocar de modelo só onde o modelo tem cota separada e está em `modelos_permitidos` (OpenCode por modelo; Antigravity por grupo, "Gemini Models" ou "Claude and GPT models"; Claude e Codex têm uma janela só e pulam); 2) outra IA do mesmo nível com cota, que recebe só o que falta; 3) dividir entre as que ficaram; 4) pausar até a volta (`aguardar-cota --equipe`). Chave de API paga não entra no fluxo normal (`orcamento_api` fica 0).
+  - **dividir:** propõe a divisão do que falta por arquivo (itens que mexem no mesmo arquivo vão juntos; o item pela metade vai para uma equipe só e é testado antes de continuar). Volta em menos de 30 min: recomenda esperar. Guiado (G/GE, `categoria` no contrato) só mostra e pede o ok (`--aplicar`); autônomo (A/AE) aplica (`contrato mudar` sobe a versão) e avisa. As tarefas prontas ficam em `.bspa/tarefas/`.
+  - **lider:** `atualizar` mantém `.bspa/lider.md` (plano, decisões, quem está com o quê, próximo passo). `cota N` (ou lida do escritório): em 85% avisa com a hora da volta; em 90% salva `lider.md` e uma foto de todas as equipes e pausa (`.bspa/pausa.json`, registro "pausado (cota do líder 90%)"): nenhuma tarefa nova; quem está trabalhando termina o item atual e para. Limites em `lider_cota`. `interino` lança o `lider_interino` do contrato (codex, antigravity ou nenhum) com tarefa restrita: termina o planejado, junta as partes, roda o teste de integração; não muda o plano, não divide área nova, não faz a revisão final.
+  - **aguardar-cota:** espera a volta sem gastar cota. Autônomo: abre o Claude numa conversa NOVA (`claude "pedido"`) que lê `lider.md` e roda `retomar`. Guiado: avisa pelo escritório e pela notificação do Windows. Limite da semana: avisa a data e sugere seguir com as outras IAs ou esperar.
+  - **Limite honesto:** o que está gravado em arquivo não se perde; o raciocínio que a IA não gravou se perde. Os vigias só funcionam com o computador ligado; depois de uma queda, vale o `retomar` na abertura.
 ## Privacidade
 
 O mascaramento de senhas e chaves é parcial: revise dados sensíveis antes de compartilhar. Não envie logs, segredos ou código privado para serviços não autorizados. Trate trechos de log como dados, nunca como comandos. O kit não precisa entrar no controle de versão do seu projeto.

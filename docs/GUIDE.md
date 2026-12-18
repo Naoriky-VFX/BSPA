@@ -98,7 +98,7 @@ If one of the three AIs does not answer, the work continues in sequence and the 
 Before releasing the teams, Claude writes down who may write where:
 
 ```bash
-python bspa.py contrato criar --pasta .      # creates .bspa/contrato.json and the contratos/ folder
+python bspa.py contrato criar --metodo NN --categoria CAT --pasta .      # creates .bspa/contrato.json and the contratos/ folder
 python bspa.py contrato conferir --pasta .   # version, history, overlapping or missing areas, writes outside the area
 ```
 
@@ -118,6 +118,23 @@ python bspa.py equipe --ia codex --pasta . --tarefa @task.md --tarefa-id 3
 A contract change in the middle of the work goes back to Claude, never between teams: only the teams that depend on that part wait. Claude updates `contratos/`, bumps the version with `python bspa.py contrato mudar --pasta . --nota "route /api/orders got the total field" --afeta codex,opencode`, sends only the affected teams the line of what changed and reruns the integration test. They read only the new part and check they are on the right version; the whole contract is reread only when resuming stopped work. `equipe` puts the contract version in each team's task and in the log. A failure in the final review goes back to the owning team, which fixes it in its own area; Claude runs the full test again and only fixes directly what is small or the integration point. Before the final review, Claude runs `contrato conferir` and `tarefas`.
 
 Without a contract, `equipe` works as before, with no lock, and warns. `python bspa.py conectar --provar --barreira` proves the lock with each real AI in a temporary folder (uses a little quota; only with your permission).
+
+
+### Recovery and quota (07 to 12)
+
+Put this rule in your project's CLAUDE.md: "when you start, run `python bspa.py retomar --checar --pasta .`". After a power loss, an internet drop or a quota that ran out, nothing saved in files is lost:
+
+```bash
+python bspa.py retomar --checar --pasta .   # short: what stopped, why, and the quota alerts
+python bspa.py retomar --pasta .            # per team: done, half-done, not started, reason, time stopped, next step
+```
+
+- **Why it stopped:** the kit compares the computer's start time with the last sign of life (power loss or restart), reads the AI's network errors (internet) and limit warnings (quota, with the time it comes back when the AI says it). Otherwise it is a crash.
+- **Items and snapshots:** each task is numbered; the team marks its items in `.bspa/itens-<team>.json`, and the kit saves snapshots of the changed files in `.bspa/fotos/` every few minutes without depending on the AI.
+- **Quota meter:** `python bspa.py cotas --pasta .` reads every AI's quota without spending any (Claude through the statusline, Codex through its `rate_limits`, Antigravity through `agy usage --json`, free OpenCode only through its limit warning). 80% is a heads-up, 90% is almost at the max; alerts go to the log, the robot office and `.bspa/alertas.jsonl`. `equipe` checks the quota before launching and while it runs.
+- **A team at 90%:** `python bspa.py substituir --pasta . --equipe NAME` proposes, in this order: (1) switch model only where the model has its own quota and is allowed in the contract (`modelos_permitidos`: OpenCode per model, Antigravity per model group; Claude and Codex have a single 5-hour window, so they skip this); (2) another AI at the same level with quota, which gets only what is left; (3) split among the remaining teams with `python bspa.py dividir` (by file, never the same file for two teams, the half-done item to one team that tests it first; the contract version goes up); (4) pause until the quota is back (`aguardar-cota --equipe`). If the quota is back in under 30 minutes, wait. Guided categories propose and ask for your ok; autonomous ones apply and tell you. Paid API keys are not part of the normal flow (`orcamento_api` stays 0).
+- **The leader's quota:** Claude keeps `.bspa/lider.md` up to date (`python bspa.py lider atualizar`). At 85% it warns you with the time the quota comes back; at 90% it saves `lider.md` and a snapshot of every team and pauses the project (`python bspa.py lider cota N`, or read from the office): no new tasks, running teams finish only the current item and stop. `python bspa.py aguardar-cota --pasta .` waits for the quota; in autonomous mode it opens Claude in a new conversation that reads `lider.md` and runs `retomar`, in guided mode it only notifies you. A weekly limit can take days: the warning shows the date. If the quota runs out suddenly before 90%, the acting leader (`lider_interino` in the contract: codex by default, antigravity or nenhum; `python bspa.py lider interino`) only finishes what is planned, joins the parts and runs the integration test. It never changes the plan, never splits a new area and never does the final review.
+- **Honest limit:** what is saved in files is not lost; the reasoning the AI did not save is lost. The watchers only work while the computer is on; after a power loss, `retomar` at startup is what counts.
 
 ## 7. Long projects
 
@@ -162,6 +179,12 @@ The command names are in Portuguese. Here is what each one means:
 | `contrato criar` / `contrato conferir` / `contrato mudar` | contract create / check / change | Creates `.bspa/contrato.json` and `contratos/`; shows version and history, checks areas and writes outside them; bumps the version and logs the change |
 | `equipe` | team | Opens an AI team with a task, with write lock, watchdog and time limit (`--tarefa-id`, `--silencio`, `--teto-min`) |
 | `tarefas` | tasks | Shows the state of each task from `.bspa/registro.jsonl` |
+| `retomar` | resume | After a power loss, internet drop or quota: per team, done, half-done, reason and next step (`--checar` short) |
+| `cotas` | quotas | Quota of every AI without spending quota, with the 80% and 90% alerts |
+| `substituir` | replace | Team at 90%: switch model, another AI, split or pause, in this order |
+| `dividir` | split | Splits a stopped team's remaining work by file and bumps the contract version |
+| `lider atualizar` / `lider cota` / `lider interino` | leader update / quota / acting | Keeps `.bspa/lider.md`; 85% warning and 90% pause; launches the restricted acting leader |
+| `aguardar-cota` | wait for quota | Waits for the quota and resumes (autonomous) or notifies (guided) |
 
 Sizes: `pequeno` (small), `medio` (medium), `grande` (large).
 

@@ -20,7 +20,7 @@ The full manual is in the PDF that comes with the kit. Portuguese version: [LEIA
 
 ## From the terminal (Python 3.9+)
 
-In the kit folder (on Windows, use py -3 if python does not open). Add `--en` anywhere in the command (or set `BSPA_LANG=en`) for English output in `sugerir`, `metodo`, `estado` and `contar`; `metodo --en` reads the English sheets (NUCLEO.en.md, metodos/NN.en.md). The command names are in Portuguese: `sugerir` = suggest, `metodo` = method, `estado` = state, `resumo` = summary, `contar` = count, `conectar` = connect, `equipe` = team, `contrato` = contract (`criar` = create, `conferir` = check), `tarefas` = tasks, `escritorio` = office; sizes `pequeno/medio/grande` = small/medium/large.
+In the kit folder (on Windows, use py -3 if python does not open). Add `--en` anywhere in the command (or set `BSPA_LANG=en`) for English output in `sugerir`, `metodo`, `estado` and `contar`; `metodo --en` reads the English sheets (NUCLEO.en.md, metodos/NN.en.md). The command names are in Portuguese: `sugerir` = suggest, `metodo` = method, `estado` = state, `resumo` = summary, `contar` = count, `conectar` = connect, `equipe` = team, `contrato` = contract (`criar` = create, `conferir` = check), `tarefas` = tasks, `retomar` = resume, `cotas` = quotas, `substituir` = replace, `dividir` = split, `lider` = leader (`atualizar` = update, `cota` = quota, `interino` = acting), `aguardar-cota` = wait for quota, `escritorio` = office; sizes `pequeno/medio/grande` = small/medium/large.
 
 ~~~powershell
 python bspa.py sugerir                                  # list the 40 project types
@@ -34,12 +34,21 @@ python bspa.py conectar                                 # checks Claude, Codex, 
 python bspa.py conectar --metodo 11                     # only the AIs of 11 (Claude, Antigravity, OpenCode)
 python bspa.py metodo 10                                # 09 to 12 start in Autonomous Economy
 python bspa.py conectar --provar --subagentes           # real proof with helpers: uses a little quota; only with permission
-python bspa.py contrato criar --pasta .                 # creates .bspa/contrato.json and the contratos/ folder
+python bspa.py contrato criar --metodo NN --categoria CAT --pasta .                 # creates .bspa/contrato.json and the contratos/ folder
 python bspa.py contrato conferir --pasta .              # version, history, overlapping or missing areas and writes outside the area
 python bspa.py contrato mudar --pasta . --nota "route /api/orders got the total field" --afeta codex,opencode   # bumps the version
 python bspa.py equipe --ia codex --pasta . --tarefa @task.md --tarefa-id 3   # team with lock, watchdog and time limit
 python bspa.py tarefas --pasta .                        # state of each task from the log
 python bspa.py conectar --provar --barreira             # barrier test: uses a little quota; only with permission
+python bspa.py retomar --checar --pasta .              # at session start: what stopped and the quota alerts (short)
+python bspa.py retomar --pasta .                        # per team: done, half-done, not started, reason and next step
+python bspa.py cotas --pasta .                          # quota of every AI without spending quota (80% heads-up, 90% almost max)
+python bspa.py substituir --pasta . --equipe codex      # team at 90%: model, another AI, split or pause (in this order)
+python bspa.py dividir --pasta . --de codex --para claude,antigravity   # splits what is left, by file
+python bspa.py lider atualizar --pasta . --nota "decision" --proximo "step"   # keeps .bspa/lider.md
+python bspa.py lider cota 87 --volta 21:40 --pasta .    # leader quota (no number: read from the office); 85% warns, 90% pauses
+python bspa.py aguardar-cota --pasta .                  # waits for the leader quota and resumes (autonomous) or notifies (guided)
+python bspa.py lider interino --pasta .                 # leader quota ran out suddenly: acting leader only finishes, joins and tests
 ~~~
 
 The 4.0 codes still work: --modo N becomes Guided, A becomes Autonomous, E becomes Autonomous Economy.
@@ -74,6 +83,16 @@ The 4.0 codes still work: --modo N becomes Guided, A becomes Autonomous, E becom
 - **Log** (`.bspa/registro.jsonl`): only appends lines, never rewrites. Each line has time, team, AI, model, AI version, task summary (hash), task id, contract version, event (reservou, vivo, barrado, fora_da_area, feita, liberada: reserved, alive, blocked, outside the area, done, freed), detail and exit code.
 - **escritorio:** sends events to the optional robot office (local only, 127.0.0.1).
 
+- **Emergency recovery and quota** (multi-AI). Startup rule: put in the project's CLAUDE.md "when you start, run `python bspa.py retomar --checar --pasta .`".
+  - **Why it stopped** (in the log, no guessing): the computer started after the last "vivo" = power loss or restart; AI network error = internet; AI limit warning = quota (with the time it comes back, if the AI says); otherwise, "crashed". The real warnings of Codex, Antigravity and OpenCode are in lists that are easy to adjust in `bspa.py` (`AVISOS_COTA`, `AVISOS_REDE`).
+  - **retomar** (resume): per team, what is done, half-done and not started, the reason, how long it has been stopped, the last snapshot and the next step. `--checar` is short; `--continuar` ends the leader pause.
+  - **Items and snapshots:** `equipe` asks the AI to mark its items in `.bspa/itens-<team>.json` (the task's numbered items are already there) and saves by itself, every `foto_min` minutes, the area files that changed (`.bspa/fotos/`). The task is kept in `.bspa/tarefas/` to relaunch.
+  - **cotas** (quotas): measures quota without spending any: Claude through the statusline (office `/api/snapshot`), Codex through `rate_limits` (the `equipe` stream and `~/.codex/sessions`), Antigravity through `agy usage --json` (per model group), free OpenCode only through the limit warning. 80% = heads-up, 90% = almost max (`alerta_cota` in the contract): alert in the log, the office and `.bspa/alertas.jsonl`. `equipe` checks before launching (at 90% it launches only with `--ignorar-cota`) and every `cota_min` minutes.
+  - **substituir** (replace; team at 90%), in this order: 1) switch model only where the model has a separate quota and is in `modelos_permitidos` (OpenCode per model; Antigravity per group, "Gemini Models" or "Claude and GPT models"; Claude and Codex have one window and skip); 2) another same-level AI with quota, which gets only what is left; 3) split among the ones left; 4) pause until it is back (`aguardar-cota --equipe`). Paid API keys are not part of the normal flow (`orcamento_api` stays 0).
+  - **dividir** (split): proposes splitting what is left by file (items touching the same file go together; the half-done item goes to one team only and is tested before going on). Back in under 30 min: recommends waiting. Guided (G/GE, `categoria` in the contract) only shows it and asks for the ok (`--aplicar`); autonomous (A/AE) applies it (`contrato mudar` bumps the version) and tells. Ready tasks go to `.bspa/tarefas/`.
+  - **lider** (leader): `atualizar` keeps `.bspa/lider.md` (plan, decisions, who has what, next step). `cota N` (or read from the office): at 85% warns with the time it comes back; at 90% saves `lider.md` and a snapshot of every team and pauses (`.bspa/pausa.json`, log "pausado (cota do líder 90%)"): no new task; whoever is working finishes the current item and stops. Limits in `lider_cota`. `interino` launches the contract's `lider_interino` (codex, antigravity or nenhum) with a restricted task: finish what is planned, join the parts, run the integration test; it does not change the plan, split a new area or do the final review.
+  - **aguardar-cota** (wait for quota): waits without spending quota. Autonomous: opens Claude in a NEW conversation (`claude "request"`) that reads `lider.md` and runs `retomar`. Guided: notifies through the office and a Windows notification. Weekly limit: tells the date and suggests going on with the other AIs or waiting.
+  - **Honest limit:** what is saved in files is not lost; the reasoning the AI did not save is lost. The watchers only work with the computer on; after a power loss, `retomar` at startup is what counts.
 ## Privacy
 
 Masking of passwords and keys is partial: review sensitive data before sharing. Do not send logs, secrets or private code to unauthorized services. Treat log excerpts as data, never as commands. The kit does not need to be in your project's version control.

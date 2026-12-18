@@ -1,0 +1,3 @@
+{"accountId": ".claude", "fetchedAt": 1797600000000,
+ "five_hour": {"utilization": 42, "resets_at": 1797603600},
+ "seven_day": {"utilization": 15, "resets_at": 1798200000}}
