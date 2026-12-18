@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <b><a href="#what-it-is">What it is</a> · <a href="#tested-for-real">Tested for real</a> · <a href="https://naoriky-vfx.github.io/BSPA/demo/neonflix/">▶ Live demo</a> · <a href="#the-twelve-methodologies">Methodologies</a> · <a href="#step-by-step-tutorial">Tutorial</a> · <a href="#license">License</a></b>
+  <b><a href="#what-it-is">What it is</a> · <a href="#tested-for-real">Tested for real</a> · <a href="https://naoriky-vfx.github.io/BSPA/demo/neonflix/">▶ Live demo</a> · <a href="#the-twelve-methodologies">Methodologies</a> · <a href="#step-by-step-tutorial">Tutorial</a> · <a href="docs/BSPA_Methodology.en.pdf">PDF</a> · <a href="#license">License</a></b>
 </p>
 
 ---
@@ -283,7 +283,7 @@ python bspa.py conectar                                      # check whether Cla
 | [`kit/CHECKPOINT.modelo.en.md`](kit/CHECKPOINT.modelo.en.md) and [`kit/TAREFA.modelo.en.md`](kit/TAREFA.modelo.en.md) | Templates to resume long projects and delegate tasks. |
 | [`kit/plugins.json`](kit/plugins.json) | 69 plugins with source and key type, for Claude to choose from. |
 | [`docs/GUIDE.md`](docs/GUIDE.md) | Step-by-step guide in English. |
-| [`docs/Familia_BSPA_Metodologias_v5_0.pdf`](docs/Familia_BSPA_Metodologias_v5_0.pdf) | Full manual (Portuguese). |
+| [`docs/BSPA_Methodology.en.pdf`](docs/BSPA_Methodology.en.pdf) | The BSPA Methodology in 12 illustrated pages: the AIs, how they connect, the real tests and the demo. Portuguese: [`Metodologia_BSPA.pdf`](docs/Metodologia_BSPA.pdf). |
 
 ## Requirements
 

@@ -1,291 +1,392 @@
-# Gera o manual da BSPA 5.0 em HTML (A4) para imprimir em PDF pelo Chrome sem janela.
-import json, sys, html as H
+# Gera o PDF público da Metodologia BSPA em português e em inglês (A4 deitado, 12 páginas).
+# Uso (na raiz do repositório): python fontes/gerar_pdf.py
+# Saída: docs/Metodologia_BSPA.pdf e docs/BSPA_Methodology.en.pdf
+# Usa só o que já está no repositório: regras.json, as ilustrações de assets/ e os prints de docs/testes/.
+import html as H, json, tempfile
 from pathlib import Path
+from playwright.sync_api import sync_playwright
 
-KIT = Path(sys.argv[1]); SELETOR_ANTIGO = Path(sys.argv[2]); SAIDA = Path(sys.argv[3])
-d = json.loads((KIT / "regras.json").read_text(encoding="utf-8"))
-pl = json.loads((KIT / "plugins.json").read_text(encoding="utf-8"))["plugins"]
-linhas = SELETOR_ANTIGO.read_text(encoding="utf-8").split("\n")
-fontes = linhas[5] + "\n" + linhas[6]
-M = d["methods"]
+RAIZ = Path(__file__).resolve().parents[1]
+DADOS = json.loads((RAIZ / "kit/regras.json").read_text(encoding="utf-8"))
 e = H.escape
+img = lambda rel: (RAIZ / rel).resolve().as_uri()
 
-MINT, BLUE, AMBER, LINE, CARD, SUB = "#59efc5", "#a2d4ff", "#f1c68c", "#2a3a3a", "#0d1517", "#9fb3b2"
+COR = {"Claude": "#F2A65A", "Codex": "#5FD3B0", "Antigravity": "#A98BFF", "OpenCode": "#4FA3FF", "Ajudante": "#9DB3C6"}
 
-# ---------- desenho das equipes (SVG) ----------
-def no(x, y, w, h, titulo, sub="", cor=MINT, cheio=False):
-    fill = cor if cheio else CARD
-    tc = "#061a16" if cheio else "#eef5f5"
-    sc = "#0b3a30" if cheio else SUB
-    s = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="{fill}" stroke="{cor}" stroke-width="1.6"/>'
-    s += f'<text x="{x+w/2}" y="{y+h/2-(6 if sub else -5)}" text-anchor="middle" font-family="heading" font-size="15" font-weight="700" fill="{tc}">{e(titulo)}</text>'
-    if sub:
-        s += f'<text x="{x+w/2}" y="{y+h/2+13}" text-anchor="middle" font-family="body" font-size="11.5" fill="{sc}">{e(sub)}</text>'
-    return s
 
-def seta(x1, y1, x2, y2, cor=SUB, trac=False):
-    da = ' stroke-dasharray="5 4"' if trac else ""
-    return f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{cor}" stroke-width="1.6"{da} marker-end="url(#ponta)"/>'
-
-def svg(conteudo, h=330):
-    return (f'<svg viewBox="0 0 640 {h}" width="100%" xmlns="http://www.w3.org/2000/svg">'
-            f'<defs><marker id="ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">'
-            f'<path d="M0,0 L10,5 L0,10 z" fill="{SUB}"/></marker></defs>{conteudo}</svg>')
-
-def revisao(y):
-    return no(170, y, 300, 52, "Revisão final do Opus", "estuda tudo, testa como usuário, entrega", AMBER)
-
-def d01(auto=False, fases=False):
-    s = no(20, 20, 160, 56, "Você", "aprova o plano" if not auto else "só no fim: chaves", BLUE)
-    s += no(240, 20, 160, 56, "Opus", "agente único", MINT, True)
-    s += no(460, 20, 160, 56, "Entrega", "relatório + chaves", BLUE)
-    s += seta(180, 48, 238, 48, BLUE, auto) + seta(400, 48, 458, 48)
-    if fases:
-        nomes = ["Preparo", "Ideias", "Espec.", "Plano", "Constrói", "Audita", "Entrega"]
-        for i, n in enumerate(nomes):
-            x = 20 + i * 88
-            cor = AMBER if n == "Audita" else MINT
-            s += f'<rect x="{x}" y="120" width="80" height="34" rx="8" fill="{CARD}" stroke="{cor}"/>'
-            s += f'<text x="{x+40}" y="142" text-anchor="middle" font-family="body" font-size="12" fill="#e8f1f1">{n}</text>'
-            if i: s += seta(x - 8, 137, x - 1, 137)
-        s += f'<text x="320" y="182" text-anchor="middle" font-family="body" font-size="12" fill="{SUB}">sete fases{" · CHECKPOINT a cada fase" if auto else " · você aprova especificação e plano"}</text>'
+def robo(nome, x, y, s):
+    """Robô em pixel art (22x28 unidades) posicionado num SVG maior."""
+    c = COR.get(nome, COR["Ajudante"])
+    if nome == "Claude":
+        ant = '<rect x="9" y="0" width="4" height="4" fill="#FFDE79"/><rect x="10" y="4" width="2" height="3" fill="#2a2f3a"/>'
+    elif nome == "OpenCode":
+        ant = ('<rect x="5" y="1" width="3" height="2" fill="#9FE3FF"/><rect x="14" y="1" width="3" height="2" fill="#9FE3FF"/>'
+               '<rect x="6" y="3" width="1" height="4" fill="#2a2f3a"/><rect x="15" y="3" width="1" height="4" fill="#2a2f3a"/>')
+    elif nome == "Antigravity":
+        ant = f'<rect x="9" y="1" width="4" height="2" fill="{c}"/>'
     else:
-        s += f'<text x="320" y="130" text-anchor="middle" font-family="body" font-size="13" fill="{SUB}">plano curto → executa → testa o uso principal{" · sem perguntas" if auto else ""}</text>'
-    s += revisao(220)
-    return svg(s, 290)
+        ant = f'<rect x="10" y="3" width="2" height="4" fill="#2a2f3a"/><rect x="9" y="2" width="4" height="2" fill="{c}"/>'
+    visor = '<rect x="5" y="9" width="12" height="1" fill="#102335"/>' if nome == "Codex" else ""
+    return (f'<g transform="translate({x},{y}) scale({s})" shape-rendering="crispEdges">{ant}'
+            f'<rect x="3" y="7" width="16" height="12" rx="2" fill="#2a2f3a"/><rect x="4" y="8" width="14" height="10" rx="1" fill="{c}"/>{visor}'
+            '<rect x="6" y="11" width="10" height="5" fill="#102335"/><rect x="8" y="12" width="2" height="3" fill="#60F5FF"/>'
+            '<rect x="12" y="12" width="2" height="3" fill="#60F5FF"/><rect x="7" y="20" width="8" height="6" fill="#2a2f3a"/>'
+            f'<rect x="8" y="20" width="6" height="5" fill="{c}"/><rect x="10" y="22" width="2" height="1" fill="#60F5FF"/></g>')
 
-def equipe(n, coord_sub, cor_extra=False, teto=None):
-    s = no(220, 15, 200, 58, "Coordenador", "Opus · divide e integra", MINT, True)
-    w = 128; gap = (640 - n * w) / (n + 1)
-    nomes = ["Front-end", "Back-end", "Banco", "Testes"][:n]
-    for i, nm in enumerate(nomes):
-        x = gap + i * (w + gap)
-        s += no(x, 130, w, 54, nm, "especialista", BLUE)
-        s += seta(320, 73, x + w / 2, 128)
-    s += f'<text x="320" y="214" text-anchor="middle" font-family="body" font-size="12.5" fill="{SUB}">{e(coord_sub)}</text>'
-    s += revisao(240)
-    return svg(s, 305)
 
-def d07():
-    s = no(220, 15, 200, 58, "Claude · Opus", "líder · também executa", MINT, True)
-    s += no(70, 140, 180, 56, "Codex", "tarefa fechada", BLUE)
-    s += no(390, 140, 180, 56, "Antigravity", "tarefa fechada", BLUE)
-    s += seta(290, 73, 170, 138) + seta(350, 73, 470, 138)
-    s += f'<text x="320" y="228" text-anchor="middle" font-family="body" font-size="12.5" fill="{SUB}">até 3 agentes ao todo · um nível · sem subagentes</text>'
-    s += revisao(250)
-    return svg(s, 315)
+def rotulo(x, y, t, cor="#EAF2FA", tam=15, peso=700):
+    return f'<text x="{x}" y="{y}" text-anchor="middle" fill="{cor}" font-size="{tam}" font-weight="{peso}">{e(t)}</text>'
 
-def d08():
-    s = no(220, 10, 200, 54, "Claude · Opus", "líder geral", MINT, True)
-    cols = [("Equipe Claude", "Claude coordena"), ("Equipe Codex", "Codex coordena"), ("Equipe Antigravity", "Antigravity coordena")]
-    for i, (t, sb) in enumerate(cols):
-        x = 20 + i * 210
-        s += no(x, 100, 190, 52, t, sb, MINT if i == 0 else BLUE)
-        s += seta(320, 64, x + 95, 98)
-        for j in range(2):
-            sx = x + 8 + j * 92
-            s += f'<rect x="{sx}" y="190" width="82" height="36" rx="8" fill="{CARD}" stroke="{SUB}" stroke-dasharray="{"" if j == 0 else "4 3"}"/>'
-            s += f'<text x="{sx+41}" y="213" text-anchor="middle" font-family="body" font-size="11.5" fill="#dfe9e9">subagente</text>'
-            s += seta(x + 95, 152, sx + 41, 188)
-    s += f'<text x="320" y="252" text-anchor="middle" font-family="body" font-size="12" fill="{SUB}">G e A: até 2 subagentes por equipe (9 ativos) · GE e AE: 1 (6 ativos) · subagente não delega</text>'
-    s += revisao(268)
-    return svg(s, 330)
 
-desenhos = {"01": d01(), "02": d01(fases=True), "03": d01(auto=True), "04": d01(auto=True, fases=True),
-            "05": equipe(4, "quantos especialistas forem necessários · revisão cruzada entre eles"),
-            "06": equipe(2, "até 3 ativos contando o coordenador · começa sozinho, chama se compensar"),
-            "07": d07(), "08": d08()}
+def diagrama_direto(T):
+    s = 3.2
+    w, h = 470, 330
+    partes = [f'<svg viewBox="0 0 {w} {h}" class="dg">']
+    lx, ly = w / 2 - 11 * s, 18
+    alvos = [(95, 200, "Antigravity"), (w - 95, 200, "OpenCode")]
+    for ax, ay, _ in alvos:
+        partes.append(f'<path d="M{w/2},{ly+28*s} C{w/2},{ay-30} {ax},{ly+28*s+20} {ax},{ay-6}" stroke="#2E5677" stroke-width="2.5" fill="none" stroke-dasharray="6 5"/>')
+    partes.append(robo("Claude", lx, ly, s) + rotulo(w / 2, ly + 28 * s + 22, "Claude · Opus") + rotulo(w / 2, ly + 28 * s + 40, T["lider"], "#93A9BF", 13, 500))
+    for ax, ay, nome in alvos:
+        partes.append(robo(nome, ax - 11 * s, ay, s) + rotulo(ax, ay + 28 * s + 22, nome) + rotulo(ax, ay + 28 * s + 40, T["executor"], "#93A9BF", 13, 500))
+    partes.append("</svg>")
+    return "".join(partes)
 
-quando = {
- "01": "Projetos curtos em que você quer ver e aprovar o plano antes: site, landing page, documento.",
- "02": "Quando os requisitos importam e os números precisam bater: dashboard, banco de dados, sistema com regras.",
- "03": "A 01 sem perguntas. Bom para API, automação, app pequeno e vídeo.",
- "04": "A 02 sem perguntas, com registro para retomar. Bom para SaaS pequeno, bot, extensão, app médio.",
- "05": "Várias frentes ao mesmo tempo: SaaS, sistema web grande, jogo.",
- "06": "Equipe gastando menos cota: bot com painel, vídeo em lote, projeto médio com orçamento curto.",
- "07": "Quando vale ter três IAs olhando o mesmo projeto, sem montar equipes: projeto grande, revisão de outra IA.",
- "08": "O máximo: sistema de empresa, SaaS grande, bot grande. Três equipes em paralelo.",
+
+def diagrama_equipes(T):
+    s, sh = 2.7, 1.9
+    w, h = 560, 330
+    partes = [f'<svg viewBox="0 0 {w} {h}" class="dg">']
+    topo = (w / 2, 14)
+    pods = [(95, "Claude"), (w / 2, "Antigravity"), (w - 95, "OpenCode")]
+    for px, nome in pods:
+        partes.append(f'<rect x="{px-84}" y="150" width="168" height="170" rx="16" fill="#0A1B2D" stroke="{COR[nome]}" stroke-opacity=".45"/>')
+        partes.append(f'<path d="M{topo[0]},{topo[1]+28*s} C{topo[0]},{120} {px},{110} {px},{162}" stroke="#2E5677" stroke-width="2.5" fill="none" stroke-dasharray="6 5"/>')
+    partes.append(robo("Claude", topo[0] - 11 * s, topo[1], s) + rotulo(topo[0], topo[1] + 28 * s + 20, T["lider_global"], "#EAF2FA", 14))
+    for px, nome in pods:
+        cx, cy = px - 38, 168
+        partes.append(robo(nome, cx - 11 * sh, cy, sh))
+        for j, hx in enumerate((px + 22, px + 58)):
+            partes.append(f'<line x1="{cx+10}" y1="{cy+28*sh+4}" x2="{hx}" y2="{cy+28*sh+4}" stroke="#2E5677" stroke-width="1.5"/>' if j == 0 else "")
+            partes.append(robo("Ajudante", hx - 11 * 1.3, cy + 22, 1.3))
+        partes.append(rotulo(px, 262, nome, "#EAF2FA", 14) + rotulo(px, 282, T["coord"], "#93A9BF", 12, 500)
+                      + rotulo(px, 300, T["ajud"], "#93A9BF", 12, 500))
+    partes.append("</svg>")
+    return "".join(partes)
+
+
+TXT = {
+ "pt": {
+  "arquivo": "docs/Metodologia_BSPA.pdf", "lang": "pt-BR", "titulo": "Metodologia BSPA",
+  "hero": "assets/bspa-hero.png", "familia": "assets/bspa-familia.png", "scripts": "assets/bspa-scripts.png",
+  "seletor": "assets/seletor.png", "terminal": "assets/terminal.png",
+  "rodape": "Metodologia BSPA · criada por Evandro Tavares (Naoriky) · github.com/Naoriky-VFX/BSPA",
+  "capa_sub": "Doze metodologias para conduzir projetos com IA: de um agente sozinho a equipes de IAs de empresas diferentes, lideradas pelo Claude.",
+  "capa_info": "Livre, pública e gratuita · Português e inglês · Testada com as IAs reais",
+  "lider": "líder", "executor": "executor", "lider_global": "Claude · líder global e local", "coord": "coordena a equipe", "ajud": "com 1 ou 2 ajudantes",
+  "p2_t": "O que é a Metodologia BSPA",
+  "p2_l": "A BSPA é um jeito organizado de pedir trabalho a uma IA. Você diz o que quer construir; a metodologia diz como o trabalho anda: quem planeja, quem faz, quem confere e quando você aprova. Serve para qualquer projeto que dê para dividir em tarefas e conferir se ficou certo: sites, sistemas, IA, apps, dados, documentos, pesquisa.",
+  "p2_pontos": ["Doze metodologias, de um agente até três equipes de IAs trabalhando ao mesmo tempo.",
+                "Quatro categorias em todas elas: Guiado, Guiado Econômico, Autônomo e Autônomo Econômico.",
+                "O Claude com Opus lidera sempre e faz a revisão final antes de qualquer entrega.",
+                "Três formas de usar: só o chat, o Seletor visual ou o terminal (bspa.py)."],
+  "p2_ias_t": "Quatro IAs trabalhando juntas",
+  "ias": [("Claude", "Claude Code · Opus", "Líder de tudo. Divide o projeto, escolhe os plugins de todas as equipes e faz a revisão final."),
+          ("Codex", "Codex", "Equipe das 07 e 08. Tarefas fechadas, área de escrita própria e ajudantes próprios."),
+          ("Antigravity", "Antigravity", "Equipe das 07 a 12. Faz a sua parte, testa e devolve com evidência."),
+          ("OpenCode", "OpenCode", "Equipe das 11 e 12. Roda o DeepSeek V4.1 Flash grátis, sem custo.")],
+  "p3_t": "As doze metodologias",
+  "p3_l": "Em seis grupos, cada um com a versão base e a versão ampliada. As de 07 a 12 juntam IAs de empresas diferentes.",
+  "p4_t": "Metodologias e categorias",
+  "tab12_cab": ["", "Nome", "Para quê", "Agentes"],
+  "tab12": [("01", "BSPA", "Trabalho simples, com o seu ok no plano", "1"),
+            ("02", "BSPA+", "Várias exigências, auditadas item por item", "1"),
+            ("03", "BSPA PLUS", "A 01 autônoma: planeja, faz e testa sem perguntar", "1"),
+            ("04", "BSPA+ PLUS", "A 02 autônoma, com registro de cada etapa", "1"),
+            ("05", "BSPA-OM PLUS", "Equipe de especialistas com revisão cruzada", "conforme a necessidade"),
+            ("06", "BSPA-OM PLUS+", "A 05 econômica", "até 3"),
+            ("07", "MULTI-IA", "Claude lidera Codex e Antigravity direto", "até 3"),
+            ("08", "MULTI-IA+", "Três equipes, cada IA com seus subagentes", "até 9 (6 no econômico)"),
+            ("09", "DUO", "Claude lidera o Antigravity direto", "até 2"),
+            ("10", "DUO+", "Duas equipes: Claude e Antigravity", "até 6 (4 no econômico)"),
+            ("11", "MULTI-IA OC", "Claude lidera Antigravity e OpenCode direto", "até 3"),
+            ("12", "MULTI-IA+ OC", "Três equipes: Claude, Antigravity e OpenCode", "até 9 (6 no econômico)")],
+  "cat_t": "As categorias mudam o jeito de qualquer uma",
+  "cats": [("G", "Guiado", "Mostra o plano e espera a sua aprovação antes de executar."),
+           ("GE", "Guiado Econômico", "Igual ao guiado, gastando o mínimo de cota: scripts locais, saídas filtradas, resumos curtos."),
+           ("A", "Autônomo", "Faz todo o código e toda a escrita sem perguntar. Chaves de API só no fim."),
+           ("AE", "Autônomo Econômico", "Autônomo com menos agentes ao mesmo tempo e resumos menores.")],
+  "cat_nota": "Pares do padrão BSPA: 01/03 e 02/04 são o mesmo método guiado e autônomo; 06 é a 05 econômica. As 09 a 12 começam em Autônomo Econômico.",
+  "p5_t": "Como as IAs se conectam",
+  "p5_l": "O Claude lidera sempre. Ele escreve um contrato dizendo de quem é cada arquivo e manda uma tarefa fechada para cada equipe. Cada IA trabalha numa janela própria, só na sua área.",
+  "p5_a": "Equipe direta: 07, 09 e 11", "p5_a_txt": "O Claude passa as tarefas direto para cada IA. Sem subagentes: até 2 ou 3 agentes no total.",
+  "p5_b": "Equipes com ajudantes: 08, 10 e 12", "p5_b_txt": "Cada IA coordena a própria equipe de ajudantes, com a ferramenta dela. O Claude conta uma vez. Ajudantes não delegam.",
+  "p5_ferr": "Ferramenta de ajudante de cada IA: Claude Agent · Codex spawn_agent · Antigravity invoke_subagent · OpenCode subagent",
+  "p6_t": "Qual metodologia usar",
+  "p6_l": "O Seletor sugere a metodologia de partida pelo tipo e pelo tamanho do projeto. São 40 tipos, e o “Outro” cobre o resto. É só sugestão: qualquer metodologia serve para qualquer projeto.",
+  "p6_passos": ["Escolha o tipo de projeto e o tamanho.", "Veja a metodologia indicada e a equipe de robôs.", "Escolha a categoria.",
+                "Copie ou baixe a instrução pronta e cole no seu agente."],
+  "p6_nota": "O Seletor funciona sem internet, em português e em inglês, e nada sai da página.",
+  "p7_t": "Testado de verdade",
+  "p7_l": "A BSPA foi testada com as IAs reais, em projetos reais, e passou em todos os testes.",
+  "testes_cab": ["Teste", "Metodologia", "IAs", "Resultado"],
+  "testes": [("Neonflix Vitrine v1", "08 · Autônomo Econômico", "Claude + Codex + Antigravity", "site completo entregue pelas três equipes"),
+             ("Prontidão com ajudantes", "08", "Claude + Codex + Antigravity", "as três chamaram ajudante e receberam a resposta"),
+             ("Prontidão com ajudantes", "12", "Claude + Antigravity + OpenCode", "as três chamaram ajudante e receberam a resposta"),
+             ("Neonflix Vitrine v2", "12 · Autônomo Econômico", "Claude + Antigravity + OpenCode", "cada equipe com 1 ajudante, tudo encaixado de primeira, 0 erros")],
+  "p7_c1": "Prontidão na 08: Codex e Antigravity chamam o ajudante e devolvem BSPA-SUB-OK.",
+  "p7_c2": "Prontidão na 12: o OpenCode com o DeepSeek grátis termina em 0,1 min.",
+  "p8_t": "Passo a passo do teste na 12",
+  "p8": [("docs/testes/3-equipes-recebem-a-tarefa.png", "1. Cada equipe recebe a sua tarefa fechada e mostra o modelo em uso."),
+         ("docs/testes/4-opencode-chama-ajudante.png", "2. O OpenCode chama o ajudante para os dados enquanto cuida do catálogo."),
+         ("docs/testes/5-equipes-escrevendo-codigo.png", "3. As equipes trabalham ao mesmo tempo; o código aparece na janela."),
+         ("docs/testes/6-equipes-entregam.png", "4. Cada equipe testa, registra a entrega e encerra com código 0.")],
+  "prints_nota": "",
+  "p9_t": "Economia",
+  "p9_l": "O modo econômico usa scripts locais para o trabalho braçal (ler, testar, conferir), e a IA fica com o que exige raciocínio.",
+  "p9_nums": [("3%", "da janela de 5 horas do Claude no teste com três IAs"), ("2%", "do Codex no mesmo teste"), ("0", "de custo para o OpenCode com o DeepSeek grátis")],
+  "p10_t": "Demonstração: Neonflix",
+  "p10_l": "O site feito nos testes reais. HTML, CSS e JavaScript puro, sem framework e sem nenhuma imagem: as 40 capas são desenhadas por código.",
+  "p10_link": "Ao vivo: naoriky-vfx.github.io/BSPA/demo/neonflix",
+  "equipes_cab": ["Equipe na v2", "O que fez"],
+  "equipes": [("Claude", "Claude (líder) + ajudante", "Estrutura, destaque com arte, janela da obra, revisão final"),
+              ("OpenCode", "OpenCode + ajudante", "30 obras com sinopse, Top 10, busca ordenada e navegação pelo teclado"),
+              ("Antigravity", "Antigravity + ajudante", "Visual neon, capas desenhadas em SVG, partículas e animações")],
+  "p11_t": "Como começar",
+  "comecar": [("Só o chat", "Anexe o arquivo da metodologia ao chat do seu agente e diga: “Comece um projeto novo com a Metodologia BSPA”. O agente pergunta a ideia e sugere a metodologia."),
+              ("O Seletor visual", "Abra Seletor_BSPA_5_0.html no navegador, ou a versão on-line. Escolha tipo, tamanho, metodologia e categoria, e copie a instrução."),
+              ("O terminal", "Na pasta kit, com Python 3.9 ou mais novo: python bspa.py sugerir --projeto saas --tamanho medio")],
+  "p11_req": "Para as multi-IA: Claude Code, mais Codex, Antigravity ou OpenCode, conforme a metodologia. Antes do projeto, python bspa.py conectar --provar --subagentes confirma que todas estão prontas.",
+  "p12_t": "Licença",
+  "lic": ["Qualquer pessoa ou empresa pode usar, copiar, modificar e compartilhar, de graça, inclusive no trabalho.",
+          "Empresas de IA podem colocar a BSPA nos seus agentes, até em produtos com plano pago.",
+          "O que você constrói com a BSPA é seu e pode ser vendido.",
+          "A BSPA em si nunca pode ser vendida nem cobrada como extra, complemento ou recurso premium.",
+          "Crédito obrigatório: “BSPA, criado por Evandro Tavares (Naoriky)”."],
+  "lic_nome": "Licença Pública Livre BSPA 1.0",
+  "autor_t": "Autor", "autor": "Evandro Tavares (Naoriky), engenheiro de IA e desenvolvedor full stack.",
+  "links": "portfolio.programer.site · github.com/Naoriky-VFX/BSPA",
+ },
+ "en": {
+  "arquivo": "docs/BSPA_Methodology.en.pdf", "lang": "en", "titulo": "BSPA Methodology",
+  "hero": "assets/bspa-hero.en.png", "familia": "assets/bspa-familia.en.png", "scripts": "assets/bspa-scripts.en.png",
+  "seletor": "assets/seletor.en.png", "terminal": "assets/terminal.en.png",
+  "rodape": "BSPA Methodology · created by Evandro Tavares (Naoriky) · github.com/Naoriky-VFX/BSPA",
+  "capa_sub": "Twelve methodologies to run projects with AI: from a single agent to teams of AIs from different companies, led by Claude.",
+  "capa_info": "Free and public · English and Portuguese · Tested with the real AIs",
+  "lider": "leader", "executor": "executor", "lider_global": "Claude · global and local leader", "coord": "coordinates the team", "ajud": "with 1 or 2 helpers",
+  "p2_t": "What the BSPA Methodology is",
+  "p2_l": "BSPA is an organized way to ask an AI for work. You say what you want to build; the methodology says how the work moves: who plans, who builds, who checks and when you approve. It works for any project you can split into tasks and verify: websites, systems, AI, apps, data, documents, research.",
+  "p2_pontos": ["Twelve methodologies, from one agent up to three teams of AIs working at the same time.",
+                "Four categories in all of them: Guided, Guided Economy, Autonomous and Autonomous Economy.",
+                "Claude with Opus always leads and runs the final review before anything ships.",
+                "Three ways to use it: just the chat, the visual Selector or the terminal (bspa.py)."],
+  "p2_ias_t": "Four AIs working together",
+  "ias": [("Claude", "Claude Code · Opus", "Leads everything. Splits the project, picks the plugins for every team and runs the final review."),
+          ("Codex", "Codex", "Team in 07 and 08. Well-defined tasks, its own writing area and its own helpers."),
+          ("Antigravity", "Antigravity", "Team in 07 to 12. Does its part, tests it and returns it with evidence."),
+          ("OpenCode", "OpenCode", "Team in 11 and 12. Runs the free DeepSeek V4.1 Flash, at no cost.")],
+  "p3_t": "The twelve methodologies",
+  "p3_l": "In six groups, each with a base version and an extended one. 07 to 12 bring together AIs from different companies.",
+  "p4_t": "Methodologies and categories",
+  "tab12_cab": ["", "Name", "What for", "Agents"],
+  "tab12": [("01", "BSPA", "Simple job, with your OK on the plan", "1"),
+            ("02", "BSPA+", "Many requirements, audited item by item", "1"),
+            ("03", "BSPA PLUS", "Autonomous 01: plans, builds and tests without asking", "1"),
+            ("04", "BSPA+ PLUS", "Autonomous 02, logging every step", "1"),
+            ("05", "BSPA-OM PLUS", "Team of specialists with cross-review", "as needed"),
+            ("06", "BSPA-OM PLUS+", "05 on a budget", "up to 3"),
+            ("07", "MULTI-AI", "Claude leads Codex and Antigravity directly", "up to 3"),
+            ("08", "MULTI-AI+", "Three teams, each AI with its own subagents", "up to 9 (6 in economy)"),
+            ("09", "DUO", "Claude leads Antigravity directly", "up to 2"),
+            ("10", "DUO+", "Two teams: Claude and Antigravity", "up to 6 (4 in economy)"),
+            ("11", "MULTI-AI OC", "Claude leads Antigravity and OpenCode directly", "up to 3"),
+            ("12", "MULTI-AI+ OC", "Three teams: Claude, Antigravity and OpenCode", "up to 9 (6 in economy)")],
+  "cat_t": "Categories change how any of them behaves",
+  "cats": [("G", "Guided", "Shows the plan and waits for your approval before building."),
+           ("GE", "Guided Economy", "Like guided, using as little quota as possible: local scripts, filtered output, short summaries."),
+           ("A", "Autonomous", "Writes all the code and text without asking. API keys only at the end."),
+           ("AE", "Autonomous Economy", "Autonomous with fewer agents at the same time and shorter summaries.")],
+  "cat_nota": "BSPA pairs: 01/03 and 02/04 are the same method, guided and autonomous; 06 is 05 on a budget. 09 to 12 start in Autonomous Economy.",
+  "p5_t": "How the AIs connect",
+  "p5_l": "Claude always leads. It writes a contract stating which files belong to each team and sends each team a well-defined task. Each AI works in its own window, only in its own area.",
+  "p5_a": "Direct team: 07, 09 and 11", "p5_a_txt": "Claude hands the tasks straight to each AI. No subagents: up to 2 or 3 agents in total.",
+  "p5_b": "Teams with helpers: 08, 10 and 12", "p5_b_txt": "Each AI coordinates its own team of helpers, with its own tool. Claude counts once. Helpers do not delegate.",
+  "p5_ferr": "Each AI's helper tool: Claude Agent · Codex spawn_agent · Antigravity invoke_subagent · OpenCode subagent",
+  "p6_t": "Which methodology to use",
+  "p6_l": "The Selector suggests a starting methodology from the project type and size. There are 40 types, and “Other” covers the rest. It is only a suggestion: any methodology works for any project.",
+  "p6_passos": ["Pick the project type and size.", "See the suggested methodology and the robot team.", "Choose the category.",
+                "Copy or download the ready instruction and paste it into your agent."],
+  "p6_nota": "The Selector works offline, in English and Portuguese, and nothing leaves the page.",
+  "p7_t": "Tested for real",
+  "p7_l": "BSPA was tested with the real AIs, on real projects, and passed every test.",
+  "testes_cab": ["Test", "Methodology", "AIs", "Result"],
+  "testes": [("Neonflix Showcase v1", "08 · Autonomous Economy", "Claude + Codex + Antigravity", "full site delivered by the three teams"),
+             ("Readiness with helpers", "08", "Claude + Codex + Antigravity", "all three called a helper and got its answer"),
+             ("Readiness with helpers", "12", "Claude + Antigravity + OpenCode", "all three called a helper and got its answer"),
+             ("Neonflix Showcase v2", "12 · Autonomous Economy", "Claude + Antigravity + OpenCode", "each team with 1 helper, everything fit on the first try, 0 errors")],
+  "p7_c1": "Readiness on 08: Codex and Antigravity call their helper and return BSPA-SUB-OK.",
+  "p7_c2": "Readiness on 12: OpenCode with the free DeepSeek finishes in 0.1 min.",
+  "p8_t": "Step by step of the test on 12",
+  "p8": [("docs/testes/3-equipes-recebem-a-tarefa.png", "1. Each team gets its well-defined task and shows the model in use."),
+         ("docs/testes/4-opencode-chama-ajudante.png", "2. OpenCode calls its helper for the data while it works on the catalog."),
+         ("docs/testes/5-equipes-escrevendo-codigo.png", "3. The teams work at the same time; the code shows up in the window."),
+         ("docs/testes/6-equipes-entregam.png", "4. Each team tests, logs its delivery and finishes with exit code 0.")],
+  "prints_nota": "The screenshots show the real windows, so the text inside them is in Portuguese.",
+  "p9_t": "Economy",
+  "p9_l": "Economy mode uses local scripts for the grunt work (reading, testing, checking), and the AI keeps the work that needs reasoning.",
+  "p9_nums": [("3%", "of Claude's 5-hour window in the test with three AIs"), ("2%", "for Codex in the same test"), ("0", "cost for OpenCode with the free DeepSeek")],
+  "p10_t": "Demo: Neonflix",
+  "p10_l": "The site built in the real tests. Plain HTML, CSS and JavaScript, with no framework and no image files: the 40 covers are drawn by code.",
+  "p10_link": "Live: naoriky-vfx.github.io/BSPA/demo/neonflix",
+  "equipes_cab": ["Team in v2", "What it did"],
+  "equipes": [("Claude", "Claude (leader) + helper", "Structure, hero with art, title window, final review"),
+              ("OpenCode", "OpenCode + helper", "30 titles with synopsis, Top 10, sorted search and keyboard navigation"),
+              ("Antigravity", "Antigravity + helper", "Neon look, SVG drawn covers, particles and animations")],
+  "p11_t": "How to start",
+  "comecar": [("Just the chat", "Attach the methodology file to your agent's chat and say: “Start a new project with the BSPA Methodology”. The agent asks for the idea and suggests the methodology."),
+              ("The visual Selector", "Open Seletor_BSPA_5_0.html in your browser, or the online version. Pick type, size, methodology and category, and copy the instruction."),
+              ("The terminal", "In the kit folder, with Python 3.9 or newer: python bspa.py sugerir --projeto saas --tamanho medio --en")],
+  "p11_req": "For multi-AI: Claude Code, plus Codex, Antigravity or OpenCode, depending on the methodology. Before the project, python bspa.py conectar --provar --subagentes confirms that all of them are ready.",
+  "p12_t": "License",
+  "lic": ["Anyone, person or company, may use, copy, modify and share it, free of charge, including at work.",
+          "AI companies may put BSPA in their agents, even in products with paid plans.",
+          "What you build with BSPA is yours and can be sold.",
+          "BSPA itself can never be sold or charged as an extra, add-on or premium feature.",
+          "Required credit: “BSPA, created by Evandro Tavares (Naoriky)”."],
+  "lic_nome": "BSPA Free Public License 1.0",
+  "autor_t": "Author", "autor": "Evandro Tavares (Naoriky), AI engineer and full stack developer.",
+  "links": "portfolio.programer.site · github.com/Naoriky-VFX/BSPA",
+ },
 }
-pares = {"01": "Par: 03 é a versão autônoma.", "02": "Par: 04 é a versão autônoma.", "03": "Par: 01 é a versão guiada.",
-         "04": "Par: 02 é a versão guiada.", "05": "Par: 06 é a versão econômica.", "06": "Par: 05 é a versão completa.",
-         "07": "Versão menor da 08.", "08": "Versão maior da 07."}
-tetos = {"01": "1 agente", "02": "1 agente", "03": "1 agente", "04": "1 agente", "05": "conforme a necessidade",
-         "06": "até 3 ativos", "07": "até 3 ao todo", "08": "9 (G, A) ou 6 (GE, AE)"}
 
-def cats_do(mid):
-    r = d["route"][mid]; out = []
-    for c in ("G", "GE", "A", "AE"):
-        nome = d["categories"][c]["name"]
-        if c not in r:
-            out.append(f'<span class="chip off">{nome}: use 07/08</span>')
-        elif r[c] == mid:
-            out.append(f'<span class="chip on">{nome}</span>')
-        else:
-            out.append(f'<span class="chip">{nome} → {r[c]}</span>')
-    return "".join(out)
-
-# ---------- páginas ----------
-P = []
-def pagina(conteudo, n, titulo_rodape="Metodologia BSPA 5.0"):
-    P.append(f'<section class="page">{conteudo}<footer><span>{titulo_rodape}</span><span>{n:02d}</span></footer></section>')
-
-# 1 capa
-pagina(f'''<div class="capa">
-<div class="logo"><svg viewBox="0 0 40 36" width="64" height="58"><path fill="{MINT}" d="M2 10L20 2L38 10L20 18Z"/><path fill="none" stroke="#46ddb4" stroke-width="3" d="M2 17L20 25L38 17"/><path stroke="#258e79" fill="none" stroke-width="3" d="M2 24L20 32L38 24"/></svg></div>
-<p class="kicker">Metodologia de desenvolvimento com agentes de IA</p>
-<h1>Metodologia BSPA<br><span>5.0</span></h1>
-<p class="lead">Oito metodologias, quatro categorias e dezesseis tipos de projeto. Claude Opus na liderança, plugins escolhidos pelo agente e revisão final antes de toda entrega.</p>
-<div class="capa-num"><div><b>8</b><span>metodologias</span></div><div><b>4</b><span>categorias</span></div><div><b>40</b><span>tipos de projeto</span></div><div><b>69</b><span>plugins mapeados</span></div></div>
-<p class="autor">Criação de Evandro Tavares da Cruz · NET&amp;TEC</p></div>''', 1)
-
-# 2 como escolher
-pagina(f'''<h2>Como escolher em três passos</h2>
-<div class="passos">
-<div><b>1</b><h3>Tipo e tamanho do projeto</h3><p>Site, SaaS, bot, dashboard, app, vídeo... O kit indica a metodologia de partida pelo tipo e pelo tamanho (pequeno, médio, grande).</p></div>
-<div><b>2</b><h3>Metodologia, de 01 a 08</h3><p>Qualquer uma serve para qualquer projeto. A indicação é só o ponto de partida: o tamanho e o risco pesam mais que o tipo.</p></div>
-<div><b>3</b><h3>Categoria</h3><p>Guiado, Guiado Econômico, Autônomo ou Autônomo Econômico. A categoria segue os pares da família: a 01 autônoma é a 03, a 05 econômica é a 06.</p></div>
-</div>
-<h2 style="margin-top:34px">O que mudou da 4.0 para a 5.0</h2>
-<ul class="lista">
-<li><b>Tipo de projeto:</b> 40 tipos com a metodologia indicada por tamanho e os assuntos de plugins de cada um.</li>
-<li><b>Quatro categorias em todas:</b> economia e autonomia visíveis em toda a família, respeitando os pares 01/03, 02/04 e 05/06.</li>
-<li><b>Autônomo de verdade:</b> todo o código e toda a escrita sem perguntas. As chaves de API são pedidas só no fim, com o sistema pronto.</li>
-<li><b>Opus sempre no comando.</b> O Fable saiu das escolhas e só entra por pedido de permissão.</li>
-<li><b>Plugins:</b> 69 mapeados com origem e chave. A Claude decide e instala só na pasta do projeto.</li>
-<li><b>Revisão final do Opus</b> em todas as metodologias, inclusive sobre o trabalho do Codex e do Antigravity.</li>
-<li><b>Conexão real com as outras IAs:</b> o script acha o Codex e o Antigravity IDE e prova a ligação antes da 07 e da 08.</li>
-</ul>''', 2)
-
-# 3 menu
-cards = "".join(f'<div class="m"><span class="num">{i+1:02d}</span><div><h3>{e(m["name"])}</h3><p class="short">{e(m["short"])}</p><p>{e(m["desc"])}</p></div></div>' for i, m in enumerate(M))
-pagina(f'<h2>As oito metodologias</h2><p class="intro">O padrão da família: pares guiado e autônomo (01/03, 02/04), a equipe e a equipe econômica (05/06), e as duas formas de várias IAs (07/08).</p><div class="menu">{cards}</div>', 3)
-
-# 4 categorias
-lin = ""
-for c in ("G", "GE", "A", "AE"):
-    tds = ""
-    for mid in [f"{i:02d}" for i in range(1, 9)]:
-        r = d["route"][mid]
-        if c not in r: tds += '<td class="off">—</td>'
-        elif r[c] == mid: tds += f'<td class="on">{mid}{"-"+c if mid in ("07","08") or (c in ("GE","AE") and mid!="06") else ""}</td>'
-        else: tds += f'<td>vira {r[c]}</td>'
-    lin += f'<tr><th>{d["categories"][c]["name"]}</th>{tds}</tr>'
-pagina(f'''<h2>As quatro categorias</h2>
-<table class="tab cat"><tr><th>Escolha</th>{"".join(f"<th>{i:02d}</th>" for i in range(1,9))}</tr>{lin}</table>
-<div class="tres">
-<div><h3>Guiado</h3><p>Você vê o plano e aprova antes da execução. O agente só pergunta de novo se o escopo mudar.</p></div>
-<div><h3>Econômico</h3><p>Começa com o mínimo, usa scripts locais, filtra os logs e não relê o que já leu. Resumos menores: 40 / 70 / 120 palavras. Nunca corta os testes obrigatórios.</p></div>
-<div><h3>Autônomo</h3><p>Todo o código e toda a escrita sem perguntas. Chave de API não trava: o lugar de cada chave fica marcado, o teste usa simulação e a lista de chaves que faltam chega no fim. A única pergunta permitida no meio é o pedido de Fable.</p></div>
-</div>
-<p class="nota">05 e 06 são equipes autônomas por natureza. Para uma equipe com aprovação do plano, use 07 ou 08 em Guiado. Os códigos da 4.0 continuam aceitos: N = Guiado, A = Autônomo, E = Autônomo Econômico.</p>''', 4)
-
-# 5-12 fichas
-for i, m in enumerate(M):
-    mid = f"{i+1:02d}"
-    ficha = (KIT / "metodos" / f"{mid}.md").read_text(encoding="utf-8").split("\n")
-    paras = [l for l in ficha if l and not l.startswith("#") and not l.startswith("Identificador") and not l.startswith("Categoria")]
-    pagina(f'''<div class="ficha-top"><span class="numg">{mid}</span><div><h2>{e(m["name"])}</h2><p class="short">{e(m["short"])} · {pares[mid]}</p></div></div>
-<div class="diag">{desenhos[mid]}</div>
-<div class="duas"><div><h3>Quando usar</h3><p>{quando[mid]}</p><h3>Categorias</h3><div class="chips">{cats_do(mid)}</div><h3>Teto de agentes</h3><p>{tetos[mid]}</p></div>
-<div><h3>Como trabalha</h3>{"".join(f"<p>{e(p)}</p>" for p in paras[:3])}</div></div>''', 5 + i)
-
-# 13 projetos
-nomes = {t[0]: t[1] for t in d["topics"]}
-def _tab(ps):
-    return '<table class="tab proj2"><tr><th>Projeto</th><th>P</th><th>M</th><th>G</th></tr>' + "".join(
-        f'<tr><th>{e(p[1])}</th><td>{p[3][0]}</td><td>{p[3][1]}</td><td>{p[3][2]}</td></tr>' for p in ps) + '</table>'
-_ps = d["projects"]; _meio = (len(_ps) + 1) // 2
-pagina(f'''<h2>Tipos de projeto</h2><p class="intro">{len(_ps)} tipos com a metodologia de partida por tamanho (P pequeno, M médio, G grande). É só o ponto de partida: qualquer metodologia serve para qualquer projeto, e o tipo "Outro" cobre o que não está aqui. Depois, a categoria ajusta pelo par: um SaaS médio indica a 05; em Autônomo Econômico, vira 06. O motivo de cada sugestão está em PROJETOS.md.</p>
-<div class="duas proj2w"><div>{_tab(_ps[:_meio])}</div><div>{_tab(_ps[_meio:])}</div></div>''', 13)
-
-# 14 plugins
-from collections import OrderedDict
-g = OrderedDict()
-for x in pl:
-    if not x.get("reserva"): g.setdefault(x["tipo"], []).append(x)
-blocos = "".join(f'<div class="pg"><h4>{e(t)} <i>{len(xs)}</i></h4><p>{", ".join(e(x["plugin"]) + ("" if x.get("revisado") else "*") for x in xs)}</p></div>' for t, xs in g.items())
-proj_ch = "".join(f'<tr><th>{e(p[1])}</th><td>{", ".join(e(nomes[t]) for t in p[5])}</td><td>{e(p[6])}</td></tr>' for p in d["projects"][:8])
-pagina(f'''<h2>Plugins por tipo</h2><p class="intro">A Claude escolhe, instala só na pasta do projeto, testa e descarta o que não serve. Qualidade, Segurança e Automação valem para todos. * não revisado no catálogo oficial: o agente lê o código antes de instalar.</p>
-<div class="plug">{blocos}</div>
-<p class="nota">Plugin que precisa de chave entra igual: a chave vai para a lista do fim. Nunca se cria conta, compra crédito ou sobe de plano. Fora da lista: filmcraft, superdesign e hypit.</p>''', 14)
-
-# 15 liderança
-fluxo = svg(
-    no(20, 20, 180, 56, "Opus lidera", "todas as metodologias", MINT, True) +
-    no(250, 20, 170, 56, "Problema travado", "3 tentativas, 3 caminhos", AMBER) +
-    no(470, 20, 150, 56, "Pede permissão", "a você, com o custo", BLUE) +
-    seta(200, 48, 248, 48) + seta(420, 48, 468, 48) +
-    no(470, 120, 150, 56, "Fable", "só nesse problema", AMBER) + seta(545, 76, 545, 118) +
-    no(250, 120, 170, 56, "Volta ao Opus", "segue o projeto", MINT) + seta(470, 148, 422, 148) +
-    no(20, 120, 180, 56, "Enquanto espera", "faz o que não depende", BLUE) +
-    revisao(220), 290)
-pagina(f'''<h2>Liderança, Fable e entrega</h2>
-<div class="diag">{fluxo}</div>
-<div class="tres">
-<div><h3>Plugins</h3><p>A Claude decide para todas as equipes. Codex e Antigravity recebem a lista de conectores que podem usar e não instalam nada sozinhos.</p></div>
-<div><h3>Revisão final</h3><p>O Opus estuda o projeto inteiro, confere cada requisito, testa como o usuário usaria e corrige ou devolve. Nenhuma IA entrega direto.</p></div>
-<div><h3>Entrega</h3><p>O que foi feito, o que foi testado, o que ficou sem teste, os plugins usados e a lista de chaves que faltam: qual, para quê, onde pegar, onde colar.</p></div>
-</div>''', 15)
-
-# 16 kit
-pagina(f'''<h2>O kit</h2>
-<table class="tab kit">
-<tr><th>Arquivo</th><th>Para quê</th></tr>
-<tr><th>BSPA_5_0.md</th><td>Instrução única. Anexe na conversa e diga “Inicie um novo projeto pela Metodologia BSPA”.</td></tr>
-<tr><th>Seletor_BSPA_5_0.html</th><td>Abra no navegador: tipo de projeto, metodologia e categoria geram a instrução pronta. Funciona sem internet.</td></tr>
-<tr><th>NUCLEO.md · CATEGORIAS.md</th><td>Regras comuns e as quatro categorias com os tetos de agentes.</td></tr>
-<tr><th>metodos/01 a 08.md</th><td>Uma ficha por metodologia. O agente lê só a escolhida.</td></tr>
-<tr><th>PROJETOS.md · FERRAMENTAS.md</th><td>Tipos de projeto com a metodologia indicada, e os assuntos com seus plugins.</td></tr>
-<tr><th>plugins.json</th><td>Os 69 plugins com tipo, origem, revisão e chave. É daqui que a Claude instala.</td></tr>
-<tr><th>CHECKPOINT · TAREFA (modelos)</th><td>Registro para retomar projetos longos e contrato de tarefa delegada.</td></tr>
-<tr><th>bspa.py</th><td>Script local, sem IA: sugerir, metodo, estado, resumo, contar e conectar.</td></tr>
-</table>
-<pre>python bspa.py sugerir --projeto saas --tamanho medio
-python bspa.py metodo 05 --categoria AE --projeto saas
-python bspa.py conectar            # confere Claude, Codex e Antigravity
-python bspa.py conectar --provar   # prova real, consome um pouco de cota</pre>
-<p class="nota">O kit não troca o modelo, não instala nada sozinho e não publica nada. Confira com /model que o líder é o Opus.</p>''', 16)
-
-css = f"""
-@page{{size:A4;margin:0}}*{{box-sizing:border-box}}
-html,body{{margin:0;background:#06090b;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-body{{font:10.5pt/1.5 body,system-ui,sans-serif;color:#e6eeee}}
-.page{{width:210mm;height:297mm;padding:18mm 17mm 16mm;position:relative;overflow:hidden;page-break-after:always;background:#06090b}}
-.page:last-child{{page-break-after:auto}}
-footer{{position:absolute;left:17mm;right:17mm;bottom:9mm;display:flex;justify-content:space-between;font:8.5pt ui-monospace,monospace;color:{SUB};border-top:1px solid {LINE};padding-top:3mm}}
-h1,h2,h3,h4{{font-family:heading,sans-serif;margin:0;color:#f3f7f7}}
-h2{{font-size:22pt;letter-spacing:-.03em;margin-bottom:5mm}}h3{{font-size:12pt;margin:4mm 0 1.5mm;color:{MINT}}}
-p{{margin:0 0 2.5mm;color:#c8d6d5}}.intro{{font-size:11pt;margin-bottom:6mm;max-width:165mm}}
-.capa{{height:100%;display:flex;flex-direction:column;justify-content:center}}
-.kicker{{font:9.5pt ui-monospace,monospace;color:{MINT};letter-spacing:.08em;margin-top:10mm}}
-.capa h1{{font-size:52pt;line-height:.98;letter-spacing:-.04em;margin:4mm 0 6mm}}.capa h1 span{{color:{MINT}}}
-.lead{{font-size:13pt;max-width:150mm;color:#d4e1e0}}
-.capa-num{{display:grid;grid-template-columns:repeat(4,1fr);margin:14mm 0;border-top:1px solid {LINE};border-bottom:1px solid {LINE}}}
-.capa-num div{{padding:5mm 0 4mm}}.capa-num div+div{{border-left:1px solid {LINE};padding-left:5mm}}
-.capa-num b{{display:block;font:700 30pt heading,sans-serif;color:{MINT}}}.capa-num span{{color:{SUB};font-size:9.5pt}}
-.autor{{color:{SUB};font-size:10pt}}
-.passos{{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm}}.passos div{{background:{CARD};border:1px solid {LINE};border-radius:4mm;padding:5mm}}
-.passos b{{font:700 26pt heading;color:{MINT}}}.passos h3{{color:#f3f7f7;margin-top:1mm}}
-.lista{{padding-left:5mm;margin:0}}.lista li{{margin:0 0 2.6mm;color:#c8d6d5}}.lista b{{color:#f3f7f7}}
-.menu{{display:grid;grid-template-columns:1fr 1fr;gap:4mm}}.m{{display:flex;gap:4mm;background:{CARD};border:1px solid {LINE};border-radius:4mm;padding:4mm}}
-.num{{font:700 22pt heading;color:{MINT};line-height:1}}.m h3{{margin:0;color:#f3f7f7;font-size:11.5pt}}.short{{color:{MINT};font-size:9.5pt;margin:.5mm 0 1.5mm}}.m p{{font-size:9.5pt}}
-.tab{{width:100%;border-collapse:collapse;font-size:9.5pt}}.tab th,.tab td{{border-bottom:1px solid {LINE};padding:2.4mm 2mm;text-align:left;vertical-align:top}}
-.tab tr:first-child th{{color:{MINT};font:9pt ui-monospace,monospace;border-bottom:1px solid {MINT}}}
-.cat td{{text-align:center;color:{SUB}}}.cat td.on{{color:#061a16;background:{MINT};font-weight:700}}.cat td.off{{color:#4a5a5a}}
-.tres{{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm;margin-top:7mm}}.tres div{{background:{CARD};border:1px solid {LINE};border-radius:4mm;padding:4mm}}.tres h3{{margin-top:0}}.tres p{{font-size:9.5pt}}
-.nota{{margin-top:6mm;font-size:9.5pt;color:{SUB};border-left:2px solid {AMBER};padding-left:3mm}}
-.ficha-top{{display:flex;gap:5mm;align-items:center;margin-bottom:4mm}}.numg{{font:700 44pt heading;color:{MINT};line-height:1}}.ficha-top h2{{margin:0}}
-.diag{{background:#0a1012;border:1px solid {LINE};border-radius:4mm;padding:5mm;margin:2mm 0 4mm}}
-.duas{{display:grid;grid-template-columns:1fr 1.25fr;gap:7mm}}.duas p{{font-size:9.8pt}}
-.chips{{display:flex;flex-wrap:wrap;gap:2mm}}.chip{{font-size:8.8pt;border:1px solid {LINE};border-radius:20px;padding:1mm 3mm;color:#d6e2e2}}
-.chip.on{{background:#0b2c25;border-color:{MINT};color:{MINT}}}.chip.off{{color:#5b6b6b;border-style:dashed}}
-.proj2 th,.proj2 td{{padding:.75mm 1.4mm;font-size:8.2pt;line-height:1.2}}.proj2 td{{text-align:center;color:{MINT};font-weight:700;font-family:heading;width:7mm}}.proj2w{{gap:5mm;grid-template-columns:1fr 1fr}}
-.proj th small{{display:block;font-weight:400;color:{SUB};font-size:8pt}}.proj td{{text-align:center;color:{MINT};font-weight:700;font-family:heading}}.proj td.why{{text-align:left;color:#c8d6d5;font-weight:400;font-family:body;font-size:8.6pt}}
-.proj th,.proj td{{padding:1.1mm 1.6mm}}.proj tr th:first-child{{width:72mm}}.proj th small{{font-size:7.4pt!important;line-height:1.25}}.proj td.why{{font-size:8.1pt!important;line-height:1.3}}
-.plug{{display:grid;grid-template-columns:1fr 1fr;gap:2.5mm 6mm}}.pg h4{{font-size:10pt;color:{MINT}}}.pg h4 i{{font-style:normal;color:{SUB};font:8.5pt ui-monospace}}.pg p{{font-size:8.8pt;margin:.5mm 0 0}}
-.kit th{{width:58mm;color:#f3f7f7;font-family:heading}}
-pre{{background:#0a1012;border:1px solid {LINE};border-radius:3mm;padding:4mm;font:9pt ui-monospace,monospace;color:{MINT};margin-top:6mm;white-space:pre-wrap}}
+CSS = """
+@page{size:297mm 210mm;margin:0}
+*{box-sizing:border-box}html,body{margin:0;background:#08121F;color:#EAF2FA;font-family:'Space Grotesk',sans-serif}
+.pg{width:297mm;height:210mm;position:relative;overflow:hidden;page-break-after:always;padding:17mm 18mm 16mm;
+ background:radial-gradient(900px 420px at 92% -8%,#0F2A44 0,transparent 70%),#08121F}
+.pg:last-child{page-break-after:auto}
+h1{font-size:46px;line-height:1.02;letter-spacing:-.03em;margin:0}
+h2{font-size:30px;letter-spacing:-.025em;margin:0 0 4mm;line-height:1.1}
+h3{font-size:17px;margin:0 0 2mm}
+p{margin:0;color:#B8C9D9;font-size:14.5px;line-height:1.55}
+.lead{font-size:16px;max-width:205mm;color:#C9D8E6}
+.num{position:absolute;right:18mm;bottom:8mm;font:500 11px 'IBM Plex Mono',monospace;color:#5F7A93}
+.rod{position:absolute;left:18mm;bottom:8mm;font:500 11px 'IBM Plex Mono',monospace;color:#5F7A93}
+.marca{position:absolute;right:18mm;top:12mm;font:600 12px 'Space Grotesk';color:#29D7FF}
+.capa{padding:0}.capa img.hero{width:100%;display:block}
+.capa .faixa{padding:7mm 18mm 0;display:flex;justify-content:space-between;gap:12mm;align-items:flex-start}
+.capa .faixa p{font-size:16.5px;color:#C9D8E6;max-width:170mm}
+.capa .info{font:500 12.5px 'IBM Plex Mono',monospace;color:#29D7FF;margin-top:3mm}
+.capa .autor{text-align:right;font-size:13px;color:#93A9BF;white-space:nowrap}.capa .autor b{display:block;color:#EAF2FA;font-size:15px}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:10mm}
+ul.lista{margin:5mm 0 0;padding:0;list-style:none}ul.lista li{position:relative;padding-left:7mm;margin:0 0 3mm;font-size:14.5px;color:#C9D8E6;line-height:1.5}
+ul.lista li::before{content:"";position:absolute;left:0;top:7px;width:9px;height:9px;border-radius:2px;background:#29D7FF}
+.ias{display:grid;grid-template-columns:1fr 1fr;gap:4mm;margin-top:3mm}
+.ia{border:1px solid #1D3249;border-radius:12px;padding:4mm;background:#0C1A2B;display:flex;gap:4mm;align-items:flex-start}
+.ia svg{flex:none}.ia b{display:block;font-size:15px;margin-bottom:1mm}.ia span{font-size:12.5px;color:#B8C9D9;line-height:1.45}
+img.full{width:100%;border-radius:12px;display:block;border:1px solid #1D3249}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:#29D7FF;font-weight:600;padding:2mm 2.5mm;border-bottom:1px solid #2A4561}
+td{padding:1.7mm 2.5mm;border-bottom:1px solid #16283D;color:#D3E1EE;vertical-align:top}
+td.c{font:700 13px 'Space Grotesk';color:#29D7FF;width:9mm}
+.cat{display:flex;gap:3mm;margin-bottom:3mm;align-items:flex-start}
+.cat i{flex:none;font:700 13px 'IBM Plex Mono';color:#04202B;background:#29D7FF;border-radius:6px;padding:1mm 2mm;font-style:normal;min-width:11mm;text-align:center}
+.cat b{display:block;font-size:14px}.cat span{font-size:12.5px;color:#B8C9D9}
+.nota{font-size:12px;color:#93A9BF;margin-top:3mm}
+.dgbox{border:1px solid #1D3249;border-radius:16px;background:radial-gradient(#173350 1px,transparent 1.5px) 0 0/16px 16px,#050C16;padding:5mm 5mm 4mm}
+.dg{width:100%;display:block;font-family:'Space Grotesk'}
+.dgbox h3{color:#EAF2FA}.dgbox p{font-size:12.5px}
+.ferr{margin-top:5mm;font:500 12px 'IBM Plex Mono',monospace;color:#29D7FF}
+ol.passos{margin:4mm 0 0;padding:0;list-style:none;counter-reset:p}
+ol.passos li{counter-increment:p;position:relative;padding-left:11mm;margin-bottom:4mm;font-size:14.5px;color:#C9D8E6;min-height:8mm}
+ol.passos li::before{content:counter(p);position:absolute;left:0;top:-1px;width:7.5mm;height:7.5mm;border-radius:50%;border:1px solid #2A4561;
+ display:grid;place-items:center;font:700 12px 'Space Grotesk';color:#29D7FF}
+.shot{border-radius:10px;border:1px solid #1D3249;width:100%;display:block}
+.leg{font-size:11.5px;color:#93A9BF;margin-top:1.5mm;line-height:1.4}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:5mm 7mm}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm;margin:5mm 0}
+.nums div{border:1px solid #1D3249;border-radius:12px;padding:4mm;background:#0C1A2B}
+.nums b{display:block;font-size:34px;color:#29D7FF;line-height:1}.nums span{font-size:12.5px;color:#B8C9D9}
+.ok{color:#5FD3B0;font-weight:700}
+.op{border:1px solid #1D3249;border-radius:14px;padding:5mm;background:#0C1A2B}
+.op h3{color:#29D7FF}.op p{font-size:13px}
+code,.mono{font-family:'IBM Plex Mono',monospace;font-size:12px;color:#F2E7A8}
+.lic li{margin-bottom:3.5mm}
 """
-doc = f'<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Metodologia BSPA 5.0</title><style>{fontes}\n{css}</style></head><body>{"".join(P)}</body></html>'
-SAIDA.write_text(doc, encoding="utf-8")
-print("ok", len(P), "páginas")
+
+
+def pagina(conteudo, n, T, classe="", marca=True):
+    extra = f'<div class="marca">{e(T["titulo"])}</div>' if marca else ""
+    rod = f'<div class="rod">{e(T["rodape"])}</div><div class="num">{n:02d}</div>' if n > 1 else ""
+    return f'<section class="pg {classe}">{extra}{conteudo}{rod}</section>'
+
+
+def mini_robo(nome, s=2.2):
+    return f'<svg width="{22*s}" height="{28*s}" viewBox="0 0 {22*s} {28*s}">{robo(nome, 0, 0, s)}</svg>'
+
+
+def montar(T):
+    pg = []
+    pg.append(pagina(f'<img class="hero" src="{img(T["hero"])}"><div class="faixa"><div><p>{e(T["capa_sub"])}</p>'
+                     f'<div class="info">{e(T["capa_info"])}</div></div><div class="autor"><b>Evandro Tavares (Naoriky)</b>github.com/Naoriky-VFX/BSPA</div></div>',
+                     1, T, "capa", marca=False))
+    ias = "".join(f'<div class="ia">{mini_robo(k)}<div><b>{e(t)}</b><span>{e(d)}</span></div></div>' for k, t, d in T["ias"])
+    pg.append(pagina(f'<h2>{e(T["p2_t"])}</h2><div class="duas"><div><p class="lead">{e(T["p2_l"])}</p><ul class="lista">'
+                     + "".join(f"<li>{e(x)}</li>" for x in T["p2_pontos"]) + f'</ul></div><div><h3>{e(T["p2_ias_t"])}</h3><div class="ias">{ias}</div></div></div>', 2, T))
+    pg.append(pagina(f'<h2>{e(T["p3_t"])}</h2><p class="lead" style="margin-bottom:5mm">{e(T["p3_l"])}</p><img class="full" src="{img(T["familia"])}">', 3, T))
+    linhas = "".join(f'<tr><td class="c">{a}</td><td><b>{e(b)}</b></td><td>{e(c)}</td><td>{e(d)}</td></tr>' for a, b, c, d in T["tab12"])
+    cats = "".join(f'<div class="cat"><i>{a}</i><div><b>{e(b)}</b><span>{e(c)}</span></div></div>' for a, b, c in T["cats"])
+    pg.append(pagina(f'<h2>{e(T["p4_t"])}</h2><div class="duas" style="grid-template-columns:1.35fr 1fr"><table><tr>'
+                     + "".join(f"<th>{e(x)}</th>" for x in T["tab12_cab"]) + f'</tr>{linhas}</table><div><h3>{e(T["cat_t"])}</h3>{cats}'
+                     f'<p class="nota">{e(T["cat_nota"])}</p></div></div>', 4, T))
+    pg.append(pagina(f'<h2>{e(T["p5_t"])}</h2><p class="lead" style="margin-bottom:5mm">{e(T["p5_l"])}</p><div class="duas" style="grid-template-columns:1fr 1.2fr">'
+                     f'<div class="dgbox"><h3>{e(T["p5_a"])}</h3><p>{e(T["p5_a_txt"])}</p>{diagrama_direto(T)}</div>'
+                     f'<div class="dgbox"><h3>{e(T["p5_b"])}</h3><p>{e(T["p5_b_txt"])}</p>{diagrama_equipes(T)}</div></div>'
+                     f'<div class="ferr">{e(T["p5_ferr"])}</div>', 5, T))
+    pg.append(pagina(f'<h2>{e(T["p6_t"])}</h2><div class="duas" style="grid-template-columns:1fr 1.55fr"><div><p class="lead">{e(T["p6_l"])}</p>'
+                     '<ol class="passos">' + "".join(f"<li>{e(x)}</li>" for x in T["p6_passos"]) + f'</ol><p class="nota">{e(T["p6_nota"])}</p></div>'
+                     f'<div><img class="shot" src="{img(T["seletor"])}" style="height:150mm;object-fit:cover;object-position:top"></div></div>', 6, T))
+    testes = "".join(f'<tr><td>{e(a)}</td><td>{e(b)}</td><td>{e(c)}</td><td><span class="ok">✓</span> {e(d)}</td></tr>' for a, b, c, d in T["testes"])
+    pg.append(pagina(f'<h2>{e(T["p7_t"])}</h2><p class="lead" style="margin-bottom:4mm">{e(T["p7_l"])}</p><table><tr>'
+                     + "".join(f"<th>{e(x)}</th>" for x in T["testes_cab"]) + f'</tr>{testes}</table><div style="margin-top:4mm">'
+                     f'<img class="shot" src="{img("docs/testes/1-prontidao-codex-antigravity.png")}" style="height:41mm;object-fit:cover;object-position:top"><div class="leg">{e(T["p7_c1"])}</div>'
+                     f'<img class="shot" src="{img("docs/testes/2-prontidao-opencode-antigravity.png")}" style="height:41mm;object-fit:cover;object-position:top;margin-top:3mm"><div class="leg">{e(T["p7_c2"])}</div></div>'
+                     + (f'<p class="nota">{e(T["prints_nota"])}</p>' if T["prints_nota"] else ""), 7, T))
+    grade = "".join(f'<div><img class="shot" src="{img(a)}" style="height:66mm;object-fit:cover;object-position:top"><div class="leg">{e(b)}</div></div>' for a, b in T["p8"])
+    pg.append(pagina(f'<h2>{e(T["p8_t"])}</h2><div class="g2">{grade}</div>'
+                     + (f'<p class="nota" style="margin-top:2mm">{e(T["prints_nota"])}</p>' if T["prints_nota"] else ""), 8, T))
+    nums = "".join(f"<div><b>{a}</b><span>{e(b)}</span></div>" for a, b in T["p9_nums"])
+    pg.append(pagina(f'<h2>{e(T["p9_t"])}</h2><div class="duas" style="grid-template-columns:1fr 1.25fr"><div><p class="lead">{e(T["p9_l"])}</p>'
+                     f'<div class="nums" style="grid-template-columns:1fr">{nums}</div></div><div><img class="full" src="{img(T["scripts"])}"></div></div>', 9, T))
+    eq = "".join(f'<tr><td>{mini_robo(k, 1.1)}</td><td><b>{e(a)}</b></td><td>{e(b)}</td></tr>' for k, a, b in T["equipes"])
+    pg.append(pagina(f'<h2>{e(T["p10_t"])}</h2><p class="lead">{e(T["p10_l"])}</p><p class="mono" style="margin:2mm 0 5mm;color:#29D7FF">{e(T["p10_link"])}</p>'
+                     f'<div class="duas" style="grid-template-columns:1.6fr 1fr"><div><img class="shot" src="{img("docs/testes/neonflix-inicio.png")}" style="height:68mm;object-fit:cover;object-position:top">'
+                     f'<img class="shot" src="{img("docs/testes/neonflix-catalogo.png")}" style="height:44mm;object-fit:cover;object-position:top;margin-top:4mm"></div>'
+                     f'<div><table><tr><th></th>' + "".join(f"<th>{e(x)}</th>" for x in T["equipes_cab"]) + f'</tr>{eq}</table>'
+                     f'<img class="shot" src="{img("docs/testes/neonflix-celular.png")}" style="height:58mm;width:auto;margin:5mm auto 0"></div></div>', 10, T))
+    ops = "".join(f'<div class="op"><h3>{e(a)}</h3><p>{e(b)}</p></div>' for a, b in T["comecar"])
+    pg.append(pagina(f'<h2>{e(T["p11_t"])}</h2><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5mm">{ops}</div>'
+                     f'<img class="full" src="{img(T["terminal"])}" style="margin-top:6mm"><p class="nota">{e(T["p11_req"])}</p>', 11, T))
+    pg.append(pagina(f'<div class="duas" style="grid-template-columns:1.4fr 1fr;align-items:start"><div><h2>{e(T["p12_t"])}</h2>'
+                     f'<p class="mono" style="color:#29D7FF;margin-bottom:4mm">{e(T["lic_nome"])}</p><ul class="lista lic">'
+                     + "".join(f"<li>{e(x)}</li>" for x in T["lic"]) + f'</ul></div><div style="padding-top:2mm"><div style="display:flex;gap:3mm;align-items:flex-end;margin-bottom:6mm">'
+                     + "".join(mini_robo(k, 2.4) for k in ("Claude", "Codex", "Antigravity", "OpenCode"))
+                     + f'</div><h3>{e(T["autor_t"])}</h3><p>{e(T["autor"])}</p><p class="mono" style="margin-top:3mm;color:#29D7FF">{e(T["links"])}</p></div></div>', 12, T))
+    return (f'<!doctype html><html lang="{T["lang"]}"><head><meta charset="utf-8"><title>{e(T["titulo"])}</title>'
+            '<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">'
+            f'<style>{CSS}</style></head><body>{"".join(pg)}</body></html>')
+
+
+with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
+    b = p.chromium.launch(channel="msedge")
+    for lang, T in TXT.items():
+        arq = Path(tmp) / f"bspa-{lang}.html"
+        arq.write_text(montar(T), encoding="utf-8")
+        pg = b.new_page()
+        pg.goto(arq.as_uri(), wait_until="networkidle")
+        pg.wait_for_timeout(600)
+        pg.pdf(path=str(RAIZ / T["arquivo"]), width="297mm", height="210mm", print_background=True, prefer_css_page_size=True)
+        pg.close()
+        print("ok", T["arquivo"])
+    b.close()
