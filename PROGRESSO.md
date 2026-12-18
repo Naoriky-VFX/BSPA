@@ -67,6 +67,7 @@
 
 ## Plano combinado com o dono (18/12, fim do dia) — começar numa CONVERSA NOVA
 Ordem: 1) Seletor; 2) escritório dos robôs com a cara do BSPA; 3) PDF novo. Os três com a MESMA identidade visual.
+**Regra do dono: tudo o que for para o GitHub sai em português E inglês** (README, PDF, Seletor, documentos).
 1. **Seletor (HTML):** visual novo, profissional, com a cara do BSPA (usar a skill frontend-design); revisão cuidadosa
    dos prompts gerados (ler um de cada metodologia: alinhado, sem repetição, claro e detalhado).
 2. **Escritório:** já é nosso o nome, logo, letreiro, cores dos robôs por IA. Ainda é do habblaud: arte do prédio e
