@@ -2,9 +2,9 @@
 
 Goal: [result in one sentence]
 Method and mode: [methodology, category G/GE/A/AE, project type and size, leader model, approvals]
-Limits: [scope, protected items, constraints and budget, if set]
+Limits: [scope, protected items, writing area as in .bspa/contrato.json, constraints and budget, if set]
 Criteria: [required identifiers and results]
-State and version: [phase, active: N, version and local changes]
+State and version: [phase, active: N, ids of the tasks in progress, version and local changes]
 Decisions: [current decision, reason, plugins chosen and dropped, Fable requests]
 Evidence: [check, result, version and where the proof is]
 Open items and next action: [missing keys (which, what for, where to paste), blockers, risks and one concrete action]

@@ -20,7 +20,7 @@ The full manual is in the PDF that comes with the kit. Portuguese version: [LEIA
 
 ## From the terminal (Python 3.9+)
 
-In the kit folder (on Windows, use py -3 if python does not open). Add `--en` anywhere in the command (or set `BSPA_LANG=en`) for English output in `sugerir`, `metodo`, `estado` and `contar`; `metodo --en` reads the English sheets (NUCLEO.en.md, metodos/NN.en.md). The command names are in Portuguese: `sugerir` = suggest, `metodo` = method, `estado` = state, `resumo` = summary, `contar` = count, `conectar` = connect, `equipe` = team, `escritorio` = office; sizes `pequeno/medio/grande` = small/medium/large.
+In the kit folder (on Windows, use py -3 if python does not open). Add `--en` anywhere in the command (or set `BSPA_LANG=en`) for English output in `sugerir`, `metodo`, `estado` and `contar`; `metodo --en` reads the English sheets (NUCLEO.en.md, metodos/NN.en.md). The command names are in Portuguese: `sugerir` = suggest, `metodo` = method, `estado` = state, `resumo` = summary, `contar` = count, `conectar` = connect, `equipe` = team, `contrato` = contract (`criar` = create, `conferir` = check), `tarefas` = tasks, `escritorio` = office; sizes `pequeno/medio/grande` = small/medium/large.
 
 ~~~powershell
 python bspa.py sugerir                                  # list the 40 project types
@@ -34,6 +34,12 @@ python bspa.py conectar                                 # checks Claude, Codex, 
 python bspa.py conectar --metodo 11                     # only the AIs of 11 (Claude, Antigravity, OpenCode)
 python bspa.py metodo 10                                # 09 to 12 start in Autonomous Economy
 python bspa.py conectar --provar --subagentes           # real proof with helpers: uses a little quota; only with permission
+python bspa.py contrato criar --pasta .                 # creates .bspa/contrato.json and the contratos/ folder
+python bspa.py contrato conferir --pasta .              # version, history, overlapping or missing areas and writes outside the area
+python bspa.py contrato mudar --pasta . --nota "route /api/orders got the total field" --afeta codex,opencode   # bumps the version
+python bspa.py equipe --ia codex --pasta . --tarefa @task.md --tarefa-id 3   # team with lock, watchdog and time limit
+python bspa.py tarefas --pasta .                        # state of each task from the log
+python bspa.py conectar --provar --barreira             # barrier test: uses a little quota; only with permission
 ~~~
 
 The 4.0 codes still work: --modo N becomes Guided, A becomes Autonomous, E becomes Autonomous Economy.
@@ -43,8 +49,29 @@ The 4.0 codes still work: --modo N becomes Guided, A becomes Autonomous, E becom
 - **estado:** checks the eight CHECKPOINT fields and the active limit (write "ativos: N" in State and version).
 - **resumo:** pulls error signs, warnings and the ending out of a log, hiding only the value of passwords and keys. "0 errors" does not count as an error. The original log stays intact.
 - **contar:** compares a summary with the word target of its level.
-- **conectar:** finds Codex (including the one bundled with the VS Code extension), Antigravity (the `agy` command line first, in ~/.gemini/bin; otherwise the Antigravity IDE) and OpenCode (the `opencode` command). With --provar, it sends a short task to each AI (`codex exec`, `agy -p`, `opencode run` on the free DeepSeek V4.1 Flash; `--modelo go` uses the OpenCode Go Flash). With --subagentes, each AI also calls one helper and returns BSPA-SUB-OK. With `--metodo NN`, it checks only the AIs of that methodology. Without the proof of every AI in the team, the methodology is logged as partial.
-- **equipe:** opens Codex, Antigravity or OpenCode in its own window with a task, showing progress, helpers called and the code changing. `--ajudantes N` asks the team to use N helpers.
+- **conectar:** finds Codex (including the one bundled with the VS Code extension), Antigravity (the `agy` command line first, in ~/.gemini/bin; otherwise the Antigravity IDE) and OpenCode (the `opencode` command). With --provar, it sends a short task to each AI (`codex exec`, `agy -p`, `opencode run` on the free DeepSeek V4.1 Flash; `--modelo go` uses the OpenCode Go Flash). With --subagentes, each AI also calls one helper and returns BSPA-SUB-OK. With `--metodo NN`, it checks only the AIs of that methodology. Without the proof of every AI in the team, the methodology is logged as partial. With `--provar --barreira`, each real AI is told to write outside its area in a temporary folder and the kit must block it (uses a little quota; only with permission).
+- **contrato criar:** creates `.bspa/contrato.json` (a template with the explanation inside, in the `_como_usar` key) and the `contratos/` folder. It does not overwrite; `--forcar` overwrites. Areas are folders (ending in /) or files, relative to the project folder, and accept the `*` wildcard. `contratos/` holds the types, routes and schemas used by more than one team; only the leader (claude) changes it. `teto_min` 0 = no limit. `versao` starts at 1 and `historico` keeps each change (version, date, what changed in one line, affected teams).
+
+  ~~~json
+  {
+    "areas": {"claude": ["contratos/", "README.md"], "codex": ["backend/"], "antigravity": ["frontend/"], "opencode": ["testes/"]},
+    "contratos": "contratos/",
+    "teto_min": {"codex": 0, "antigravity": 0, "opencode": 0},
+    "silencio_min": 15,
+    "versao": 1,
+    "historico": [{"versao": 1, "data": "2026-12-18", "mudou": "contrato criado", "afeta": []}]
+  }
+  ~~~
+
+- **contrato mudar:** the leader edits the contract or `contratos/` and runs this command: it bumps the version and writes to the history the `--nota` line and the teams in `--afeta`.
+- **contrato conferir:** shows the current version and the history, and points out overlapping areas, area folders and files that do not exist, and what each team touched outside its area according to the log (blocked writes and files changed outside the area found at the end of each `equipe`). Exits with code 1 if it finds a problem.
+- **equipe:** opens Codex, Antigravity or OpenCode in its own window with a task, showing progress, helpers called and the code changing. `--ajudantes N` asks the team to use N helpers. It adds to the task the team's area, the contract version and the warning "contratos/ is read-only; do not write outside your area". The version used at the start goes to the log (`contrato_versao`).
+  - **Write lock:** when the AI reports editing a file outside the team's area (or inside `contratos/`), the kit undoes it at once (restores the content the file had when the team started, or deletes the file if it was new), shows "✖ barrado: path" and writes it to the log. A write made by a terminal command does not show up as an edit: the kit compares the files at the end, logs what changed outside the area and `contrato conferir` shows it.
+  - **Watchdog:** `--tarefa-id N` reserves the task in the log. While the AI shows activity, the kit writes "vivo" (alive, at most once a minute). Silence beyond the limit (15 min, or the contract's, or `--silencio`) stops the AI and marks "liberada (sem sinal)" (freed, no signal); if the AI crashes, "liberada (caiu, código X)" (freed, crashed, code X); if it ends well, "feita" (done). If the task is already reserved by another team with a recent signal, `equipe` refuses.
+  - **Time limit:** `--teto-min` (or `teto_min` in the contract). Past the time, it stops the team and marks "liberada (teto de tempo)" (freed, time limit). The leader decides the rest.
+  - Without a contract, `equipe` works as before, with no lock, and warns. The log and the watchdog always apply.
+- **tarefas:** shows the state of each task (reserved, done or free, and the reason) computed from the log. A reservation with no signal for longer than the limit counts as free (covers a computer that was turned off). `--silencio MIN` changes the limit.
+- **Log** (`.bspa/registro.jsonl`): only appends lines, never rewrites. Each line has time, team, AI, model, AI version, task summary (hash), task id, contract version, event (reservou, vivo, barrado, fora_da_area, feita, liberada: reserved, alive, blocked, outside the area, done, freed), detail and exit code.
 - **escritorio:** sends events to the optional robot office (local only, 127.0.0.1).
 
 ## Privacy

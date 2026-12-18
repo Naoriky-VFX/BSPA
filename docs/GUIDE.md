@@ -93,6 +93,32 @@ What happens next:
 
 If one of the three AIs does not answer, the work continues in sequence and the run is logged as partial. BSPA never claims a full 08 without proof from all three tools.
 
+### The team contract (07 to 12)
+
+Before releasing the teams, Claude writes down who may write where:
+
+```bash
+python bspa.py contrato criar --pasta .      # creates .bspa/contrato.json and the contratos/ folder
+python bspa.py contrato conferir --pasta .   # version, history, overlapping or missing areas, writes outside the area
+```
+
+`.bspa/contrato.json` lists each team's area (folders ending in /, or files), the time limit per team (`teto_min`, 0 = none) the silence limit (`silencio_min`, 15 by default), the version (`versao`, starting at 1) and the history (`historico`: version, date, what changed, affected teams). The `contratos/` folder holds the types, routes and schemas shared by more than one team; only Claude changes it.
+
+Each team then opens with a task id:
+
+```bash
+python bspa.py equipe --ia codex --pasta . --tarefa @task.md --tarefa-id 3
+```
+
+- **Write lock:** an edit outside the team's area, or in `contratos/`, is undone at once and logged. Writes made by terminal commands are caught by comparing the files at the end.
+- **Watchdog:** a team that goes silent for longer than the limit, or crashes, is stopped and its task is freed.
+- **Time limit:** `--teto-min` stops a team that runs over time. Claude decides the rest.
+- **Log:** everything goes to `.bspa/registro.jsonl`, which only appends lines. `python bspa.py tarefas --pasta .` shows which tasks are reserved, done or free.
+
+A contract change in the middle of the work goes back to Claude, never between teams: only the teams that depend on that part wait. Claude updates `contratos/`, bumps the version with `python bspa.py contrato mudar --pasta . --nota "route /api/orders got the total field" --afeta codex,opencode`, sends only the affected teams the line of what changed and reruns the integration test. They read only the new part and check they are on the right version; the whole contract is reread only when resuming stopped work. `equipe` puts the contract version in each team's task and in the log. A failure in the final review goes back to the owning team, which fixes it in its own area; Claude runs the full test again and only fixes directly what is small or the integration point. Before the final review, Claude runs `contrato conferir` and `tarefas`.
+
+Without a contract, `equipe` works as before, with no lock, and warns. `python bspa.py conectar --provar --barreira` proves the lock with each real AI in a temporary folder (uses a little quota; only with your permission).
+
 ## 7. Long projects
 
 For jobs that span several sessions:
@@ -132,7 +158,10 @@ The command names are in Portuguese. Here is what each one means:
 | `estado` | status | Checks a CHECKPOINT file and the agent limit |
 | `resumo` | summary | Filters a log down to errors, warnings and the ending |
 | `contar` | count | Compares a summary with the word target of its level |
-| `conectar` | connect | Finds Codex and Antigravity; `--provar` (prove) sends each one a short task |
+| `conectar` | connect | Finds Codex and Antigravity; `--provar` (prove) sends each one a short task; `--barreira` (barrier) tests the write lock |
+| `contrato criar` / `contrato conferir` / `contrato mudar` | contract create / check / change | Creates `.bspa/contrato.json` and `contratos/`; shows version and history, checks areas and writes outside them; bumps the version and logs the change |
+| `equipe` | team | Opens an AI team with a task, with write lock, watchdog and time limit (`--tarefa-id`, `--silencio`, `--teto-min`) |
+| `tarefas` | tasks | Shows the state of each task from `.bspa/registro.jsonl` |
 
 Sizes: `pequeno` (small), `medio` (medium), `grande` (large).
 

@@ -226,7 +226,10 @@ data = {
                 "porque reler uma conversa longa a cada passo multiplica o gasto; 2) antes de soltar as equipes, mostre ao "
                 "programador como o resultado vai ficar e o que fica de fora (ex.: imagens reais ou desenhadas) e só siga com o ok; "
                 "3) abra cada equipe com python bspa.py equipe --ia NOME --tarefa @arquivo.md (a janela mostra o código mudando); "
-                "4) conferência visual por prints: no máximo 2 rodadas por equipe."),
+                "4) conferência visual por prints: no máximo 2 rodadas por equipe; "
+                "5) antes de soltar as equipes, crie e preencha o contrato (python bspa.py contrato criar, áreas de cada equipe e "
+                "pasta contratos/ só sua) e confira (contrato conferir); abra cada equipe com --tarefa-id N; mudança de contrato "
+                "volta a você (contrato mudar sobe a versão; avise só as afetadas); no fim rode contrato conferir e tarefas antes da revisão final."),
  "opencode_rule": ("OpenCode: use sempre o DeepSeek V4.1 Flash grátis do OpenCode Zen (opencode/deepseek-v4.1-flash-free); "
                    "no plano OpenCode Go, opencode-go/deepseek-v4.1-flash. Troque de modelo só se eu pedir. "
                    "Para abrir a equipe: python bspa.py equipe --ia opencode (aceita --modelo)."),
@@ -393,7 +396,10 @@ data["en"] = {
                 "because rereading a long conversation at every step multiplies the cost; 2) before releasing the teams, show the developer "
                 "how the result will look and what is left out (e.g. real or drawn images) and go on only with their ok; "
                 "3) open each team with python bspa.py equipe --ia NAME --tarefa @file.md (the window shows the code changing); "
-                "4) visual check through screenshots: at most 2 rounds per team."),
+                "4) visual check through screenshots: at most 2 rounds per team; "
+                "5) before releasing the teams, create and fill in the contract (python bspa.py contrato criar, each team's area and "
+                "the contratos/ folder that only you change) and check it (contrato conferir); open each team with --tarefa-id N; a contract "
+                "change comes back to you (contrato mudar bumps the version; tell only the affected teams); at the end run contrato conferir and tarefas before the final review."),
  "opencode_rule": ("OpenCode: always use the free DeepSeek V4.1 Flash from OpenCode Zen (opencode/deepseek-v4.1-flash-free); "
                    "on the OpenCode Go plan, opencode-go/deepseek-v4.1-flash. Switch models only if I ask. "
                    "To open the team: python bspa.py equipe --ia opencode (accepts --modelo)."),
