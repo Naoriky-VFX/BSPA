@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Neonflix Vitrine</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/neon.css">
+  <script defer src="js/dados.js"></script>
+  <script defer src="js/app.js"></script>
+  <script defer src="js/catalogo.js"></script>
+  <script defer src="js/destaque.js"></script>
+  <script defer src="js/janela.js"></script>
+  <script defer src="js/efeitos.js"></script>
+</head>
+<body>
+  <canvas id="particulas" aria-hidden="true"></canvas>
+  <a class="pular" href="#catalogo">Pular para o catálogo</a>
+  <header class="topo">
+    <h1 class="logo glitch" data-text="NEONFLIX">NEONFLIX</h1>
+    <nav class="filtros" id="filtros" aria-label="Busca e filtros"></nav>
+  </header>
+  <section id="destaque" aria-label="Em destaque"></section>
+  <main id="catalogo" tabindex="-1"></main>
+  <div id="janela" hidden></div>
+  <footer class="rodape">Neonflix Vitrine · obras fictícias · feito pelas equipes do BSPA</footer>
+</body>
+</html>

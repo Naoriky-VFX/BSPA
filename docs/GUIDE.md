@@ -1,4 +1,4 @@
-# BSPA Family 5.0: step-by-step guide
+# BSPA Methodology 5.0: step-by-step guide
 
 This guide takes you from zero to your first project run with BSPA. It assumes you have used an AI coding agent before, but not BSPA.
 
@@ -31,7 +31,7 @@ Everything you need is in the `kit` folder. You do not have to copy it into your
 
 1. Open Claude Code in your project folder.
 2. Attach `kit/BSPA_5_0.en.md` to the conversation.
-3. Type: **"Start a new project with the BSPA Family"**.
+3. Type: **"Start a new project with the BSPA Methodology"**.
 4. Answer the three questions:
    - **What do you want to build?** Describe it in your own words. Example: *"A booking system for a small clinic, with a patient area and an admin panel."*
    - **Methodology.** The agent suggests one from the project type and size and explains why. Accept it or pick another.

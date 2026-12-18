@@ -1,5 +1,15 @@
 # BSPA | Progresso (para o Claudinho continuar daqui)
 
+## 18/12 noite: GitHub caprichado
+- Licença nova bilíngue (Licença Pública Livre BSPA 1.0): livre e gratuita para todos, empresas de IA podem embutir
+  (até em plano pago), o que se constrói com o BSPA pode ser vendido, o BSPA em si nunca. LICENCA.md = resumo pt/en.
+- "Família BSPA" virou "Metodologia BSPA" em todo o kit, guia, Seletor e ilustrações (backup em escritorio/_backup-1812/familia).
+- Imagem do topo nova (assets/bspa-hero*.png, gerar_hero.py): 4 IAs com robôs, sem número de metodologia.
+  Ilustração das 12 metodologias (gerar_familia.py). Imagem antiga da 08 removida.
+- READMEs: menu, selos, seção "Testado de verdade" passo a passo com 7 prints escolhidos (docs/testes), demo do
+  Neonflix em demo/neonflix (HTML/CSS/JS puro), licença nova. prints/ brutos ficam fora do git.
+- Falta: PDF novo pt/en, Seletor com visual novo, GitHub Pages (perguntar ao dono).
+
 ## 18/12/2026 — metodologias 09 a 12 e robô do OpenCode (FEITO)
 
 - **Novas metodologias** (pedido do dono), todas aceitam G/GE/A/AE e já vêm marcadas em **AE**:

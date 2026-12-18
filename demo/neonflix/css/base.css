@@ -1,0 +1,81 @@
+/* Neonflix Vitrine: estrutura e layout (Claude). Cores, brilho e efeitos ficam no neon.css (Antigravity). */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh; color: #ecebf5; background: #07060d;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+}
+body.sem-rolagem { overflow: hidden; }
+img { max-width: 100%; display: block; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+#particulas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.topo, #destaque, #catalogo, .rodape { position: relative; z-index: 1; }
+
+.pular { position: absolute; left: 1rem; top: -4rem; z-index: 20; }
+.pular:focus { top: 1rem; }
+
+.topo {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem;
+  padding: .75rem clamp(1rem, 4vw, 3rem);
+}
+.logo { margin: 0; font-size: clamp(1.6rem, 3.2vw, 2.4rem); line-height: 1; letter-spacing: .06em; }
+.filtros { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; flex: 1 1 32rem; justify-content: flex-end; }
+
+/* Destaque do topo */
+#destaque { padding: 1.5rem clamp(1rem, 4vw, 3rem) .5rem; max-width: 1680px; margin: 0 auto; }
+#catalogo { max-width: 1680px; margin: 0 auto; }
+.destaque {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  min-height: clamp(20rem, 52vh, 32rem); border-radius: 1.25rem; overflow: hidden; isolation: isolate;
+}
+.destaque__fundo {
+  position: absolute; inset: 0; z-index: -1;
+  background:
+    linear-gradient(90deg, rgba(7, 6, 13, .96) 0%, rgba(7, 6, 13, .78) 42%, rgba(7, 6, 13, .1) 100%),
+    linear-gradient(135deg, var(--c1, #00f0ff), var(--c2, #ff2bd6));
+  transition: background .6s ease;
+}
+.destaque__texto { align-self: center; padding: clamp(1.25rem, 4vw, 3rem); max-width: 40rem; }
+.destaque__selo { display: inline-block; margin-bottom: .75rem; font-size: .85rem; }
+.destaque__titulo { margin: 0 0 .5rem; font-size: clamp(2rem, 5vw, 3.75rem); line-height: 1.02; }
+.destaque__meta { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .9rem; }
+.destaque__sinopse { margin: 0 0 1.25rem; max-width: 34rem; color: #d6d4e6; }
+.destaque__acoes { display: flex; flex-wrap: wrap; gap: .6rem; }
+.destaque__arte {
+  position: relative; align-self: stretch; overflow: hidden;
+}
+.destaque__arte svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.destaque__tagline { margin: 0 0 .6rem; font-size: clamp(1rem, 1.6vw, 1.25rem); font-style: italic; color: #f3e9ff; opacity: .9; }
+.destaque__tempo { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; transform-origin: left;
+  background: linear-gradient(90deg, var(--c1, #00f0ff), var(--c2, #ff2bd6)); animation: destaque-tempo 8s linear forwards; }
+.destaque:hover .destaque__tempo, .destaque:focus-within .destaque__tempo { animation-play-state: paused; }
+@keyframes destaque-tempo { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .destaque__tempo { display: none; } }
+.destaque__pontos { position: absolute; right: 1.25rem; bottom: 1rem; display: flex; gap: .4rem; }
+.destaque__ponto { width: .7rem; height: .7rem; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.7); background: transparent; }
+.destaque__ponto[aria-current="true"] { background: #fff; }
+
+/* Catálogo */
+#catalogo { padding: 1rem clamp(1rem, 4vw, 3rem) 3rem; outline: none; }
+.fileira { margin-top: 1.75rem; }
+.fileira__titulo { margin: 0 0 .75rem; font-size: 1.35rem; }
+.fileira__trilho { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(11rem, 13rem); gap: 1rem; overflow-x: auto; padding: .5rem .25rem 1rem; scroll-snap-type: x proximity; }
+.fileira__trilho > * { scroll-snap-align: start; }
+
+/* Janela da obra (layout; o vidro e o brilho vêm do neon.css) */
+#janela { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 1rem; }
+#janela[hidden] { display: none; }
+.janela__fundo { position: absolute; inset: 0; background: rgba(3, 2, 8, .78); }
+.janela__painel { position: relative; width: min(56rem, 100%); max-height: calc(100vh - 2rem); overflow: auto; border-radius: 1.25rem; }
+
+.rodape { padding: 2rem clamp(1rem, 4vw, 3rem); font-size: .85rem; color: #9c99b5; text-align: center; }
+
+@media (max-width: 760px) {
+  .destaque { grid-template-columns: 1fr; }
+  .destaque__arte { display: none; }
+  .filtros { justify-content: flex-start; }
+}

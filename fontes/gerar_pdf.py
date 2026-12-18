@@ -126,14 +126,14 @@ def cats_do(mid):
 
 # ---------- páginas ----------
 P = []
-def pagina(conteudo, n, titulo_rodape="Família BSPA 5.0"):
+def pagina(conteudo, n, titulo_rodape="Metodologia BSPA 5.0"):
     P.append(f'<section class="page">{conteudo}<footer><span>{titulo_rodape}</span><span>{n:02d}</span></footer></section>')
 
 # 1 capa
 pagina(f'''<div class="capa">
 <div class="logo"><svg viewBox="0 0 40 36" width="64" height="58"><path fill="{MINT}" d="M2 10L20 2L38 10L20 18Z"/><path fill="none" stroke="#46ddb4" stroke-width="3" d="M2 17L20 25L38 17"/><path stroke="#258e79" fill="none" stroke-width="3" d="M2 24L20 32L38 24"/></svg></div>
 <p class="kicker">Metodologia de desenvolvimento com agentes de IA</p>
-<h1>Família BSPA<br><span>5.0</span></h1>
+<h1>Metodologia BSPA<br><span>5.0</span></h1>
 <p class="lead">Oito metodologias, quatro categorias e dezesseis tipos de projeto. Claude Opus na liderança, plugins escolhidos pelo agente e revisão final antes de toda entrega.</p>
 <div class="capa-num"><div><b>8</b><span>metodologias</span></div><div><b>4</b><span>categorias</span></div><div><b>40</b><span>tipos de projeto</span></div><div><b>69</b><span>plugins mapeados</span></div></div>
 <p class="autor">Criação de Evandro Tavares da Cruz · NET&amp;TEC</p></div>''', 1)
@@ -231,7 +231,7 @@ pagina(f'''<h2>Liderança, Fable e entrega</h2>
 pagina(f'''<h2>O kit</h2>
 <table class="tab kit">
 <tr><th>Arquivo</th><th>Para quê</th></tr>
-<tr><th>BSPA_5_0.md</th><td>Instrução única. Anexe na conversa e diga “Inicie um novo projeto pela Família BSPA”.</td></tr>
+<tr><th>BSPA_5_0.md</th><td>Instrução única. Anexe na conversa e diga “Inicie um novo projeto pela Metodologia BSPA”.</td></tr>
 <tr><th>Seletor_BSPA_5_0.html</th><td>Abra no navegador: tipo de projeto, metodologia e categoria geram a instrução pronta. Funciona sem internet.</td></tr>
 <tr><th>NUCLEO.md · CATEGORIAS.md</th><td>Regras comuns e as quatro categorias com os tetos de agentes.</td></tr>
 <tr><th>metodos/01 a 08.md</th><td>Uma ficha por metodologia. O agente lê só a escolhida.</td></tr>
@@ -286,6 +286,6 @@ p{{margin:0 0 2.5mm;color:#c8d6d5}}.intro{{font-size:11pt;margin-bottom:6mm;max-
 .kit th{{width:58mm;color:#f3f7f7;font-family:heading}}
 pre{{background:#0a1012;border:1px solid {LINE};border-radius:3mm;padding:4mm;font:9pt ui-monospace,monospace;color:{MINT};margin-top:6mm;white-space:pre-wrap}}
 """
-doc = f'<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Família BSPA 5.0</title><style>{fontes}\n{css}</style></head><body>{"".join(P)}</body></html>'
+doc = f'<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Metodologia BSPA 5.0</title><style>{fontes}\n{css}</style></head><body>{"".join(P)}</body></html>'
 SAIDA.write_text(doc, encoding="utf-8")
 print("ok", len(P), "páginas")

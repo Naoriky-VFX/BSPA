@@ -1,66 +1,26 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<title>BSPA Family - 8 methodologies</title>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 1600px; height: 820px; overflow: hidden; }
-  body { background: #08121F; font-family: "Space Grotesk", sans-serif; color: #E8F1F8; padding: 56px 64px; }
-  h1 { font-size: 40px; font-weight: 700; letter-spacing: -.02em; }
-  .lead { font-size: 19px; color: #9DB3C6; margin-top: 8px; }
-  .grupos { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 22px; margin-top: 40px; }
-  .grupo { border-top: 3px solid; padding-top: 14px; }
-  .grupo .nome { font-size: 17px; font-weight: 600; }
-  .grupo .desc { font-size: 14.5px; color: #8EA6BB; margin-top: 4px; height: 40px; line-height: 1.35; }
-  .met { background: #0D1D30; border: 1px solid #1C3550; border-radius: 14px; padding: 16px 18px; margin-top: 14px; }
-  .met .n { font-family: "IBM Plex Mono", monospace; font-size: 30px; font-weight: 500; }
-  .met .t { font-size: 17px; font-weight: 600; margin-top: 2px; }
-  .met .s { font-size: 14px; color: #9DB3C6; margin-top: 5px; line-height: 1.4; }
-  .cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; margin-top: 34px; }
-  .cat { border: 1px dashed #2A4A6A; border-radius: 12px; padding: 13px 16px; }
-  .cat b { font-family: "IBM Plex Mono", monospace; font-weight: 500; color: #29D7FF; margin-right: 8px; }
-  .cat span { font-size: 15.5px; font-weight: 600; }
-  .cat p { font-size: 13.5px; color: #8EA6BB; margin-top: 4px; line-height: 1.35; }
-  .rodape { position: absolute; left: 64px; bottom: 40px; font-family: "IBM Plex Mono", monospace; font-size: 14px; color: #6E8AA3; }
-  .rodape b { color: #29D7FF; font-weight: 500; }
-</style>
-</head>
-<body>
-  <h1>BSPA Family: eight methodologies, four categories</h1>
-  <p class="lead">Pick by the size of the job. The leader is always Claude with Opus, and the final review is always his.</p>
-
-  <div class="grupos">
-    <div class="grupo" style="border-color:#29D7FF">
-      <div class="nome">One agent</div><div class="desc">same method, guided or autonomous</div>
-      <div class="met"><div class="n" style="color:#29D7FF">01</div><div class="t">BSPA</div><div class="s">You approve the plan; it builds and tests the main use.</div></div>
-      <div class="met"><div class="n" style="color:#29D7FF">03</div><div class="t">BSPA PLUS</div><div class="s">01 with no questions: plans, builds and tests on its own.</div></div>
-    </div>
-    <div class="grupo" style="border-color:#5FD3B0">
-      <div class="nome">One agent with audit</div><div class="desc">seven phases, every requirement checked</div>
-      <div class="met"><div class="n" style="color:#5FD3B0">02</div><div class="t">BSPA+</div><div class="s">Spec and plan approved, audit at the end.</div></div>
-      <div class="met"><div class="n" style="color:#5FD3B0">04</div><div class="t">BSPA+ PLUS</div><div class="s">02 with no questions, logging every step.</div></div>
-    </div>
-    <div class="grupo" style="border-color:#F2A65A">
-      <div class="nome">Team</div><div class="desc">coordinator and specialists</div>
-      <div class="met"><div class="n" style="color:#F2A65A">05</div><div class="t">BSPA-OM PLUS</div><div class="s">Specialists per area, with cross-review.</div></div>
-      <div class="met"><div class="n" style="color:#F2A65A">06</div><div class="t">BSPA-OM PLUS+</div><div class="s">05 on a budget: up to three active agents.</div></div>
-    </div>
-    <div class="grupo" style="border-color:#A98BFF">
-      <div class="nome">Multi-AI</div><div class="desc">Claude, Codex and Antigravity</div>
-      <div class="met"><div class="n" style="color:#A98BFF">07</div><div class="t">MULTI-AI</div><div class="s">Claude leads the other two AIs directly, no subagents.</div></div>
-      <div class="met"><div class="n" style="color:#A98BFF">08</div><div class="t">MULTI-AI+</div><div class="s">Three teams, each AI with its own subagents. Up to nine active.</div></div>
-    </div>
-  </div>
-
-  <div class="cats">
-    <div class="cat"><b>G</b><span>Guided</span><p>Shows the plan and waits for your approval.</p></div>
-    <div class="cat"><b>GE</b><span>Guided Economy</span><p>With approval and the lowest possible quota use.</p></div>
-    <div class="cat"><b>A</b><span>Autonomous</span><p>Does everything without asking; asks for API keys only at the end.</p></div>
-    <div class="cat"><b>AE</b><span>Autonomous Economy</span><p>Autonomous with fewer agents and shorter summaries.</p></div>
-  </div>
-
-  <div class="rodape">BSPA Family <b>5.0</b> · created by Evandro Tavares (Naoriky)</div>
-</body>
-</html>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1600px;height:770px;overflow:hidden}
+body{background:#08121F;font-family:"Space Grotesk",sans-serif;color:#E8F1F8;padding:52px 64px;position:relative}
+h1{font-size:40px;font-weight:700;letter-spacing:-.02em}
+.lead{font-size:19px;color:#9DB3C6;margin-top:8px}
+.grupos{display:grid;grid-template-columns:repeat(6,1fr);gap:18px;margin-top:38px}
+.grupo{border-top:3px solid;padding-top:12px}
+.grupo .nome{font-size:17px;font-weight:600}
+.grupo .desc{font-size:13.5px;color:#8EA6BB;margin-top:4px;height:36px;line-height:1.3}
+.met{background:#0D1D30;border:1px solid #1C3550;border-radius:14px;padding:14px 16px;margin-top:12px;height:146px}
+.met .n{font-family:"IBM Plex Mono",monospace;font-size:30px;font-weight:500}
+.met .t{font-size:16px;font-weight:600;margin-top:2px}
+.met .s{font-size:13.5px;color:#9DB3C6;margin-top:5px;line-height:1.38}
+.cats{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:30px}
+.cat{border:1px dashed #2A4A6A;border-radius:12px;padding:13px 16px}
+.cat b{font-family:"IBM Plex Mono",monospace;font-weight:500;color:#29D7FF;margin-right:8px}
+.cat span{font-size:15.5px;font-weight:600}
+.cat p{font-size:13.5px;color:#8EA6BB;margin-top:4px;line-height:1.35}
+.rodape{position:absolute;left:64px;bottom:34px;font-family:"IBM Plex Mono",monospace;font-size:14px;color:#6E8AA3}
+</style></head><body>
+<h1>BSPA Methodology: twelve methodologies, four categories</h1><p class="lead">Pick by the size of the job. The leader is always Claude with Opus, and the final review is always his.</p>
+<div class="grupos"><div class="grupo" style="border-color:#29D7FF"><div class="nome">One agent</div><div class="desc">guided or autonomous</div><div class="met"><div class="n" style="color:#29D7FF">01</div><div class="t">BSPA</div><div class="s">You approve the plan; it builds and tests.</div></div><div class="met"><div class="n" style="color:#29D7FF">03</div><div class="t">BSPA PLUS</div><div class="s">01 with no questions, from plan to tests.</div></div></div><div class="grupo" style="border-color:#5FD3B0"><div class="nome">One agent with audit</div><div class="desc">every requirement checked</div><div class="met"><div class="n" style="color:#5FD3B0">02</div><div class="t">BSPA+</div><div class="s">Spec and plan approved, audit at the end.</div></div><div class="met"><div class="n" style="color:#5FD3B0">04</div><div class="t">BSPA+ PLUS</div><div class="s">02 with no questions, every step logged.</div></div></div><div class="grupo" style="border-color:#F2C14E"><div class="nome">Team</div><div class="desc">coordinator and specialists</div><div class="met"><div class="n" style="color:#F2C14E">05</div><div class="t">BSPA-OM PLUS</div><div class="s">Specialists per area, with cross-review.</div></div><div class="met"><div class="n" style="color:#F2C14E">06</div><div class="t">BSPA-OM PLUS+</div><div class="s">05 on a budget: up to three agents.</div></div></div><div class="grupo" style="border-color:#F2A65A"><div class="nome">Multi-AI</div><div class="desc">Claude · Codex · Antigravity</div><div class="met"><div class="n" style="color:#F2A65A">07</div><div class="t">MULTI-AI</div><div class="s">Claude leads the other two AIs directly.</div></div><div class="met"><div class="n" style="color:#F2A65A">08</div><div class="t">MULTI-AI+</div><div class="s">Three teams, each AI with its helpers.</div></div></div><div class="grupo" style="border-color:#A98BFF"><div class="nome">Duo</div><div class="desc">Claude · Antigravity</div><div class="met"><div class="n" style="color:#A98BFF">09</div><div class="t">DUO</div><div class="s">Claude leads Antigravity directly.</div></div><div class="met"><div class="n" style="color:#A98BFF">10</div><div class="t">DUO+</div><div class="s">Two teams, each with its helpers.</div></div></div><div class="grupo" style="border-color:#4FA3FF"><div class="nome">Multi-AI OC</div><div class="desc">Claude · Antigravity · OpenCode</div><div class="met"><div class="n" style="color:#4FA3FF">11</div><div class="t">MULTI-AI OC</div><div class="s">Claude leads Antigravity and OpenCode.</div></div><div class="met"><div class="n" style="color:#4FA3FF">12</div><div class="t">MULTI-AI+ OC</div><div class="s">Three teams; OpenCode runs DeepSeek for free.</div></div></div></div><div class="cats"><div class="cat"><b>G</b><span>Guided</span><p>Shows the plan and waits for your approval.</p></div><div class="cat"><b>GE</b><span>Guided Economy</span><p>With approval and the lowest quota use.</p></div><div class="cat"><b>A</b><span>Autonomous</span><p>Does everything; asks for API keys only at the end.</p></div><div class="cat"><b>AE</b><span>Autonomous Economy</span><p>Autonomous with fewer agents and local scripts.</p></div></div>
+<div class="rodape">BSPA Methodology · created by Evandro Tavares (Naoriky)</div></body></html>

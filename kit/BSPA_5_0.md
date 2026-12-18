@@ -1,4 +1,4 @@
-# Família BSPA 5.0
+# Metodologia BSPA 5.0
 
 Se eu iniciar um projeto sem descrição, pergunte apenas “O que você quer criar e o que gostaria de receber no final?” e aguarde.
 

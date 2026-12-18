@@ -1,21 +1,26 @@
 <p align="center">
-  <img src="assets/bspa-08-equipes.png" alt="BSPA 08: o Claude com Opus lidera três equipes de IA (Claude, Codex e Antigravity), cada uma com seus subagentes, e faz a revisão final" width="100%" />
+  <img src="assets/bspa-hero.png" alt="Metodologia BSPA: o Claude Code com Opus lidera as equipes Claude, Codex, Antigravity e OpenCode, cada uma com seus ajudantes, e faz a revisão final" width="100%" />
 </p>
 
-<h1 align="center">Família BSPA 5.0</h1>
+<h1 align="center">Metodologia BSPA</h1>
 
 <p align="center"><a href="README.md">English</a> · <b>Português</b></p>
 
 <p align="center">
-  Metodologia para construir software com agentes de IA: do site simples ao sistema grande com três IAs trabalhando juntas.
+  Uma metodologia para construir software com agentes de IA: do site simples ao sistema grande, com IAs de empresas diferentes trabalhando juntas, cada uma com a sua equipe.
 </p>
 
 <p align="center">
   <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.0-29D7FF?style=flat-square" />
-  <img alt="metodologias" src="https://img.shields.io/badge/metodologias-8-5FD3B0?style=flat-square" />
+  <img alt="metodologias" src="https://img.shields.io/badge/metodologias-12-5FD3B0?style=flat-square" />
+  <img alt="IAs" src="https://img.shields.io/badge/IAs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
+  <img alt="testes reais" src="https://img.shields.io/badge/testes%20reais-aprovados-5FD3B0?style=flat-square" />
   <img alt="Python" src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white" />
-  <img alt="Claude Code" src="https://img.shields.io/badge/l%C3%ADder-Claude%20Code%20%C2%B7%20Opus-F2A65A?style=flat-square" />
-  <img alt="idioma" src="https://img.shields.io/badge/idioma-pt--BR-A98BFF?style=flat-square" />
+  <img alt="licença" src="https://img.shields.io/badge/licen%C3%A7a-livre%20e%20gratuita-F2A65A?style=flat-square" />
+</p>
+
+<p align="center">
+  <b><a href="#o-que-é">O que é</a> · <a href="#testado-de-verdade">Testado de verdade</a> · <a href="#demonstração-neonflix">Demonstração</a> · <a href="#as-doze-metodologias">Metodologias</a> · <a href="#tutorial-passo-a-passo">Tutorial</a> · <a href="#licença">Licença</a></b>
 </p>
 
 ---
@@ -33,27 +38,92 @@ Três regras valem em todas:
 - **No modo autônomo, nada trava por falta de chave de API.** O agente faz todo o código, testa com simulação e só no fim entrega a lista das chaves que faltam.
 
 <p align="center">
-  <img src="assets/bspa-familia.png" alt="As oito metodologias agrupadas em: um agente (01 e 03), um agente com auditoria (02 e 04), equipe (05 e 06) e Multi-IA (07 e 08), mais as quatro categorias" width="100%" />
+  <img src="assets/bspa-familia.png" alt="As doze metodologias agrupadas em: um agente, um agente com auditoria, equipe, Multi-IA, Duo e Multi-IA OC, mais as quatro categorias" width="100%" />
 </p>
 
-## Claude, Codex e Antigravity trabalhando juntos
+## Quatro IAs trabalhando juntas
 
-A BSPA é feita para fazer **três IAs de empresas diferentes** trabalharem no mesmo projeto, cada uma com a sua equipe, sem uma atrapalhar a outra.
+A BSPA faz **IAs de empresas diferentes** trabalharem no mesmo projeto, cada uma com a sua equipe de ajudantes (subagentes), sem uma atrapalhar a outra.
 
 <table>
   <tr>
-    <th width="33%">Claude Code · Opus</th>
-    <th width="33%">Codex</th>
-    <th width="33%">Antigravity</th>
+    <th width="25%">Claude Code · Opus</th>
+    <th width="25%">Codex</th>
+    <th width="25%">Antigravity</th>
+    <th width="25%">OpenCode</th>
   </tr>
   <tr>
     <td valign="top"><b>Líder de tudo.</b> Divide o projeto, escolhe os plugins de todas as equipes, coordena a própria equipe e faz a revisão final antes de qualquer entrega.</td>
-    <td valign="top"><b>Segunda equipe.</b> Recebe tarefas fechadas, com uma área de escrita só dela, abre os próprios subagentes e devolve o trabalho testado.</td>
-    <td valign="top"><b>Terceira equipe.</b> Igual ao Codex: tarefas fechadas, área própria, subagentes próprios e testes da sua parte.</td>
+    <td valign="top"><b>Equipe das 07 e 08.</b> Recebe tarefas fechadas, com uma área de escrita só dela, chama os próprios ajudantes e devolve o trabalho testado.</td>
+    <td valign="top"><b>Equipe das 07 a 12.</b> Tarefas fechadas, área própria, ajudantes próprios e testes da sua parte.</td>
+    <td valign="top"><b>Equipe das 11 e 12.</b> Roda o DeepSeek V4.1 Flash grátis, como coordenador e como ajudante, sem custo.</td>
   </tr>
 </table>
 
-Antes de começar, o `bspa.py conectar --provar` manda uma tarefa curta para cada IA e só libera a 08 quando as três respondem. Veja [como a 08 funciona](#como-a-08-funciona).
+Cada IA trabalha numa janela própria, que mostra em tempo real o que ela faz, os ajudantes que chamou e o código mudando (linhas novas em verde, retiradas em vermelho). Antes de um projeto grande, `bspa.py conectar --provar --subagentes` confirma que todas as IAs estão prontas e sabem chamar ajudante. Veja [como as multi-IA funcionam](#como-as-multi-ia-funcionam).
+
+## Testado de verdade
+
+A BSPA foi testada com as IAs reais, em projetos reais, e **passou em todos os testes**. Abaixo, o passo a passo com os prints de cada etapa.
+
+| Teste | Metodologia | IAs | Resultado |
+|---|---|---|---|
+| Neonflix Vitrine v1 | 08 · Autônomo Econômico | Claude + Codex + Antigravity | ✅ site completo entregue pelas três equipes |
+| Prontidão com ajudantes | 08 | Claude + Codex + Antigravity | ✅ as três chamaram ajudante e receberam a resposta |
+| Prontidão com ajudantes | 12 | Claude + Antigravity + OpenCode | ✅ as três chamaram ajudante e receberam a resposta |
+| Neonflix Vitrine v2 | 12 · Autônomo Econômico | Claude + Antigravity + OpenCode | ✅ cada equipe com 1 ajudante, tudo encaixado de primeira, 0 erros |
+
+### Passo 1 · Prontidão: cada IA chama o seu ajudante
+
+O comando `conectar --provar --subagentes` abre uma janela para cada IA. Cada uma chama 1 ajudante com a sua própria ferramenta (Codex `spawn_agent`, Antigravity `invoke_subagent`, OpenCode `subagent`, Claude `Agent`), espera a resposta e devolve **BSPA-SUB-OK**. Codex em 0,2 min, Antigravity em 0,4 min.
+
+<p align="center"><img src="docs/testes/1-prontidao-codex-antigravity.png" alt="Janelas do Codex e do Antigravity: cada uma chamou o ajudante e terminou com BSPA-SUB-OK e código 0" width="100%" /></p>
+
+O mesmo teste na 12, com o OpenCode rodando o DeepSeek V4.1 Flash grátis: ele chama o ajudante, recebe a resposta e termina em 0,1 min.
+
+<p align="center"><img src="docs/testes/2-prontidao-opencode-antigravity.png" alt="Janelas do OpenCode e do Antigravity: as duas chamaram ajudante e responderam BSPA-SUB-OK" width="100%" /></p>
+
+### Passo 2 · O líder divide o trabalho
+
+O Claude escreve um **contrato** ([CONTRATO.md](demo/neonflix/CONTRATO.md)) dizendo quais arquivos são de cada equipe, e manda uma tarefa fechada para cada uma ([tarefas](demo/neonflix/tarefas)). Cada janela mostra a tarefa recebida e o modelo em uso.
+
+<p align="center"><img src="docs/testes/3-equipes-recebem-a-tarefa.png" alt="Janelas das equipes OpenCode e Antigravity recebendo a tarefa da metodologia 12, categoria Autônoma Econômica" width="100%" /></p>
+
+### Passo 3 · As equipes trabalham ao mesmo tempo, com ajudantes
+
+Cada coordenador manda o seu ajudante fazer uma parte. Aqui o OpenCode chama o ajudante para melhorar os dados das obras enquanto ele mesmo cuida do catálogo. O código aparece na janela conforme é escrito.
+
+<p align="center"><img src="docs/testes/4-opencode-chama-ajudante.png" alt="Janela do OpenCode mostrando o código novo em verde e a linha Chamou ajudante: Melhorar dados.js do Neonflix" width="60%" /></p>
+
+<p align="center"><img src="docs/testes/5-equipes-escrevendo-codigo.png" alt="OpenCode e Antigravity escrevendo código em paralelo, cada um nos seus próprios arquivos" width="100%" /></p>
+
+### Passo 4 · Entrega e revisão
+
+Cada equipe testa a sua parte, escreve o que fez em [ENTREGAS.md](demo/neonflix/ENTREGAS.md) e encerra com **código 0** e **"Ajudantes chamados: 1"**. Depois, o Claude junta tudo e testa a página inteira: 40 cards com capa desenhada, Top 10, busca, Minha Lista e janela da obra, **0 erros** no computador e no celular.
+
+<p align="center"><img src="docs/testes/6-equipes-entregam.png" alt="OpenCode e Antigravity encerram com código 0 e Ajudantes chamados: 1" width="100%" /></p>
+
+### Economia
+
+O modo econômico usa scripts locais para o trabalho braçal (ler, testar, conferir), e a IA fica com o que exige raciocínio. No teste do Neonflix v1, com três IAs trabalhando, o Claude usou cerca de **3% da janela de 5 horas** e o Codex cerca de **2%**. Na 12, o OpenCode trabalhou com o DeepSeek grátis: **custo zero**.
+
+<p align="center"><img src="docs/testes/7-uso-do-plano.png" alt="Barra de uso do plano do Claude marcando 4% no limite de 5 horas" width="40%" /></p>
+
+## Demonstração: Neonflix
+
+O **Neonflix Vitrine** é o site feito nos testes reais: a v1 pela metodologia 08 (Claude, Codex e Antigravity) e a v2, melhorada pela metodologia 12 (Claude, Antigravity e OpenCode, cada um com o seu ajudante). É **HTML, CSS e JavaScript puro**, sem framework, sem biblioteca e sem nenhuma imagem: as 40 capas são desenhadas por código. O código está completo em [`demo/neonflix`](demo/neonflix). Baixe a pasta e abra o `index.html` no navegador.
+
+<p align="center"><img src="docs/testes/neonflix-inicio.png" alt="Neonflix: destaque do topo com arte em neon e a fileira Top 10 hoje" width="100%" /></p>
+
+<p align="center"><img src="docs/testes/neonflix-catalogo.png" alt="Neonflix: fileira Top 10 com números grandes em neon e fileira de filmes com capas desenhadas por código" width="100%" /></p>
+
+<p align="center"><img src="docs/testes/neonflix-celular.png" alt="Neonflix no celular" width="32%" /></p>
+
+| Equipe na v2 | Arquivos | O que fez |
+|---|---|---|
+| Claude (líder) + ajudante | `index.html`, `base.css`, `app.js`, `destaque.js`, `janela.js` | Estrutura, destaque com arte, janela da obra, revisão final |
+| OpenCode + ajudante | `dados.js`, `catalogo.js` | 30 obras com sinopse e frase de efeito, Top 10, busca ordenada e navegação pelo teclado |
+| Antigravity + ajudante | `neon.css`, `efeitos.js` | Visual neon, capas desenhadas em SVG, partículas e animações |
 
 ## As doze metodologias
 
@@ -140,7 +210,7 @@ O motivo de cada sugestão e as chaves de API típicas de cada tipo estão em [`
 
 1. Baixe o arquivo [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md).
 2. Abra o Claude Code (ou qualquer agente de IA) e anexe esse arquivo.
-3. Escreva: **"Inicie um novo projeto pela Família BSPA"**.
+3. Escreva: **"Inicie um novo projeto pela Metodologia BSPA"**.
 4. O agente pergunta o que você quer criar, sugere a metodologia e pergunta a categoria. Responda e pronto.
 
 ### Jeito 2: pelo Seletor visual
@@ -179,13 +249,13 @@ python bspa.py conectar --provar                                 # prova real co
 
 > No Windows, use `py -3` se o comando `python` não abrir.
 
-## Como a 08 funciona
+## Como as multi-IA funcionam
 
-1. **Coordenação.** O Claude (Opus) confere se o Codex e o Antigravity estão instalados e respondendo (`bspa.py conectar --provar`). Sem as três provas, a 08 é registrada como parcial.
+1. **Coordenação.** O Claude (Opus) confere se as IAs da equipe estão instaladas, respondendo e chamando ajudante (`bspa.py conectar --provar --subagentes`).
 2. **Divisão.** Cada equipe recebe tarefas fechadas e uma área de escrita só dela, para ninguém sobrescrever o trabalho do outro.
-3. **Equipes.** Cada coordenador abre até dois subagentes (um nas categorias econômicas). Subagentes não abrem outros subagentes.
+3. **Equipes.** O líder abre cada equipe numa janela própria com `bspa.py equipe --ia codex|antigravity|opencode --ajudantes N`. Cada coordenador chama até dois ajudantes (um nas categorias econômicas). Ajudantes não abrem outros ajudantes.
 4. **Integração.** Cada coordenador consolida os testes da sua área. O Claude junta as versões, resolve conflitos e roda o teste integrado.
-5. **Revisão final.** O Opus estuda o projeto inteiro, inclusive o que Codex, Antigravity e subagentes fizeram, e só então entrega.
+5. **Revisão final.** O Opus estuda o projeto inteiro, inclusive o que as outras IAs e os ajudantes fizeram, e só então entrega.
 
 ## Em construção: versão 5.1
 
@@ -195,7 +265,6 @@ python bspa.py conectar --provar                                 # prova real co
 
 - **Motor de Scripts em todas as metodologias.** Antes de ler, esperar, conferir ou repetir algo, o agente verifica se um script resolve. O script é criado uma vez e usado por todos os agentes, sem gastar cota. A IA fica com o que exige raciocínio.
 - **Metodologia 13 · Enxame.** Três equipes maiores (Claude, Codex e Antigravity) com até 15 agentes. Começa pequena e um script de fila libera mais agentes só quando há trabalho parado esperando. Nas categorias econômicas, até 9.
-- **Escritório visual.** Uma tela para ver os agentes trabalhando ao vivo, como robôs num escritório.
 - **Seletor e terminal em inglês**, além do português.
 
 ## O que vem no kit
@@ -226,11 +295,17 @@ O `bspa.py resumo` esconde o valor de senhas e chaves nos logs, mas essa proteç
 
 ## Escritório dos robôs (opcional)
 
-Na 08, cada equipe pode aparecer como um robozinho num escritório em pixel art: laranja para o líder (Claude), verde-água para o Codex, roxo para o Antigravity, azul com duas antenas para o OpenCode e cinza-azulado para os ajudantes. O `bspa.py equipe` abre o Codex ou o Antigravity numa janela própria, mostra o andamento em texto claro e avisa o escritório. O `bspa.py escritorio` avisa o líder e os ajudantes do Claude.
+Nas multi-IA, cada equipe pode aparecer como um robozinho num escritório em pixel art: laranja para o líder (Claude), verde-água para o Codex, roxo para o Antigravity, azul com duas antenas para o OpenCode e cinza-azulado para os ajudantes. O `bspa.py equipe` abre o Codex, o Antigravity ou o OpenCode numa janela própria, mostra o andamento em texto claro e avisa o escritório. O `bspa.py escritorio` avisa o líder e os ajudantes do Claude.
 
 ## Licença
 
-Uso livre para fins pessoais, de estudo e sem fins lucrativos, com crédito ao autor. **Uso comercial proibido** sem autorização por escrito. Licença [CC BY-NC 4.0](LICENSE).
+A BSPA é **livre, pública e gratuita** ([Licença Pública Livre BSPA 1.0](LICENSE), resumo em [LICENCA.md](LICENCA.md)).
+
+- Qualquer pessoa ou empresa pode usar, copiar, modificar e compartilhar, de graça, inclusive no trabalho.
+- Empresas de IA (Claude, Antigravity, Codex, OpenCode e outras) podem colocar a BSPA nos seus agentes, até como ferramenta principal e em produtos com plano pago.
+- O que você constrói com a BSPA é seu e pode ser vendido.
+- **A BSPA em si nunca pode ser vendida** nem cobrada como extra, complemento ou recurso "premium".
+- Crédito obrigatório: "BSPA, criado por Evandro Tavares (Naoriky)".
 
 ## Autor
 

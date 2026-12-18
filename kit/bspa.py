@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Família BSPA 5.0. Leituras locais sob demanda. Python 3.9+.
+"""Metodologia BSPA 5.0. Leituras locais sob demanda. Python 3.9+.
 Só 'conectar --provar' e 'equipe' chamam outra ferramenta (Codex, Antigravity, OpenCode), e apenas quando você pede.
 'equipe' e 'escritorio' avisam o escritório dos robôs, se ele estiver ligado neste computador (127.0.0.1)."""
 from __future__ import annotations

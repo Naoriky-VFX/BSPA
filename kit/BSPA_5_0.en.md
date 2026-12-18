@@ -1,4 +1,4 @@
-# BSPA Family 5.0
+# BSPA Methodology 5.0
 
 If I start a project without a description, ask only "What do you want to build, and what would you like to receive at the end?" and wait.
 

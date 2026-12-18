@@ -1,4 +1,4 @@
-# Família BSPA 5.0 | Guia rápido
+# Metodologia BSPA 5.0 | Guia rápido
 
 O manual completo está no PDF que acompanha o kit.
 
@@ -13,7 +13,7 @@ O manual completo está no PDF que acompanha o kit.
 
 ## Como usar
 
-1. **Na conversa:** anexe apenas BSPA_5_0.md e diga “Inicie um novo projeto pela Família BSPA”. O agente pergunta a ideia, sugere a metodologia pelo tipo do projeto e pergunta a categoria.
+1. **Na conversa:** anexe apenas BSPA_5_0.md e diga “Inicie um novo projeto pela Metodologia BSPA”. O agente pergunta a ideia, sugere a metodologia pelo tipo do projeto e pergunta a categoria.
 2. **No Seletor:** abra Seletor_BSPA_5_0.html no navegador. Escolha o tipo e o tamanho do projeto, a metodologia e a categoria. Copie ou baixe a instrução pronta.
 3. **No Claude Code:** confira com /model que o líder é o Opus. O kit não troca o modelo nem instala nada sozinho.
 4. **Em projetos longos:** use CHECKPOINT.modelo.md como base do CHECKPOINT.md do projeto e TAREFA.modelo.md para delegar.

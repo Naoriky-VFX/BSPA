@@ -55,7 +55,7 @@ corpo = r"""</style></head>
 <li>Revisão final do Opus antes de qualquer entrega.</li></ul></div>
 <p class="note">O seletor só prepara texto. A execução, a conexão dos agentes, as permissões e o modelo efetivo dependem do ambiente de destino.</p></aside>
 </div></main>
-<footer><span>Família BSPA 5.0 · Doze metodologias · Quatro categorias · Quarenta tipos de projeto</span><span>Os dados ficam nesta página até você copiar ou baixar a instrução.</span></footer>
+<footer><span>Metodologia BSPA 5.0 · Doze metodologias · Quatro categorias · Quarenta tipos de projeto</span><span>Os dados ficam nesta página até você copiar ou baixar a instrução.</span></footer>
 <script>
 'use strict';
 const config=__CONFIG__;
@@ -117,7 +117,7 @@ function render(){
  $('count').replaceChildren();$('count').style.display=top===null?'none':'flex';for(let j=0;j<9;j++){let e=document.createElement('i');e.className=(j<top?(j<(multi?ias.length:3)?'on':'sub'):'');$('count').append(e)}
  const sc=config.scale[eco?'economico':'padrao'];$('sub').textContent=k<5?'—':sc[0];$('coord').textContent=multi&&m.subs?sc[1]:'—';$('global').textContent=sc[2];
  const idea=$('idea').value.trim(),want=get('intent')==='run';
- let o=['# Família BSPA 5.0 | '+code+' | '+m.name+' | '+config.categories[cat].name,'Projeto: '+p[1]+' ('+config.sizes[get('size')]+'). Metodologia indicada para este projeto: '+sg+'.'];
+ let o=['# Metodologia BSPA 5.0 | '+code+' | '+m.name+' | '+config.categories[cat].name,'Projeto: '+p[1]+' ('+config.sizes[get('size')]+'). Metodologia indicada para este projeto: '+sg+'.'];
  o.push(idea?'Pedido do usuário\n'+idea:'Comece perguntando somente “O que você quer criar e o que gostaria de receber no final?” e aguarde a resposta.');
  o.push('Use as escolhas já informadas. Gere um único prompt completo com objetivo, limites, ações, testes e resultado esperado. '+(want?'Depois, aplique esse prompt conforme a categoria escolhida.':'Entregue apenas o prompt e encerre. Não execute tarefas do projeto.'));
  o.push(m.prompt);
@@ -157,7 +157,7 @@ markTopics();render();
 
 cfg = {k: data[k] for k in ("categories", "route", "default_cat", "scale", "methods", "projects", "sizes", "topics",
                             "autonomy", "leader", "final_review", "plugins_rule", "opencode_rule", "multi_rule")}
-cab = "\n".join(html[0:5]).replace("Família BSPA 4.0 · Seletor de metodologias", "Família BSPA 5.0 · Seletor de metodologias")
+cab = "\n".join(html[0:5]).replace("Metodologia BSPA 4.0 · Seletor de metodologias", "Metodologia BSPA 5.0 · Seletor de metodologias")
 saida = cab + "\n" + fontes + "\n" + css_antigo + css_novo + corpo.replace("__CONFIG__", json.dumps(cfg, ensure_ascii=False))
 assert "Fable'" not in saida
 (KIT / "Seletor_BSPA_5_0.html").write_text(saida, encoding="utf-8")

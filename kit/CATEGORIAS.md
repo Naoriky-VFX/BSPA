@@ -1,4 +1,4 @@
-# Categorias da Família BSPA 5.0
+# Categorias da Metodologia BSPA 5.0
 
 Toda metodologia tem uma categoria: Guiado (G), Guiado Econômico (GE), Autônomo (A) ou Autônomo Econômico (AE). Pergunte só se ainda não foi informada.
 
