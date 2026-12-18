@@ -55,7 +55,18 @@
 - Gasto do Neonflix Vitrine (estimativa): Claude ~3% da janela de 5 h (quase tudo por reler a conversa longa),
   Codex ~2% da janela de 5 h, Antigravity ~1,6 milhão de tokens (sem porcentagem no registro dele).
 
+## 18/12/2026 — teste real 12-AE: Neonflix v2 (FEITO)
+- Claude + Antigravity + OpenCode, cada um com 1 ajudante de verdade (Claude: janela da obra; OpenCode/DeepSeek Flash
+  grátis: dados com tagline e Top 10; Antigravity: capas SVG geradas por gênero). Pasta `testes/neonflix-v2`.
+- Tempo (prazo pedido de 5 min): Claude <1 min, OpenCode ~5 min, Antigravity ~8 min (prazo é pedido, não trava;
+  o dono decidiu deixar terminar). Teste integrado: 40 cards, 5 fileiras, Top 10, 40 capas desenhadas, sem erro.
+- Código aparecendo nas janelas funcionou. Defeito: cada janela mostra as mudanças de TODOS os arquivos da pasta
+  (deveria mostrar só os da própria equipe). O OpenCode encerrou com taskkill o servidor local que ele mesmo abriu
+  (porta 8199) — permitido, mas conferir a regra de só encerrar o que a própria IA abriu.
+- Pendências visuais pequenas: a capa grande da janela da obra ficou sem a arte; o número do Top 10 encosta no card.
+
 ## Próximo
-1. Editar o vídeo do teste (2 a 3 minutos) a partir das gravações.
+1. Janela de cada equipe mostrar só os arquivos dela.
+2. Editar o vídeo do teste (2 a 3 minutos) a partir das gravações.
 2. Visual novo do Seletor com a cara do BSPA; PDF com 09–12.
 3. Plugin /bspa e instalador dos robozinhos (ver IDEIAS.md).
