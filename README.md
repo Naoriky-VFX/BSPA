@@ -194,7 +194,7 @@ python bspa.py conectar                                 # check whether Claude, 
 | [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md) | The full instruction in English. Works on its own. |
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | The same instruction in Portuguese. |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Visual Selector, works offline. |
-| [`kit/bspa.py`](kit/bspa.py) | Terminal tool: sugerir, metodo, estado, resumo, contar, conectar. |
+| [`kit/bspa.py`](kit/bspa.py) | Terminal tool: sugerir, metodo, estado, resumo, contar, conectar, equipe and escritorio. |
 | [`kit/NUCLEO.md`](kit/NUCLEO.md) | Rules shared by all methodologies. |
 | [`kit/CATEGORIAS.md`](kit/CATEGORIAS.md) | The four categories and the agent limits. |
 | [`kit/PROJETOS.md`](kit/PROJETOS.md) | The 40 project types with the starting methodology and the reason. |
@@ -212,7 +212,11 @@ python bspa.py conectar                                 # check whether Claude, 
 
 ## Privacy
 
-`bspa.py resumo` hides the value of passwords and keys in logs, but that protection is partial: review any log before sharing it. No kit command sends data anywhere, except `conectar --provar`, and only when you ask for it.
+`bspa.py resumo` hides the value of passwords and keys in logs, but that protection is partial: review any log before sharing it. No kit command sends data anywhere, except `conectar --provar` and `equipe`, and only when you ask for it. Notices to the robot office stay on your computer (127.0.0.1).
+
+## Robot office (optional)
+
+In 08, each team can show up as a little robot in a pixel-art office: orange for the leader (Claude), mint for Codex, purple for Antigravity and blue-grey for helpers. `bspa.py equipe` opens Codex or Antigravity in its own window, shows progress in plain text and notifies the office. `bspa.py escritorio` notifies it about the Claude leader and helpers.
 
 ## License
 
@@ -223,3 +227,5 @@ Free for personal, study and non-profit use, with credit to the author. **Commer
 Created by **Evandro Tavares (Naoriky)**, AI engineer and full-stack developer.
 
 [Portfolio](https://portfolio.programer.site) · [LinkedIn](https://www.linkedin.com/in/evandro-tavares-154679330/) · [GitHub](https://github.com/Naoriky-VFX)
+
+<sub>The robot office is based on [habblaud](https://github.com/marmottajr/habblaud) by Márcio Junior, under the MIT license.</sub>

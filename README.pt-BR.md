@@ -198,7 +198,7 @@ python bspa.py conectar --provar                                 # prova real co
 |---|---|
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | A instrução completa. Funciona sozinha. Em inglês: [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md). |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Seletor visual, sem internet. |
-| [`kit/bspa.py`](kit/bspa.py) | Ferramenta de terminal: sugerir, metodo, estado, resumo, contar, conectar. |
+| [`kit/bspa.py`](kit/bspa.py) | Ferramenta de terminal: sugerir, metodo, estado, resumo, contar, conectar, equipe e escritorio. |
 | [`kit/NUCLEO.md`](kit/NUCLEO.md) | Regras que valem em todas as metodologias. |
 | [`kit/CATEGORIAS.md`](kit/CATEGORIAS.md) | As quatro categorias e os tetos de agentes. |
 | [`kit/PROJETOS.md`](kit/PROJETOS.md) | Os 40 tipos de projeto e a metodologia de partida. |
@@ -216,7 +216,11 @@ python bspa.py conectar --provar                                 # prova real co
 
 ## Privacidade
 
-O `bspa.py resumo` esconde o valor de senhas e chaves nos logs, mas essa proteção é parcial: revise antes de compartilhar qualquer log. Nenhum comando do kit envia dados para fora, a não ser o `conectar --provar`, e só quando você pede.
+O `bspa.py resumo` esconde o valor de senhas e chaves nos logs, mas essa proteção é parcial: revise antes de compartilhar qualquer log. Nenhum comando do kit envia dados para fora, a não ser o `conectar --provar` e o `equipe`, e só quando você pede. Os avisos ao escritório dos robôs ficam no seu computador (127.0.0.1).
+
+## Escritório dos robôs (opcional)
+
+Na 08, cada equipe pode aparecer como um robozinho num escritório em pixel art: laranja para o líder (Claude), verde-água para o Codex, roxo para o Antigravity e cinza-azulado para os ajudantes. O `bspa.py equipe` abre o Codex ou o Antigravity numa janela própria, mostra o andamento em texto claro e avisa o escritório. O `bspa.py escritorio` avisa o líder e os ajudantes do Claude.
 
 ## Licença
 
@@ -227,3 +231,5 @@ Uso livre para fins pessoais, de estudo e sem fins lucrativos, com crédito ao a
 Criada por **Evandro Tavares (Naoriky)**, engenheiro de IA e desenvolvedor full stack.
 
 [Portfólio](https://portfolio.programer.site) · [LinkedIn](https://www.linkedin.com/in/evandro-tavares-154679330/) · [GitHub](https://github.com/Naoriky-VFX)
+
+<sub>O escritório dos robôs é baseado no [habblaud](https://github.com/marmottajr/habblaud), de Márcio Junior, sob licença MIT.</sub>

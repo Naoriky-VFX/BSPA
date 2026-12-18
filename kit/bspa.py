@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Família BSPA 5.0. Leituras locais sob demanda. Python 3.9+.
-Só o subcomando 'conectar --provar' chama outra ferramenta (Codex, Antigravity), e apenas quando você pede."""
+Só 'conectar --provar' e 'equipe' chamam outra ferramenta (Codex, Antigravity), e apenas quando você pede.
+'equipe' e 'escritorio' avisam o escritório dos robôs, se ele estiver ligado neste computador (127.0.0.1)."""
 from __future__ import annotations
 from collections import deque
 from pathlib import Path
@@ -334,7 +335,8 @@ def suggest(args):
 
 def _rodar(cmd, timeout):
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace")
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace",
+                           stdin=subprocess.DEVNULL)
         return p.returncode, (p.stdout or "") + (p.stderr or "")
     except (OSError, subprocess.TimeoutExpired) as exc:
         return None, str(exc)
@@ -375,7 +377,7 @@ def connect(args):
         versao = " ".join(saida.split())[:60] if rc == 0 else "versão não informada"
         linha = f"{nome}: instalado ({versao}) em {caminho}."
         if args.provar and nome == "Codex":
-            rc, saida = _rodar([caminho, "exec", "Responda apenas a palavra BSPA-OK. Não altere arquivos."], args.tempo)
+            rc, saida = _rodar([caminho, "exec", "--skip-git-repo-check", "Responda apenas a palavra BSPA-OK. Não altere arquivos."], args.tempo)
             ok = rc == 0 and "BSPA-OK" in saida
             ok_total &= ok
             linha += " Prova: respondeu BSPA-OK." if ok else " Prova: falhou (%s)." % ("sem resposta" if rc is None else "código %s" % rc)
@@ -403,6 +405,198 @@ def connect(args):
     resultado = "completa" if ok_total and args.provar else "parcial"
     print(f"Para o CHECKPOINT: conexão 07/08 {resultado}. Use a 08 completa só com as três provas aprovadas.")
     return 0 if ok_total else 1
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Escritório dos robôs (habblaud, opcional). Os avisos vão só para o computador local (127.0.0.1) e nunca travam
+# o trabalho: com o escritório desligado, o aviso é ignorado em silêncio.
+EQUIPES = {"lider": ("bspa-lider", "BSPA Líder"), "t2": ("bspa-t2", "BSPA Equipe 2"),
+           "t3": ("bspa-t3", "BSPA Equipe 3"), "aux": ("bspa-aux", "BSPA Ajudante")}
+IA_EQUIPE = {"codex": "t2", "antigravity": "t3"}
+
+
+def avisar(evento, equipe, sessao, pasta, porta=None, **extra):
+    """Manda um evento ao escritório (POST /api/external/events). Devolve True se ele recebeu."""
+    import json
+    import os
+    import urllib.request
+    tool, rotulo = EQUIPES[equipe]
+    corpo = {"event": evento, "tool": tool, "toolLabel": rotulo, "session": f"{tool}:{sessao}"[:200],
+             "cwd": str(Path(pasta).resolve())}
+    corpo.update({k: str(v)[:500] for k, v in extra.items() if v})
+    porta = porta or int(os.environ.get("HABBLAUD_PORT", "4747"))
+    pedido = urllib.request.Request(f"http://127.0.0.1:{porta}/api/external/events", method="POST",
+                                    data=json.dumps(corpo).encode("utf-8"),
+                                    headers={"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(pedido, timeout=3) as r:
+            return 200 <= r.status < 300
+    except OSError:
+        return False
+
+
+def office(args):
+    """Aviso manual ao escritório: o líder e os ajudantes do Claude, que o escritório não vê sozinho."""
+    ok = avisar(args.evento, args.equipe, args.id, args.pasta, args.porta, title=args.titulo, text=args.texto,
+                kind=args.tipo if args.evento == "activity" else None)
+    print("Escritório: aviso recebido." if ok else "Escritório desligado ou fora do ar: aviso ignorado.")
+    return 0
+
+
+# Cores do terminal (Windows 10+ entende ANSI depois do os.system('')).
+COR = {"t2": "\x1b[38;2;95;211;176m", "t3": "\x1b[38;2;169;139;255m", "lider": "\x1b[38;2;242;166;90m",
+       "cinza": "\x1b[38;2;157;179;198m", "ok": "\x1b[38;2;120;220;120m", "erro": "\x1b[38;2;255;110;110m",
+       "fim": "\x1b[0m"}
+
+
+def _linha(cor, marca, texto):
+    texto = " ".join(str(texto).split())
+    print(f"{COR.get(cor, '')}{marca}{COR['fim']} {texto[:300]}", flush=True)
+
+
+def _ler_tarefa(valor):
+    if valor.startswith("@"):
+        return local_path(valor[1:]).read_text(encoding="utf-8")
+    return valor
+
+
+def _evento_codex(obj):
+    """Traduz uma linha do 'codex exec --json' para (marca, texto, tipo para o escritório)."""
+    item = obj.get("item") or {}
+    tipo, fase = item.get("type"), obj.get("type")
+    if tipo == "agent_message" and fase == "item.completed":
+        return "💬", item.get("text", ""), "respond"
+    if tipo == "command_execution" and fase == "item.started":
+        comando = re.sub(r'^"?[A-Z]:\\[^"]*?powershell\.exe"?\s+-Command\s+', "", item.get("command", ""), flags=re.I)
+        return "▶", "Rodando: " + comando.strip('"'), "run"
+    if tipo == "file_change" and fase == "item.completed":
+        arquivos = ", ".join(c.get("path", "") for c in item.get("changes", []))
+        return "✎", "Editou: " + arquivos, "edit"
+    if tipo == "reasoning" and fase == "item.completed":
+        return "…", item.get("text", ""), "think"
+    if tipo in ("web_search", "mcp_tool_call") and fase == "item.started":
+        return "⌕", item.get("query") or item.get("tool") or tipo, "web"
+    if fase == "turn.completed":
+        u = obj.get("usage", {})
+        return "✔", f"Terminou. Tokens: {u.get('input_tokens', 0)} de entrada, {u.get('output_tokens', 0)} de saída.", None
+    if fase in ("turn.failed", "error"):
+        return "✖", (obj.get("error") or {}).get("message") or obj.get("message") or "falhou", None
+    return None
+
+
+class _LeitorAgy:
+    """Traduz o 'agy -p --output-format stream-json' (eventos init, step_update e result).
+    O texto chega em pedaços (text_delta): junta por passo e mostra quando o passo termina."""
+
+    def __init__(self):
+        self.textos = {}
+
+    def __call__(self, obj):
+        ev = obj.get("event", "")
+        if ev == "result":
+            r = obj.get("result") or {}
+            if r.get("status") != "SUCCESS":
+                return "✖", r.get("error") or r.get("status") or "falhou", None
+            u = r.get("usage") or {}
+            return "✔", f"Terminou em {r.get('duration_seconds', 0):.0f} s. Tokens: {u.get('total_tokens', 0)}.", None
+        if ev != "step_update":
+            return None
+        st = obj.get("step_update") or {}
+        passo, estado, tipo = st.get("step_index"), st.get("state"), st.get("step_type")
+        if tipo == "agent_response":
+            self.textos[passo] = self.textos.get(passo, "") + (st.get("text_delta") or "")
+            if estado == "DONE":
+                texto = self.textos.pop(passo, "").strip()
+                return ("💬", texto, "respond") if texto else None
+            return None
+        if tipo == "tool" and estado == "ACTIVE":
+            nome = st.get("tool_name") or "ferramenta"
+            par = (st.get("tool_info") or {}).get("parameters") or {}
+            alvo = par.get("Path") or par.get("path") or par.get("CommandLine") or par.get("command") or                 par.get("Url") or par.get("query") or ""
+            alvo = Path(alvo).name if (par.get("Path") or par.get("path")) else str(alvo)
+            classe = "edit" if re.search(r"write|edit|replace|create", nome, re.I) else                 "run" if re.search(r"command|shell|run|exec", nome, re.I) else                 "web" if re.search(r"browser|web|url|search_web", nome, re.I) else                 "read" if re.search(r"read|view|list|find|grep|search", nome, re.I) else "other"
+            marca = {"edit": "✎", "run": "▶", "web": "⌕", "read": "◇"}.get(classe, "•")
+            rotulo = {"edit": "Editando", "run": "Rodando", "web": "Pesquisando", "read": "Lendo"}.get(classe, nome)
+            return marca, f"{rotulo}: {alvo}".strip(": "), classe
+        return None
+
+
+def team_run(args):
+    """Põe uma equipe (Codex ou Antigravity) para trabalhar numa janela própria, mostrando o andamento em texto claro
+    e avisando o escritório. Consome cota da IA escolhida. Sem --aqui, abre uma janela nova e volta na hora."""
+    import json
+    import os
+    import time
+    pasta = Path(args.pasta).resolve()
+    if not pasta.is_dir():
+        raise ValueError(f"pasta não encontrada: {pasta}")
+    if not args.aqui:
+        cmd = [sys.executable, str(Path(__file__).resolve()), "equipe", "--ia", args.ia, "--pasta", str(pasta),
+               "--tarefa", args.tarefa, "--titulo", args.titulo or "", "--aqui"]
+        if args.porta:
+            cmd += ["--porta", str(args.porta)]
+        subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), cwd=str(pasta))
+        print(f"Equipe {args.ia} aberta numa janela nova, trabalhando em {pasta}.")
+        return 0
+    os.system("")  # liga as cores no console do Windows
+    equipe = IA_EQUIPE[args.ia]
+    nome = {"codex": "Codex", "antigravity": "Antigravity"}[args.ia]
+    titulo = args.titulo or f"Equipe {nome}"
+    os.system(f"title BSPA 08 - {titulo}")
+    tarefa = _ler_tarefa(args.tarefa)
+    sessao = f"{args.ia}:{pasta.name}:{int(time.time())}"
+    print(f"{COR[equipe]}━━━ BSPA 08 · {titulo} ({nome}) ━━━{COR['fim']}")
+    _linha("cinza", "📁", pasta)
+    _linha("cinza", "📋", tarefa)
+    print()
+    if args.ia == "codex":
+        exe = achar("codex", [".vscode/extensions/openai.chatgpt-*/bin/windows-x86_64/codex.exe"])
+        cmd = [exe, "exec", "--json", "--skip-git-repo-check", "--approve-for-me", "-C", str(pasta), tarefa]
+        traduzir = _evento_codex
+    else:
+        exe = achar("agy", [".gemini/bin/agy.exe", ".gemini/bin/agy"])
+        cmd = [exe, "-p", tarefa, "--output-format", "stream-json", "--mode", "accept-edits",
+               "--dangerously-skip-permissions"]
+        traduzir = _LeitorAgy()
+    if not exe:
+        _linha("erro", "✖", f"{nome} não encontrado. Rode: python bspa.py conectar")
+        input("\nEnter para fechar.")
+        return 1
+    # O Codex aparece sozinho no escritório (ele lê as sessões do Codex); o Antigravity precisa dos avisos.
+    usar_avisos = args.ia == "antigravity" or args.avisar
+    if usar_avisos:
+        avisar("start", equipe, sessao, pasta, args.porta, title=titulo)
+        avisar("prompt", equipe, sessao, pasta, args.porta, text=tarefa)
+    inicio = time.time()
+    proc = subprocess.Popen(cmd, cwd=str(pasta), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    for bruta in proc.stdout:
+        bruta = bruta.strip()
+        if not bruta:
+            continue
+        try:
+            obj = json.loads(bruta)
+        except ValueError:
+            if not bruta.startswith("Reading additional input"):
+                _linha("cinza", "·", mascarar(bruta)[0])
+            continue
+        achado = traduzir(obj)
+        if not achado:
+            continue
+        marca, texto, tipo = achado
+        cor = "erro" if marca == "✖" else "ok" if marca == "✔" else equipe if marca in ("✎", "▶") else "cinza"
+        _linha(cor, marca, mascarar(texto)[0])
+        if usar_avisos and tipo:
+            avisar("activity", equipe, sessao, pasta, args.porta, text=texto[:200], kind=tipo)
+    rc = proc.wait()
+    if usar_avisos:
+        avisar("end", equipe, sessao, pasta, args.porta)
+    minutos = (time.time() - inicio) / 60
+    print()
+    _linha("ok" if rc == 0 else "erro", "■", f"{nome} encerrou com código {rc} em {minutos:.1f} min.")
+    if not args.fechar:
+        input("\nEnter para fechar esta janela.")
+    return 0 if rc == 0 else 1
 
 
 def between(lo, hi):
@@ -458,6 +652,26 @@ def main():
     x.add_argument("--antigravity", default="agy")
     x.add_argument("--tempo", type=between(10, 600), default=120, help="Segundos de espera por prova.")
     x.set_defaults(run=connect)
+    e = sub.add_parser("equipe", help="08: pôr a equipe do Codex ou do Antigravity para trabalhar numa janela própria.")
+    e.add_argument("--ia", required=True, choices=sorted(IA_EQUIPE), help="Qual IA comanda a equipe.")
+    e.add_argument("--pasta", required=True, help="Pasta do projeto onde a equipe trabalha.")
+    e.add_argument("--tarefa", required=True, help="Texto da tarefa, ou @arquivo.md com a tarefa.")
+    e.add_argument("--titulo", help="Nome da equipe na janela e no escritório.")
+    e.add_argument("--aqui", action="store_true", help="Trabalhar nesta janela em vez de abrir outra.")
+    e.add_argument("--fechar", action="store_true", help="Fechar a janela sozinha ao terminar.")
+    e.add_argument("--avisar", action="store_true", help="Avisar o escritório também para o Codex (ele já se mostra sozinho).")
+    e.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
+    e.set_defaults(run=team_run)
+    o = sub.add_parser("escritorio", help="Avisar o escritório dos robôs: líder e ajudantes do Claude.")
+    o.add_argument("evento", choices=["start", "prompt", "activity", "waiting", "idle", "end"])
+    o.add_argument("--equipe", choices=sorted(EQUIPES), default="lider")
+    o.add_argument("--id", required=True, help="Um id por agente; o mesmo do início ao fim.")
+    o.add_argument("--pasta", default=".", help="Pasta do projeto (define a sala).")
+    o.add_argument("--titulo")
+    o.add_argument("--texto")
+    o.add_argument("--tipo", default="other", help="activity: read, edit, write, run, test, think, respond...")
+    o.add_argument("--porta", type=int)
+    o.set_defaults(run=office)
     args = p.parse_args()
     try:
         return args.run(args)
