@@ -37,6 +37,21 @@
 - Defeito achado e corrigido no bspa.py: no Windows o `codex.cmd` cortava a tarefa na 1ª quebra de linha; agora a
   tarefa vai ao Codex pela entrada padrão (`codex exec ... -`). Conferir o mesmo no OpenCode (`opencode.cmd`) antes da 11/12.
 
+## 18/12/2026 — ajustes depois do teste real (FEITO)
+- `bspa.py equipe`: a janela mostra o **código mudando** (+ verde, - vermelho; até 40 linhas por arquivo; sem gastar
+  cota: o bspa compara os arquivos no próprio computador; `--sem-codigo` desliga); título da janela fixo (o codex.cmd
+  trocava para "cmd.exe"); `--ajudantes N` manda a IA usar a ferramenta de subagentes dela (Codex spawn_agent,
+  Antigravity invoke_subagent, OpenCode task) e cada ajudante vira um robô cinza no escritório.
+- OpenCode: a tarefa vai num arquivo anexo (`-f`), porque o opencode.cmd também cortaria na 1ª quebra de linha.
+- `conectar --metodo NN --provar --subagentes`: **teste de prontidão** — cada IA chama 1 ajudante que só responde
+  SUB-OK (janelas abertas para o programador ver). 08 provada em 18/12: Claude ✅, Codex ✅, Antigravity ✅.
+  No Neonflix os ajudantes não apareceram porque a tarefa dizia "se a ferramenta permitir": tem que mandar usar.
+- Regra nova no prompt das multi-IA (`multi_rule` em regras.json/Seletor): líder numa conversa nova; mostrar ao
+  programador como vai ficar e o que fica de fora antes de soltar as equipes; no máximo 2 rodadas de print por equipe;
+  provar a equipe com `--subagentes` antes do projeto.
+- Gasto do Neonflix Vitrine (estimativa): Claude ~3% da janela de 5 h (quase tudo por reler a conversa longa),
+  Codex ~2% da janela de 5 h, Antigravity ~1,6 milhão de tokens (sem porcentagem no registro dele).
+
 ## Próximo
 1. Editar o vídeo do teste (2 a 3 minutos) a partir das gravações.
 2. Visual novo do Seletor com a cara do BSPA; PDF com 09–12.

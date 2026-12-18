@@ -8,6 +8,7 @@ from pathlib import Path
 import argparse
 import codecs
 import io
+import os
 import re
 import shutil
 import subprocess
@@ -431,12 +432,69 @@ def connect(args):
             linha += " Prova: respondeu BSPA-OK." if ok else " Prova: falhou (%s)." % ("sem resposta" if rc is None else "código %s" % rc)
         linhas.append(linha)
     print("\n".join(linhas))
+    if args.subagentes:
+        ok_total &= _provar_subagentes(quer, claude, args)
     if not args.provar:
         print("Sem --provar: só conferi a instalação. A delegação real não foi testada.")
     resultado = "completa" if ok_total and args.provar else "parcial"
     alvo = args.metodo or "07 a 12"
     print(f"Para o CHECKPOINT: conexão {alvo} {resultado}. Declare a metodologia completa só com a prova de cada IA da equipe.")
     return 0 if ok_total else 1
+
+
+PROVA_SUB = ("Teste de prontidão do BSPA. Use a sua ferramenta de subagentes ({ferr}) para chamar 1 ajudante com esta "
+             "tarefa: Responda apenas SUB-OK. Não altere arquivos. Quando ele responder, responda apenas BSPA-SUB-OK. "
+             "Não altere arquivos e não faça mais nada.")
+
+
+def _provar_subagentes(quer, claude, args):
+    """Cada IA da equipe chama 1 ajudante que só responde SUB-OK. Codex, Antigravity e OpenCode trabalham nas janelas
+    deles (o programador vê e grava); o Claude é provado aqui mesmo. Devolve True se todos chamaram o ajudante."""
+    import json
+    import tempfile
+    import time
+    ok_total = True
+    pasta = Path.cwd()
+    esperar = {}
+    tmp = Path(tempfile.gettempdir())
+    for ia, nome in (("codex", "Codex"), ("antigravity", "Antigravity"), ("opencode", "OpenCode")):
+        if nome not in quer:
+            continue
+        arq = tmp / f"bspa-prontidao-{ia}-{int(time.time())}.json"
+        arq.unlink(missing_ok=True)
+        cmd = [sys.executable, str(Path(__file__).resolve()), "equipe", "--ia", ia, "--pasta", str(pasta),
+               "--tarefa", PROVA_SUB.format(ferr=FERRAMENTA_SUB[ia]), "--titulo", f"Prontidão {nome}",
+               "--resultado", str(arq), "--sem-codigo", "--aqui"]
+        if ia == "opencode" and args.modelo:
+            cmd += ["--modelo", args.modelo]
+        subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), cwd=str(pasta))
+        esperar[nome] = arq
+    if esperar:
+        print("Janelas abertas: " + ", ".join(esperar) + ". Esperando os ajudantes...", flush=True)
+    if "Claude" in quer and claude:
+        rc, saida = _rodar([claude, "-p", PROVA_SUB.format(ferr="Agent"), "--output-format", "stream-json", "--verbose"],
+                           args.tempo)
+        chamou = bool(re.search(r'"name":\s*"(Agent|Task)"', saida))
+        ok = rc == 0 and chamou and "BSPA-SUB-OK" in saida
+        ok_total &= ok
+        print(f"Claude Code: ajudante {'respondeu ✅' if ok else 'não foi chamado ❌' if not chamou else 'chamado, mas sem resposta ❌'}",
+              flush=True)
+    fim = time.time() + args.tempo * 2
+    while esperar and time.time() < fim:
+        for nome, arq in list(esperar.items()):
+            if arq.exists():
+                r = json.loads(arq.read_text(encoding="utf-8"))
+                ok = r["codigo"] == 0 and r["ajudantes"] >= 1 and "BSPA-SUB-OK" in r["fala"]
+                ok_total &= ok
+                motivo = "respondeu ✅" if ok else "não foi chamado ❌" if not r["ajudantes"] else "chamado, mas sem resposta ❌"
+                print(f"{nome}: ajudante {motivo}", flush=True)
+                arq.unlink(missing_ok=True)
+                del esperar[nome]
+        time.sleep(2)
+    for nome in esperar:
+        ok_total = False
+        print(f"{nome}: sem resultado no tempo ❌ (confira a janela)")
+    return ok_total
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -501,6 +559,100 @@ def _linha(cor, marca, texto):
     print(f"{COR.get(cor, '')}{marca}{COR['fim']} {texto[:300]}", flush=True)
 
 
+def _titulo(texto):
+    """Mantém o nome da janela: o codex.cmd troca o título para 'cmd.exe' quando começa."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetConsoleTitleW(texto)
+        except (OSError, AttributeError):
+            pass
+
+
+class _VigiaCodigo:
+    """Mostra na janela o código que a IA escreveu: guarda uma cópia de cada arquivo de texto da pasta e, quando um
+    muda, imprime a diferença (+ verde, - vermelho). Roda no computador, sem gastar cota de nenhuma IA."""
+    PULAR = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".next", ".cache"}
+    TEXTO = {".html", ".htm", ".css", ".scss", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".json", ".md", ".py",
+             ".txt", ".yml", ".yaml", ".toml", ".sql", ".sh", ".ps1", ".bat", ".cmd", ".vue", ".svelte", ".xml", ".svg",
+             ".java", ".kt", ".go", ".rs", ".php", ".rb", ".cs", ".c", ".h", ".cpp", ".lua", ".ini", ".env.example"}
+    MAX_LINHAS = 40
+
+    def __init__(self, pasta):
+        self.pasta = Path(pasta)
+        self.copias, self.marcas, self.ultima = {}, {}, 0.0
+        self._varrer(inicial=True)
+
+    def _arquivos(self):
+        n = 0
+        for raiz, pastas, nomes in os.walk(self.pasta):
+            pastas[:] = [p for p in pastas if p not in self.PULAR]
+            for nome in nomes:
+                p = Path(raiz) / nome
+                if p.suffix.lower() in self.TEXTO:
+                    n += 1
+                    if n > 3000:
+                        return
+                    yield p
+
+    def _varrer(self, inicial=False):
+        mudou = []
+        for p in self._arquivos():
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            marca = (st.st_mtime_ns, st.st_size)
+            if self.marcas.get(p) == marca:
+                continue
+            self.marcas[p] = marca
+            if st.st_size > 400_000:
+                continue
+            try:
+                novo = p.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            antigo = self.copias.get(p)
+            self.copias[p] = novo
+            if not inicial and antigo != novo:
+                mudou.append((p, antigo, novo))
+        return mudou
+
+    def mostrar(self, forcar=False):
+        import difflib
+        import time
+        if not forcar and time.time() - self.ultima < 1.0:
+            return
+        self.ultima = time.time()
+        for p, antigo, novo in self._varrer():
+            rel = p.relative_to(self.pasta).as_posix()
+            linhas = list(difflib.unified_diff((antigo or "").splitlines(), novo.splitlines(), lineterm="", n=1))[2:]
+            mais = sum(1 for l in linhas if l.startswith("+"))
+            menos = sum(1 for l in linhas if l.startswith("-"))
+            cab = "arquivo novo" if antigo is None else f"+{mais} -{menos}"
+            print(f"{COR['cinza']}   ┌ {rel} ({cab}){COR['fim']}", flush=True)
+            for l in linhas[:self.MAX_LINHAS]:
+                l = mascarar(l)[0][:170]
+                cor = COR["ok"] if l.startswith("+") else COR["erro"] if l.startswith("-") else COR["cinza"]
+                print(f"{COR['cinza']}   │{COR['fim']} {cor}{l}{COR['fim']}", flush=True)
+            if len(linhas) > self.MAX_LINHAS:
+                print(f"{COR['cinza']}   └ ... mais {len(linhas) - self.MAX_LINHAS} linhas{COR['fim']}", flush=True)
+            else:
+                print(f"{COR['cinza']}   └{COR['fim']}", flush=True)
+
+
+# Ferramenta de subagentes de cada IA (conferido em 18/12): o Codex tem spawn_agent (recurso multi_agent), o
+# Antigravity tem invoke_subagent e o OpenCode tem a ferramenta task.
+FERRAMENTA_SUB = {"codex": "spawn_agent", "antigravity": "invoke_subagent", "opencode": "task"}
+PADRAO_SUB = re.compile(r"spawn_agent|invoke_subagent|collab|subagent|\btask\b", re.I)
+
+
+def _pedido_ajudantes(ia, n):
+    return (f"\n\nAJUDANTES (obrigatório nesta metodologia): use {n} ajudante(s) de verdade com a sua ferramenta de "
+            f"subagentes ({FERRAMENTA_SUB[ia]}). Dê a cada ajudante uma parte delimitada desta tarefa, com os arquivos que "
+            f"ele pode mexer; ajudante não chama outro ajudante. Você confere e junta o que eles entregarem.")
+
+
 def _ler_tarefa(valor):
     if valor.startswith("@"):
         return local_path(valor[1:]).read_text(encoding="utf-8")
@@ -521,6 +673,9 @@ def _evento_codex(obj):
         return "✎", "Editou: " + arquivos, "edit"
     if tipo == "reasoning" and fase == "item.completed":
         return "…", item.get("text", ""), "think"
+    if tipo and tipo != "agent_message" and fase == "item.started" and PADRAO_SUB.search(
+            tipo + " " + str(item.get("tool") or item.get("name") or "")):
+        return "🤝", "Chamou ajudante: " + str(item.get("prompt") or item.get("description") or item.get("tool") or tipo), "subagent"
     if tipo in ("web_search", "mcp_tool_call") and fase == "item.started":
         return "⌕", item.get("query") or item.get("tool") or tipo, "web"
     if fase == "turn.completed":
@@ -543,6 +698,8 @@ def _evento_opencode(obj):
         entrada = ((parte.get("state") or {}).get("input") or {})
         alvo = entrada.get("filePath") or entrada.get("path") or entrada.get("command") or entrada.get("url") or                entrada.get("pattern") or ""
         alvo = Path(alvo).name if (entrada.get("filePath") or entrada.get("path")) else str(alvo)
+        if nome.lower() == "task":
+            return "🤝", "Chamou ajudante: " + str(entrada.get("description") or entrada.get("prompt") or "")[:200], "subagent"
         classe = "edit" if re.search(r"write|edit|patch", nome, re.I) else                  "run" if re.search(r"bash|shell|command", nome, re.I) else                  "web" if re.search(r"web|fetch|search", nome, re.I) else                  "read" if re.search(r"read|list|glob|grep", nome, re.I) else "other"
         marca = {"edit": "✎", "run": "▶", "web": "⌕", "read": "◇"}.get(classe, "•")
         rotulo = {"edit": "Editando", "run": "Rodando", "web": "Pesquisando", "read": "Lendo"}.get(classe, nome)
@@ -562,6 +719,7 @@ class _LeitorAgy:
 
     def __init__(self):
         self.textos = {}
+        self.ajudantes = set()
 
     def __call__(self, obj):
         ev = obj.get("event", "")
@@ -581,9 +739,20 @@ class _LeitorAgy:
                 texto = self.textos.pop(passo, "").strip()
                 return ("💬", texto, "respond") if texto else None
             return None
+        nome_ferr = str(st.get("tool_name") or "").lower()
+        if "invoke_subagent" in nome_ferr or "subagent" in str(tipo or "").lower():
+            # O Antigravity nem sempre manda o estado ACTIVE desta ferramenta: conta uma vez por passo, em qualquer estado.
+            if passo in self.ajudantes:
+                return None
+            self.ajudantes.add(passo)
+            par = (st.get("tool_info") or {}).get("parameters") or {}
+            return "🤝", "Chamou ajudante: " + str(par.get("Role") or par.get("Prompt") or par.get("prompt") or "")[:200], "subagent"
         if tipo == "tool" and estado == "ACTIVE":
             nome = st.get("tool_name") or "ferramenta"
             par = (st.get("tool_info") or {}).get("parameters") or {}
+            if "subagent" in nome.lower() and "invoke" in nome.lower():
+                return "🤝", "Chamou ajudante: " + str(par.get("Task") or par.get("task") or par.get("Prompt") or
+                                                     par.get("prompt") or par.get("Name") or par.get("name") or "")[:200], "subagent"
             alvo = par.get("Path") or par.get("path") or par.get("CommandLine") or par.get("command") or                 par.get("Url") or par.get("query") or ""
             alvo = Path(alvo).name if (par.get("Path") or par.get("path")) else str(alvo)
             classe = "edit" if re.search(r"write|edit|replace|create", nome, re.I) else                 "run" if re.search(r"command|shell|run|exec", nome, re.I) else                 "web" if re.search(r"browser|web|url|search_web", nome, re.I) else                 "read" if re.search(r"read|view|list|find|grep|search", nome, re.I) else "other"
@@ -609,6 +778,14 @@ def team_run(args):
             cmd += ["--porta", str(args.porta)]
         if args.modelo:
             cmd += ["--modelo", args.modelo]
+        if args.ajudantes:
+            cmd += ["--ajudantes", str(args.ajudantes)]
+        if args.resultado:
+            cmd += ["--resultado", args.resultado]
+        if args.fechar:
+            cmd += ["--fechar"]
+        if args.sem_codigo:
+            cmd += ["--sem-codigo"]
         subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), cwd=str(pasta))
         print(f"Equipe {args.ia} aberta numa janela nova, trabalhando em {pasta}.")
         return 0
@@ -616,8 +793,11 @@ def team_run(args):
     equipe = IA_EQUIPE[args.ia]
     nome = {"codex": "Codex", "antigravity": "Antigravity", "opencode": "OpenCode"}[args.ia]
     titulo = args.titulo or f"Equipe {nome}"
-    os.system(f"title BSPA - {titulo}")
+    janela = f"BSPA - {titulo}"
+    _titulo(janela)
     tarefa = _ler_tarefa(args.tarefa)
+    if args.ajudantes:
+        tarefa += _pedido_ajudantes(args.ia, args.ajudantes)
     sessao = f"{args.ia}:{pasta.name}:{int(time.time())}"
     print(f"{COR[equipe]}━━━ BSPA · {titulo} ({nome}) ━━━{COR['fim']}")
     _linha("cinza", "📁", pasta)
@@ -630,7 +810,11 @@ def team_run(args):
         traduzir = _evento_codex
     elif args.ia == "opencode":
         exe = achar("opencode", [])
-        cmd = [exe, "run", "--format", "json", "--auto", "-m", modelo_opencode(args.modelo), "--title", titulo, tarefa]
+        # A tarefa vai anexada num arquivo: o opencode.cmd do Windows corta o texto na primeira quebra de linha.
+        anexo = pasta / ".bspa-tarefa-opencode.md"
+        anexo.write_text(tarefa, encoding="utf-8")
+        cmd = [exe, "run", "--format", "json", "--auto", "-m", modelo_opencode(args.modelo), "--title", titulo,
+               "-f", str(anexo), "Siga exatamente as instruções do arquivo anexo .bspa-tarefa-opencode.md."]
         _linha("cinza", "🧠", "Modelo: " + modelo_opencode(args.modelo))
         traduzir = _evento_opencode
     else:
@@ -647,6 +831,9 @@ def team_run(args):
     if usar_avisos:
         avisar("start", equipe, sessao, pasta, args.porta, title=titulo)
         avisar("prompt", equipe, sessao, pasta, args.porta, text=tarefa)
+    vigia = None if args.sem_codigo else _VigiaCodigo(pasta)
+    ajudantes = []
+    ultima_fala = ""
     inicio = time.time()
     pela_entrada = cmd[-1] == "-"
     proc = subprocess.Popen(cmd, cwd=str(pasta), stdin=subprocess.PIPE if pela_entrada else subprocess.DEVNULL,
@@ -655,6 +842,9 @@ def team_run(args):
         proc.stdin.write(tarefa)
         proc.stdin.close()
     for bruta in proc.stdout:
+        _titulo(janela)
+        if vigia:
+            vigia.mostrar()
         bruta = bruta.strip()
         if not bruta:
             continue
@@ -668,16 +858,36 @@ def team_run(args):
         if not achado:
             continue
         marca, texto, tipo = achado
+        if marca == "💬":
+            ultima_fala = texto
         cor = "erro" if marca == "✖" else "ok" if marca == "✔" else equipe if marca in ("✎", "▶") else "cinza"
         _linha(cor, marca, mascarar(texto)[0])
+        if tipo == "subagent":
+            # Cada ajudante vira um robô cinza no escritório, na mesma sala da equipe.
+            ajudantes.append(f"{sessao}:ajudante{len(ajudantes) + 1}")
+            avisar("start", "aux", ajudantes[-1], pasta, args.porta, title=f"Ajudante {len(ajudantes)} ({nome})")
+            avisar("prompt", "aux", ajudantes[-1], pasta, args.porta, text=texto[:200])
+            continue
         if usar_avisos and tipo:
             avisar("activity", equipe, sessao, pasta, args.porta, text=texto[:200], kind=tipo)
     rc = proc.wait()
+    if vigia:
+        vigia.mostrar(forcar=True)
+    for aj in ajudantes:
+        avisar("end", "aux", aj, pasta, args.porta)
     if usar_avisos:
         avisar("end", equipe, sessao, pasta, args.porta)
+    if args.ia == "opencode":
+        (pasta / ".bspa-tarefa-opencode.md").unlink(missing_ok=True)
     minutos = (time.time() - inicio) / 60
     print()
-    _linha("ok" if rc == 0 else "erro", "■", f"{nome} encerrou com código {rc} em {minutos:.1f} min.")
+    _linha("ok" if rc == 0 else "erro", "■", f"{nome} encerrou com código {rc} em {minutos:.1f} min." +
+           (f" Ajudantes chamados: {len(ajudantes)}." if args.ajudantes else ""))
+    if args.ajudantes and not ajudantes:
+        _linha("erro", "!", f"Pedi {args.ajudantes} ajudante(s) e o {nome} não chamou nenhum.")
+    if args.resultado:
+        Path(args.resultado).write_text(json.dumps({"ia": args.ia, "codigo": rc, "ajudantes": len(ajudantes),
+                                                    "fala": ultima_fala[-500:]}, ensure_ascii=False), encoding="utf-8")
     if not args.fechar:
         input("\nEnter para fechar esta janela.")
     return 0 if rc == 0 else 1
@@ -732,6 +942,8 @@ def main():
     x.add_argument("--metodo", type=numero_do_metodo, choices=sorted(MULTI), help="Conferir só as IAs desta metodologia.")
     x.add_argument("--provar", action="store_true",
                    help="Manda uma tarefa curta a cada IA executora. Consome um pouco de cota. Só com autorização.")
+    x.add_argument("--subagentes", action="store_true",
+                   help="Prontidão: cada IA chama 1 ajudante que só responde SUB-OK (abre as janelas; gasta pouca cota).")
     x.add_argument("--claude", default="claude")
     x.add_argument("--codex", default="codex")
     x.add_argument("--antigravity", default="agy")
@@ -748,6 +960,9 @@ def main():
     e.add_argument("--fechar", action="store_true", help="Fechar a janela sozinha ao terminar.")
     e.add_argument("--avisar", action="store_true", help="Avisar o escritório também para o Codex (ele já se mostra sozinho).")
     e.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
+    e.add_argument("--ajudantes", type=between(1, 3), help="Quantos subagentes a IA deve chamar (metodologias com subagentes).")
+    e.add_argument("--sem-codigo", action="store_true", help="Não mostrar o código mudando na janela.")
+    e.add_argument("--resultado", help=argparse.SUPPRESS)
     e.add_argument("--modelo", help="Só OpenCode: modelo. Padrão: DeepSeek Flash grátis; 'go' usa o Flash do OpenCode Go.")
     e.set_defaults(run=team_run)
     o = sub.add_parser("escritorio", help="Avisar o escritório dos robôs: líder e ajudantes do Claude.")

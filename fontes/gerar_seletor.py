@@ -124,6 +124,7 @@ function render(){
  o.push('Categoria '+config.categories[cat].name+'. '+config.categories[cat].policy);
  if(cat==='A'||cat==='AE')o.push(config.autonomy);
  if(multi)o.push('Equipe desta execução: '+ias.join(' + ')+', com o Claude como líder. Trabalhe só com essas IAs'+(fora.length?'; não chame '+fora.join(' nem '):'')+'. '+family+' Teto global de '+top+' agentes ativos. '+(m.subs?'Cada coordenador cuida só da sua equipe. Conte o Claude uma vez. Subagentes não delegam. ':'')+'Antes de distribuir, confira a conexão com python bspa.py conectar --metodo '+id+'.');
+ if(multi)o.push(config.multi_rule);
  if(multi&&ias.includes('OpenCode'))o.push(config.opencode_rule);
  if(eco)o.push('Reduza o paralelismo antes de reduzir a cobertura de testes.');
  o.push(config.leader);
@@ -155,7 +156,7 @@ markTopics();render();
 """
 
 cfg = {k: data[k] for k in ("categories", "route", "default_cat", "scale", "methods", "projects", "sizes", "topics",
-                            "autonomy", "leader", "final_review", "plugins_rule", "opencode_rule")}
+                            "autonomy", "leader", "final_review", "plugins_rule", "opencode_rule", "multi_rule")}
 cab = "\n".join(html[0:5]).replace("Família BSPA 4.0 · Seletor de metodologias", "Família BSPA 5.0 · Seletor de metodologias")
 saida = cab + "\n" + fontes + "\n" + css_antigo + css_novo + corpo.replace("__CONFIG__", json.dumps(cfg, ensure_ascii=False))
 assert "Fable'" not in saida

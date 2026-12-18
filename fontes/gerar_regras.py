@@ -222,6 +222,14 @@ data = {
  "leader": leader,
  "final_review": final_review,
  "plugins_rule": plugins_rule,
+ "multi_rule": ("Multi-IA, regras do teste real (18/12): 1) o líder começa este projeto numa conversa nova, só dele, "
+                "porque reler uma conversa longa a cada passo multiplica o gasto; 2) antes de soltar as equipes, mostre ao "
+                "programador como o resultado vai ficar e o que fica de fora (ex.: imagens reais ou desenhadas) e só siga com o ok; "
+                "3) abra cada equipe com python bspa.py equipe --ia NOME --tarefa @arquivo.md (a janela mostra o código mudando); "
+                "nas metodologias com subagentes use --ajudantes N, que manda a IA usar a ferramenta de subagentes dela "
+                "(Codex: spawn_agent; Antigravity: invoke_subagent; OpenCode: task) e mostra cada ajudante no escritório; "
+                "4) conferência visual por prints: no máximo 2 rodadas por equipe; 5) antes do projeto, prove a equipe com "
+                "python bspa.py conectar --metodo NN --provar --subagentes."),
  "opencode_rule": ("OpenCode: use sempre o DeepSeek V4.1 Flash grátis do OpenCode Zen (opencode/deepseek-v4.1-flash-free); "
                    "no plano OpenCode Go, opencode-go/deepseek-v4.1-flash. Troque de modelo só se eu pedir. "
                    "Para abrir a equipe: python bspa.py equipe --ia opencode (aceita --modelo)."),
