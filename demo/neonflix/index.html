@@ -12,12 +12,17 @@
   <script defer src="js/destaque.js"></script>
   <script defer src="js/janela.js"></script>
   <script defer src="js/efeitos.js"></script>
+  <link rel="stylesheet" href="css/promo.css">
+  <script defer src="js/promo.js"></script>
 </head>
 <body>
   <canvas id="particulas" aria-hidden="true"></canvas>
   <a class="pular" href="#catalogo">Pular para o catálogo</a>
   <header class="topo">
-    <h1 class="logo glitch" data-text="NEONFLIX">NEONFLIX</h1>
+    <h1 class="logo logo--particulas" data-text="NEONFLIX">
+      <canvas class="logo__canvas" aria-hidden="true"></canvas>
+      <span class="logo__texto">NEONFLIX</span>
+    </h1>
     <nav class="filtros" id="filtros" aria-label="Busca e filtros"></nav>
   </header>
   <section id="destaque" aria-label="Em destaque"></section>

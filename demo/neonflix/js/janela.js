@@ -24,6 +24,11 @@
     var s = u.trim();
     return /^https?:\/\//i.test(s) ? s : '';
   }
+  function codigoTrailer(v) {
+    if (typeof v !== 'string') return '';
+    var s = v.trim();
+    return /^[A-Za-z0-9_-]{6,20}$/.test(s) ? s : '';
+  }
   function notaTxt(n) { return (Number(n) || 0).toFixed(1).replace('.', ','); }
   function coresStyle(o) {
     var c = o.cores || [];
@@ -62,8 +67,10 @@
   }
 
   function focaveis() {
-    var l = raiz.querySelectorAll('button, a[href], [tabindex]:not([tabindex="-1"])');
-    return Array.prototype.filter.call(l, function (e) { return !e.disabled && !e.hidden; });
+    var l = raiz.querySelectorAll('button, a[href], iframe, [tabindex]:not([tabindex="-1"])');
+    return Array.prototype.filter.call(l, function (e) {
+      return !e.disabled && !e.hidden && (!e.closest || !e.closest('[hidden]'));
+    });
   }
 
   function onTecla(e) {
@@ -86,8 +93,67 @@
     else if (!e.shiftKey && at === fim) { e.preventDefault(); ini.focus(); }
   }
 
+  function fecharTrailer(retornarFoco) {
+    if (!raiz) return;
+    var box = raiz.querySelector('.janela__player');
+    if (box) {
+      var iframe = box.querySelector('iframe');
+      if (iframe) {
+        try { iframe.src = 'about:blank'; } catch (e) { /* noop */ }
+      }
+      box.innerHTML = '';
+      box.hidden = true;
+    }
+    var btn = raiz.querySelector('.janela__trailer');
+    if (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+      if (retornarFoco && typeof btn.focus === 'function') btn.focus();
+    }
+  }
+
+  function abrirTrailer() {
+    if (!raiz || !obraAtual) return;
+    var id = codigoTrailer(obraAtual.trailer);
+    if (!id) return;
+    var box = raiz.querySelector('.janela__player');
+    if (!box) return;
+    var semMovimento = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!box.hidden && box.querySelector('iframe')) {
+      if (box.scrollIntoView) {
+        box.scrollIntoView({ block: 'center', behavior: semMovimento ? 'auto' : 'smooth' });
+      }
+      var jaFechar = box.querySelector('.janela__fechar-video');
+      if (jaFechar) {
+        try { jaFechar.focus({ preventScroll: true }); } catch (e) { jaFechar.focus(); }
+      }
+      return;
+    }
+    var url = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?autoplay=1';
+    box.innerHTML =
+      '<div class="janela__player-topo">' +
+        '<span class="janela__player-titulo">▶ Trailer · ' + esc(obraAtual.titulo) + '</span>' +
+        '<button type="button" class="btn janela__fechar-video" aria-label="Fechar vídeo">✕ Fechar vídeo</button>' +
+      '</div>' +
+      '<div class="janela__player-quadro">' +
+        '<iframe class="janela__iframe" src="' + esc(url) + '" title="Trailer de ' + esc(obraAtual.titulo) + '" ' +
+          'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" ' +
+          'referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>' +
+      '</div>';
+    box.hidden = false;
+    var btn = raiz.querySelector('.janela__trailer');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    if (box.scrollIntoView) {
+      box.scrollIntoView({ block: 'center', behavior: semMovimento ? 'auto' : 'smooth' });
+    }
+    var fecharBtn = box.querySelector('.janela__fechar-video');
+    if (fecharBtn) {
+      try { fecharBtn.focus({ preventScroll: true }); } catch (e) { fecharBtn.focus(); }
+    }
+  }
+
   function fechar() {
     if (!raiz || raiz.hidden) return;
+    fecharTrailer(false);
     raiz.hidden = true;
     raiz.innerHTML = '';
     obraAtual = null;
@@ -122,6 +188,7 @@
     var fundo = urlImagem(o.fundo);
     var capa = urlImagem(o.capa);
     var tmdb = urlLink(o.tmdb);
+    var trailerId = codigoTrailer(o.trailer);
 
     var pr = parecidos(o).map(function (x) {
       return '<button type="button" class="card card--pequeno" data-id="' + esc(x.id) + '" aria-label="Abrir ' + esc(x.titulo) + '">' +
@@ -154,13 +221,13 @@
               '<div class="janela__barra" role="img" aria-label="Nota ' + notaTxt(o.nota) + ' de 10" style="display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden"><span style="display:block;height:100%;width:' + (nota * 10) + '%;background:linear-gradient(90deg,var(--c1),var(--c2))"></span></div>' +
               '<p class="janela__sinopse">' + esc(o.sinopse) + '</p>' +
               '<div class="janela__acoes">' +
-                '<button type="button" class="btn btn--primario janela__trailer">▶ Assistir trailer</button>' +
+                (trailerId ? '<button type="button" class="btn btn--primario janela__trailer" aria-expanded="false">▶ Assistir trailer</button>' : '') +
                 '<button type="button" class="btn btn--lista" aria-pressed="false">+ Minha Lista</button>' +
                 (tmdb ? '<a class="btn btn--tmdb" href="' + esc(tmdb) + '" target="_blank" rel="noopener noreferrer">Ver no TMDB</a>' : '') +
               '</div>' +
-              '<p class="janela__aviso" role="status" hidden>Trailer fictício: esta vitrine é uma demonstração.</p>' +
             '</div>' +
           '</div>' +
+          (trailerId ? '<section class="janela__player" aria-label="Trailer de ' + esc(o.titulo) + '" hidden></section>' : '') +
           (pr ? '<section class="janela__parecidos" aria-label="Parecidos"><h3>Parecidos</h3><div class="janela__trilho">' + pr + '</div></section>' : '') +
         '</div>' +
       '</div>';
@@ -177,7 +244,8 @@
     raiz = document.getElementById('janela');
     if (!raiz) return;
     var jaAberta = !raiz.hidden;
-    if (!jaAberta) voltarFoco = document.activeElement;
+    if (jaAberta) fecharTrailer(false);
+    else voltarFoco = document.activeElement;
     obraAtual = o;
     montar(o);
     raiz.hidden = false;
@@ -221,10 +289,10 @@
       var alvo = e.target;
       if (!alvo || !alvo.closest) return;
       if (alvo.closest('.janela__fechar') || alvo.hasAttribute('data-fechar')) { fechar(); return; }
+      if (alvo.closest('.janela__fechar-video')) { fecharTrailer(true); return; }
       var tr = alvo.closest('.janela__trailer');
       if (tr) {
-        var av = raiz.querySelector('.janela__aviso');
-        if (av) av.hidden = false;
+        abrirTrailer();
         return;
       }
       var bl = alvo.closest('.btn--lista');

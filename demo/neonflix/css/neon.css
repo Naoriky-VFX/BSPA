@@ -174,15 +174,15 @@ body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.85rem 1.5rem;
-  padding: 0.85rem clamp(1rem, 4vw, 3rem);
-  background: rgba(10, 8, 22, 0.78);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  backdrop-filter: blur(16px) saturate(150%);
-  border-bottom: 1px solid rgba(0, 240, 255, 0.3);
+  gap: 0.9rem 1.75rem;
+  padding: 0.95rem clamp(1rem, 4vw, 3rem);
+  background: rgba(10, 8, 22, 0.82);
+  -webkit-backdrop-filter: blur(16px) saturate(155%);
+  backdrop-filter: blur(16px) saturate(155%);
+  border-bottom: 1px solid rgba(0, 240, 255, 0.34);
   box-shadow:
-    0 10px 30px rgba(0, 0, 0, 0.55),
-    0 1px 20px rgba(0, 240, 255, 0.14);
+    0 12px 34px rgba(0, 0, 0, 0.6),
+    0 1px 22px rgba(0, 240, 255, 0.16);
 }
 
 .topo::after {
@@ -250,7 +250,7 @@ body {
 
 .filtros input[type="search"],
 .filtros input[type="text"] {
-  min-width: 12rem;
+  min-width: 10.5rem;
 }
 
 .filtros input::placeholder {
@@ -292,7 +292,72 @@ body {
   color: var(--texto-suave);
 }
 
-/* Logo e efeito Glitch (.logo.glitch / .glitch) */
+/* Logo NEONFLIX em destaque com partículas neon em volta e por dentro das letras */
+.logo.logo--particulas {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0.25rem 0.55rem;
+  font-size: clamp(2.45rem, 4.8vw, 3.85rem);
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  line-height: 1.02;
+  text-transform: uppercase;
+  isolation: isolate;
+  max-width: 100%;
+}
+
+.logo.logo--particulas::before {
+  content: '';
+  position: absolute;
+  inset: -0.35rem -0.8rem;
+  z-index: 0;
+  border-radius: 999px;
+  background:
+    radial-gradient(ellipse 62% 72% at 28% 50%, rgba(0, 240, 255, 0.26), transparent 72%),
+    radial-gradient(ellipse 62% 72% at 74% 50%, rgba(255, 43, 214, 0.24), transparent 72%),
+    radial-gradient(ellipse 50% 60% at 50% 50%, rgba(139, 92, 246, 0.22), transparent 75%);
+  filter: blur(12px);
+  pointer-events: none;
+}
+
+.logo__texto {
+  position: relative;
+  z-index: 2;
+  display: inline-block;
+  padding-right: 0.04em;
+  background: linear-gradient(
+    96deg,
+    #ffffff 0%,
+    #9df8ff 24%,
+    #ffffff 50%,
+    #ffadf2 78%,
+    #ffffff 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0.75px rgba(255, 255, 255, 0.42);
+  filter:
+    drop-shadow(0 0 8px rgba(0, 240, 255, 0.75))
+    drop-shadow(0 0 22px rgba(139, 92, 246, 0.62))
+    drop-shadow(0 0 38px rgba(255, 43, 214, 0.42));
+}
+
+.logo__canvas {
+  position: absolute;
+  inset: -10px -12px;
+  width: calc(100% + 24px);
+  height: calc(100% + 20px);
+  z-index: 3;
+  pointer-events: none;
+  display: block;
+}
+
+/* Efeito Glitch reutilizável (usado no título do destaque) */
 .glitch {
   position: relative;
   display: inline-block;
@@ -323,20 +388,6 @@ body {
   transform: translate(1.5px, 0);
   clip-path: inset(62% 0 10% 0);
   animation: neon-glitch-magenta 4.6s infinite linear alternate-reverse;
-}
-
-.logo.glitch {
-  margin: 0;
-  font-size: clamp(1.75rem, 3.6vw, 2.75rem);
-  font-weight: 900;
-  letter-spacing: 0.15em;
-  line-height: 1.05;
-  text-transform: uppercase;
-  color: #ffffff;
-  text-shadow:
-    0 0 10px rgba(0, 240, 255, 0.68),
-    0 0 24px rgba(139, 92, 246, 0.52),
-    0 0 42px rgba(255, 43, 214, 0.28);
 }
 
 @keyframes neon-glitch-ciano {
@@ -784,59 +835,64 @@ body {
 }
 
 .fileira--top10 .fileira__trilho {
-  grid-auto-columns: minmax(14.5rem, 16.8rem);
-  gap: 1.25rem;
-  padding: 1.05rem 0.9rem 1.55rem;
-  margin-inline: -0.9rem;
+  grid-auto-columns: max-content;
+  gap: 1.75rem;
+  padding: 1.1rem 1rem 1.6rem;
+  margin-inline: -1rem;
 }
 
-/* Caso 1: wrapper (.top10__item) envolvendo .card__posicao + .card lado a lado */
+/* Caso 1: wrapper (.top10__item) envolvendo .card__posicao + .card lado a lado, com separação clara */
 .fileira--top10 .fileira__trilho > :not(.card) {
   position: relative;
   display: flex;
   align-items: flex-end;
+  gap: 0.75rem;
   height: 100%;
   min-width: 0;
+  overflow: visible;
 }
 
 .fileira--top10 .fileira__trilho > :not(.card) .card {
   position: relative;
   z-index: 1;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
+  width: clamp(11.8rem, 15vw, 13.2rem);
   height: 100%;
   min-width: 0;
 }
 
 .card__posicao {
   font-family: var(--fonte-ui);
-  font-size: clamp(4.6rem, 6.8vw, 6.2rem) !important;
+  font-size: clamp(4.2rem, 5.8vw, 5.4rem);
   font-weight: 900;
-  font-style: italic;
-  line-height: 0.78 !important;
-  letter-spacing: -0.07em;
+  font-style: normal;
+  line-height: 0.84;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
-  color: rgba(7, 6, 13, 0.14) !important;
-  -webkit-text-stroke: 2.5px var(--ciano) !important;
+  color: rgba(10, 8, 22, 0.35);
+  -webkit-text-stroke: 2.5px var(--ciano);
   text-shadow:
-    0 0 16px rgba(0, 240, 255, 0.58),
-    0 0 34px rgba(255, 43, 214, 0.34),
-    0 8px 20px rgba(0, 0, 0, 0.85) !important;
+    0 0 14px rgba(0, 240, 255, 0.65),
+    0 0 30px rgba(255, 43, 214, 0.36),
+    0 6px 16px rgba(0, 0, 0, 0.85);
   pointer-events: none;
   user-select: none;
+  white-space: nowrap;
   transition:
     -webkit-text-stroke-color 0.28s ease,
     text-shadow 0.28s ease,
     transform 0.32s var(--curva);
 }
 
-/* Quando .card__posicao é irmão do .card dentro do .top10__item: encaixado atrás da borda esquerda sem tampar texto */
+/* Número inteiro e visível ao lado esquerdo do seu card, sem ser coberto */
 .fileira--top10 .fileira__trilho > :not(.card) > .card__posicao {
   position: relative;
-  z-index: 0;
+  z-index: 2;
   flex: 0 0 auto;
-  margin-right: -0.55rem;
-  margin-bottom: 0.1rem;
-  padding-right: 0.15rem;
+  margin-right: 0;
+  margin-bottom: 0.15rem;
+  padding: 0 0.2rem 0 0.1rem;
+  text-align: right;
 }
 
 /* Caso 2: quando .card__posicao está dentro do próprio .card ou .card__capa */
@@ -850,32 +906,32 @@ body {
 
 /* Destaque dourado no #1 do Top 10 */
 .fileira--top10 .fileira__trilho > :first-child .card__posicao {
-  -webkit-text-stroke-color: var(--amarelo) !important;
+  -webkit-text-stroke-color: var(--amarelo);
   text-shadow:
-    0 0 18px rgba(255, 225, 86, 0.68),
+    0 0 18px rgba(255, 225, 86, 0.72),
     0 0 36px rgba(255, 43, 214, 0.38),
-    0 8px 20px rgba(0, 0, 0, 0.85) !important;
+    0 6px 16px rgba(0, 0, 0, 0.85);
 }
 
 .card:hover .card__posicao,
 .card:focus-visible .card__posicao,
 .fileira--top10 .fileira__trilho > *:hover .card__posicao,
 .fileira--top10 .fileira__trilho > *:focus-within .card__posicao {
-  -webkit-text-stroke-color: var(--magenta) !important;
+  -webkit-text-stroke-color: var(--magenta);
   text-shadow:
     0 0 20px rgba(255, 43, 214, 0.78),
     0 0 42px rgba(0, 240, 255, 0.46),
-    0 10px 22px rgba(0, 0, 0, 0.9) !important;
-  transform: translateY(-4px) scale(1.05);
+    0 8px 20px rgba(0, 0, 0, 0.9);
+  transform: translateY(-4px);
 }
 
 .fileira--top10 .fileira__trilho > :first-child:hover .card__posicao,
 .fileira--top10 .fileira__trilho > :first-child:focus-within .card__posicao {
-  -webkit-text-stroke-color: var(--amarelo) !important;
+  -webkit-text-stroke-color: var(--amarelo);
   text-shadow:
-    0 0 24px rgba(255, 225, 86, 0.9),
+    0 0 24px rgba(255, 225, 86, 0.92),
     0 0 44px rgba(255, 43, 214, 0.48),
-    0 10px 22px rgba(0, 0, 0, 0.9) !important;
+    0 8px 20px rgba(0, 0, 0, 0.9);
 }
 
 /* Cards de obra */
@@ -1621,14 +1677,66 @@ a.chip:hover {
   margin-bottom: 1rem;
 }
 
-.janela__aviso:not([hidden]) {
-  margin: 0 0 1.2rem;
-  padding: 0.7rem 0.95rem;
-  border-radius: 10px;
-  background: rgba(0, 240, 255, 0.1);
-  border: 1px solid rgba(0, 240, 255, 0.42);
-  color: #dffcff;
-  font-size: 0.9rem;
+.janela__player:not([hidden]) {
+  margin-top: 1.25rem;
+  border-radius: var(--raio-card);
+  overflow: hidden;
+  border: 1px solid rgba(0, 240, 255, 0.48);
+  background: rgba(6, 5, 14, 0.96);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.72),
+    0 0 26px rgba(0, 240, 255, 0.22);
+}
+
+.janela__player-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  background: rgba(14, 11, 28, 0.94);
+  border-bottom: 1px solid rgba(0, 240, 255, 0.24);
+}
+
+.janela__player-titulo {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ciano);
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.janela__fechar-video {
+  flex-shrink: 0;
+  min-height: 2rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+  border-color: rgba(255, 43, 214, 0.5);
+  background: rgba(255, 43, 214, 0.14);
+}
+
+.janela__fechar-video:hover {
+  border-color: var(--magenta);
+  background: rgba(255, 43, 214, 0.28);
+  box-shadow: var(--brilho-magenta);
+}
+
+.janela__player-quadro {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000000;
+}
+
+.janela__iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
 }
 
 .janela__parecidos {
@@ -1707,15 +1815,15 @@ a.chip:hover {
 }
 
 /* Responsividade até celular */
-@media (max-width: 900px) {
+@media (max-width: 1120px) {
   .topo {
     flex-direction: column;
-    align-items: stretch;
-    gap: 0.8rem;
+    align-items: center;
+    gap: 0.85rem;
   }
 
-  .logo.glitch {
-    align-self: flex-start;
+  .logo.logo--particulas {
+    align-self: center;
   }
 
   .filtros {
@@ -1733,12 +1841,23 @@ a.chip:hover {
 @media (max-width: 600px) {
   .topo {
     position: relative;
-    padding: 0.85rem 0.9rem;
+    padding: 0.95rem 0.9rem 0.85rem;
   }
 
-  .logo.glitch {
-    font-size: clamp(1.55rem, 7.5vw, 2.1rem);
-    letter-spacing: 0.11em;
+  .logo.logo--particulas {
+    font-size: clamp(2.1rem, 10.6vw, 2.95rem);
+    letter-spacing: 0.1em;
+    padding: 0.2rem 0.45rem;
+  }
+
+  .logo.logo--particulas::before {
+    inset: -0.25rem -0.45rem;
+  }
+
+  .logo__canvas {
+    inset: -8px -8px;
+    width: calc(100% + 16px);
+    height: calc(100% + 16px);
   }
 
   .filtros {
@@ -1765,13 +1884,23 @@ a.chip:hover {
   }
 
   .fileira--top10 .fileira__trilho {
-    grid-auto-columns: minmax(11.2rem, 13rem);
-    gap: 1rem;
+    grid-auto-columns: max-content;
+    gap: 1.25rem;
+    padding: 0.95rem 0.7rem 1.35rem;
+    margin-inline: -0.7rem;
+  }
+
+  .fileira--top10 .fileira__trilho > :not(.card) {
+    gap: 0.55rem;
+  }
+
+  .fileira--top10 .fileira__trilho > :not(.card) .card {
+    width: clamp(10.2rem, 48vw, 11.4rem);
   }
 
   .card__posicao {
-    font-size: clamp(3.6rem, 11vw, 4.6rem) !important;
-    -webkit-text-stroke-width: 2px !important;
+    font-size: clamp(2.9rem, 10vw, 3.7rem);
+    -webkit-text-stroke-width: 2px;
   }
 
   .card__tagline {

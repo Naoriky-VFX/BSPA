@@ -96,9 +96,9 @@
       <span class="card__nota">★ ${esc(nota)}</span>
     </button>`;
     if (!posicao) return botao;
-    return `<div class="top10__item" style="display:flex;align-items:flex-end;gap:.4rem">
-      <span class="card__posicao" aria-hidden="true" style="font-size:clamp(2.6rem,5vw,4.2rem);font-weight:900;line-height:.78;flex:0 0 auto;color:transparent;-webkit-text-stroke:2px #00f0ff;text-shadow:0 0 18px rgba(0,240,255,.45)">${esc(posicao)}</span>
-      ${botao.replace('class="card"', 'class="card" style="flex:1 1 auto;min-width:0"')}
+    return `<div class="top10__item">
+      <span class="card__posicao" aria-hidden="true">${esc(posicao)}</span>
+      ${botao}
     </div>`;
   }
 

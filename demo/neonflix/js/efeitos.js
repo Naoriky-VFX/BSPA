@@ -264,6 +264,333 @@
   }
 
   /* =========================================================================
+   * 1B. Partículas neon em volta e por dentro das letras do título NEONFLIX
+   * ========================================================================= */
+  var logoEl = document.querySelector('.logo--particulas');
+  var logoCanvas = logoEl ? logoEl.querySelector('.logo__canvas') : null;
+  var logoTexto = logoEl ? logoEl.querySelector('.logo__texto') : null;
+  var logoCtx = logoCanvas && logoCanvas.getContext ? logoCanvas.getContext('2d') : null;
+
+  var LOGO_CORES = [
+    { r: 0, g: 240, b: 255 },    // ciano neon
+    { r: 255, g: 43, b: 214 },   // magenta neon
+    { r: 168, g: 130, b: 255 },  // roxo luminoso
+    { r: 255, g: 255, b: 255 }   // centelha branca
+  ];
+
+  var logoW = 0;
+  var logoH = 0;
+  var logoPontosBorda = [];
+  var logoPontosInternos = [];
+  var logoParticulasFora = [];
+  var logoParticulasDentro = [];
+  var logoRafId = 0;
+  var logoResizeTimer = 0;
+  var logoTempo = 0;
+
+  function escolherAleatorio(lista) {
+    return lista[Math.floor(Math.random() * lista.length)];
+  }
+
+  function criarParticulaFora(vidaInicial) {
+    var pt = escolherAleatorio(logoPontosBorda);
+    var cor = LOGO_CORES[Math.floor(Math.random() * 3)]; // ciano, magenta ou roxo
+    var alcance = aleatorio(5, 16);
+    var tang = aleatorio(-0.55, 0.55);
+    var vx = pt.nx * alcance - pt.ny * alcance * tang;
+    var vy = pt.ny * alcance + pt.nx * alcance * tang - aleatorio(1.5, 5);
+    return {
+      ox: pt.x + pt.nx * aleatorio(1.2, 3.2),
+      oy: pt.y + pt.ny * aleatorio(1.2, 3.2),
+      dx: vx,
+      dy: vy,
+      vida: typeof vidaInicial === 'number' ? vidaInicial : 0,
+      vel: aleatorio(0.0045, 0.0115),
+      raio: aleatorio(1.0, 2.2),
+      cor: cor,
+      alfaMax: aleatorio(0.55, 0.95),
+      estrela: Math.random() < 0.22
+    };
+  }
+
+  function criarParticulaDentro() {
+    var pt = escolherAleatorio(logoPontosInternos);
+    var cor = LOGO_CORES[Math.floor(Math.random() * LOGO_CORES.length)];
+    return {
+      ox: pt.x,
+      oy: pt.y,
+      ampX: aleatorio(0.6, 1.8),
+      ampY: aleatorio(0.6, 1.8),
+      fase: aleatorio(0, Math.PI * 2),
+      velFase: aleatorio(0.025, 0.06),
+      raio: aleatorio(0.85, 1.65),
+      cor: cor,
+      alfaMax: aleatorio(0.52, 0.92),
+      estrela: Math.random() < 0.28
+    };
+  }
+
+  function construirMapaLogo() {
+    if (!logoCanvas || !logoTexto || !logoCtx) return false;
+    var cRect = logoCanvas.getBoundingClientRect();
+    var tRect = logoTexto.getBoundingClientRect();
+    if (!cRect.width || !cRect.height || !tRect.width || !tRect.height) return false;
+
+    logoW = Math.max(1, Math.ceil(cRect.width));
+    logoH = Math.max(1, Math.ceil(cRect.height));
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    logoCanvas.width = Math.round(logoW * dpr);
+    logoCanvas.height = Math.round(logoH * dpr);
+    logoCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    var off = document.createElement('canvas');
+    off.width = logoW;
+    off.height = logoH;
+    var octx = off.getContext('2d');
+    if (!octx) return false;
+
+    var cs = window.getComputedStyle(logoTexto);
+    var fontWeight = cs.fontWeight || '900';
+    var fontSize = parseFloat(cs.fontSize) || 44;
+    var fontFamily = cs.fontFamily || 'system-ui, sans-serif';
+    var letterSpacing = parseFloat(cs.letterSpacing);
+    if (!isFinite(letterSpacing)) letterSpacing = 0;
+    var texto = (logoTexto.textContent || 'NEONFLIX').trim().toUpperCase();
+
+    octx.font = fontWeight + ' ' + fontSize + 'px ' + fontFamily;
+    octx.textBaseline = 'middle';
+    octx.textAlign = 'left';
+    octx.fillStyle = '#ffffff';
+
+    var larguras = [];
+    var totalW = 0;
+    var i;
+    for (i = 0; i < texto.length; i++) {
+      var lw = octx.measureText(texto[i]).width;
+      larguras.push(lw);
+      totalW += lw;
+      if (i < texto.length - 1) totalW += letterSpacing;
+    }
+
+    var startX = (tRect.left - cRect.left) + (tRect.width - totalW) * 0.5;
+    var centerY = (tRect.top - cRect.top) + tRect.height * 0.52;
+    var curX = startX;
+    for (i = 0; i < texto.length; i++) {
+      octx.fillText(texto[i], curX, centerY);
+      curX += larguras[i] + letterSpacing;
+    }
+
+    var img;
+    try {
+      img = octx.getImageData(0, 0, logoW, logoH).data;
+    } catch (err) {
+      return false;
+    }
+
+    logoPontosBorda = [];
+    logoPontosInternos = [];
+
+    var passo = 2;
+    var x, y, idx, a, aL, aR, aU, aD, nx, ny, mag;
+    function alfaEm(px, py) {
+      if (px < 0 || py < 0 || px >= logoW || py >= logoH) return 0;
+      return img[(py * logoW + px) * 4 + 3];
+    }
+
+    for (y = 2; y < logoH - 2; y += passo) {
+      for (x = 2; x < logoW - 2; x += passo) {
+        idx = (y * logoW + x) * 4 + 3;
+        a = img[idx];
+        if (a <= 120) continue;
+
+        aL = alfaEm(x - 2, y);
+        aR = alfaEm(x + 2, y);
+        aU = alfaEm(x, y - 2);
+        aD = alfaEm(x, y + 2);
+
+        if (aL <= 120 || aR <= 120 || aU <= 120 || aD <= 120) {
+          nx = (aL <= 120 ? -1 : 0) + (aR <= 120 ? 1 : 0);
+          ny = (aU <= 120 ? -1 : 0) + (aD <= 120 ? 1 : 0);
+          mag = Math.sqrt(nx * nx + ny * ny) || 1;
+          logoPontosBorda.push({ x: x, y: y, nx: nx / mag, ny: ny / mag });
+        } else if (a > 150) {
+          logoPontosInternos.push({ x: x, y: y });
+        }
+      }
+    }
+
+    // Fallback seguro caso o texto ainda não tenha rasterizado
+    if (!logoPontosBorda.length) {
+      var bx0 = Math.max(4, tRect.left - cRect.left);
+      var by0 = Math.max(4, tRect.top - cRect.top);
+      var bx1 = Math.min(logoW - 4, bx0 + tRect.width);
+      var by1 = Math.min(logoH - 4, by0 + tRect.height);
+      for (i = 0; i < 32; i++) {
+        var frac = i / 32;
+        logoPontosBorda.push({ x: bx0 + (bx1 - bx0) * frac, y: by0, nx: 0, ny: -1 });
+        logoPontosBorda.push({ x: bx0 + (bx1 - bx0) * frac, y: by1, nx: 0, ny: 1 });
+      }
+    }
+    if (!logoPontosInternos.length) {
+      logoPontosInternos = logoPontosBorda.slice();
+    }
+
+    var qtdFora = Math.max(26, Math.min(48, Math.round(logoW / 8.5)));
+    var qtdDentro = Math.max(24, Math.min(42, Math.round(logoW / 9.5)));
+
+    logoParticulasFora = [];
+    for (i = 0; i < qtdFora; i++) {
+      logoParticulasFora.push(criarParticulaFora(Math.random()));
+    }
+    logoParticulasDentro = [];
+    for (i = 0; i < qtdDentro; i++) {
+      logoParticulasDentro.push(criarParticulaDentro());
+    }
+    return true;
+  }
+
+  function desenharCentelhaLogo(ctx2d, x, y, r, cor, alfa, estrela) {
+    if (alfa <= 0.02) return;
+    // Halo suave neon
+    ctx2d.fillStyle =
+      'rgba(' + cor.r + ',' + cor.g + ',' + cor.b + ',' + (alfa * 0.26).toFixed(3) + ')';
+    ctx2d.beginPath();
+    ctx2d.arc(x, y, r * 2.7, 0, Math.PI * 2);
+    ctx2d.fill();
+
+    // Núcleo brilhante
+    ctx2d.fillStyle =
+      'rgba(' + cor.r + ',' + cor.g + ',' + cor.b + ',' + alfa.toFixed(3) + ')';
+    ctx2d.beginPath();
+    ctx2d.arc(x, y, r, 0, Math.PI * 2);
+    ctx2d.fill();
+
+    // Brilho em cruz discreto nas centelhas mais vivas
+    if (estrela && alfa > 0.52) {
+      var braco = r * 3.1;
+      ctx2d.strokeStyle =
+        'rgba(255,255,255,' + (alfa * 0.65).toFixed(3) + ')';
+      ctx2d.lineWidth = 0.75;
+      ctx2d.beginPath();
+      ctx2d.moveTo(x - braco, y);
+      ctx2d.lineTo(x + braco, y);
+      ctx2d.moveTo(x, y - braco);
+      ctx2d.lineTo(x, y + braco);
+      ctx2d.stroke();
+    }
+  }
+
+  function desenharLogoQuadro(animar) {
+    if (!logoCtx || !logoW || !logoH) return;
+    logoCtx.clearRect(0, 0, logoW, logoH);
+    logoCtx.save();
+    logoCtx.globalCompositeOperation = 'lighter';
+
+    var i, p, t, x, y, alfa;
+
+    // 1. Partículas orbitando e emanando em volta das letras
+    for (i = 0; i < logoParticulasFora.length; i++) {
+      p = logoParticulasFora[i];
+      if (animar) {
+        p.vida += p.vel;
+        if (p.vida >= 1) {
+          logoParticulasFora[i] = criarParticulaFora(0);
+          p = logoParticulasFora[i];
+        }
+      }
+      t = animar ? p.vida : (0.28 + (i % 5) * 0.12);
+      x = p.ox + p.dx * t;
+      y = p.oy + p.dy * t;
+      alfa = Math.sin(t * Math.PI) * p.alfaMax;
+      desenharCentelhaLogo(logoCtx, x, y, p.raio * (0.75 + 0.35 * Math.sin(t * Math.PI)), p.cor, alfa, p.estrela);
+    }
+
+    // 2. Micro-partículas cintilando por dentro dos traços das letras (sem tampar a leitura)
+    for (i = 0; i < logoParticulasDentro.length; i++) {
+      p = logoParticulasDentro[i];
+      if (animar) {
+        p.fase += p.velFase;
+      }
+      x = p.ox + (animar ? Math.cos(p.fase + logoTempo * 0.015) * p.ampX : 0);
+      y = p.oy + (animar ? Math.sin(p.fase * 1.15) * p.ampY : 0);
+      alfa = (0.18 + 0.82 * (0.5 + 0.5 * Math.sin(p.fase))) * p.alfaMax;
+      desenharCentelhaLogo(logoCtx, x, y, p.raio, p.cor, alfa, p.estrela);
+    }
+
+    logoCtx.restore();
+  }
+
+  function loopLogo() {
+    logoRafId = 0;
+    if (!logoCtx || movimentoReduzido || document.hidden) return;
+    logoTempo += 1;
+    desenharLogoQuadro(true);
+    logoRafId = window.requestAnimationFrame(loopLogo);
+  }
+
+  function iniciarLogoParticulas() {
+    if (!logoCanvas || !logoCtx || !logoTexto) return;
+    if (!logoPontosBorda.length) {
+      if (!construirMapaLogo()) return;
+    }
+    if (movimentoReduzido) {
+      pararLogoParticulas(false);
+      desenharLogoQuadro(false);
+      return;
+    }
+    if (document.hidden) return;
+    if (!logoRafId) {
+      logoRafId = window.requestAnimationFrame(loopLogo);
+    }
+  }
+
+  function pararLogoParticulas(limpar) {
+    if (logoRafId) {
+      window.cancelAnimationFrame(logoRafId);
+      logoRafId = 0;
+    }
+    if (limpar && logoCtx) {
+      logoCtx.clearRect(0, 0, logoW, logoH);
+    }
+  }
+
+  if (logoCanvas && logoCtx && logoTexto) {
+    window.addEventListener(
+      'resize',
+      function () {
+        window.clearTimeout(logoResizeTimer);
+        logoResizeTimer = window.setTimeout(function () {
+          if (construirMapaLogo()) {
+            if (movimentoReduzido) desenharLogoQuadro(false);
+            else iniciarLogoParticulas();
+          }
+        }, 140);
+      },
+      { passive: true }
+    );
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        pararLogoParticulas(false);
+      } else {
+        iniciarLogoParticulas();
+      }
+    });
+
+    function inicializarLogo() {
+      if (construirMapaLogo()) {
+        iniciarLogoParticulas();
+      }
+    }
+
+    inicializarLogo();
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+      document.fonts.ready.then(inicializarLogo);
+    }
+    window.addEventListener('load', inicializarLogo);
+  }
+
+  /* =========================================================================
    * 2. Inclinação 3D dos .card seguindo o mouse (delegação no document)
    * ========================================================================= */
   var MAX_INCLINACAO = 10; // graus
@@ -343,10 +670,13 @@
     movimentoReduzido = !!e.matches;
     if (movimentoReduzido) {
       pararParticulas(true);
+      pararLogoParticulas(false);
+      desenharLogoQuadro(false);
       limparCardAtivo();
     } else {
       redimensionarCanvas();
       iniciarParticulas();
+      iniciarLogoParticulas();
     }
   }
 

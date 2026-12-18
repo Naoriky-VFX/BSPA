@@ -1,0 +1,70 @@
+.promo-bspa {
+  position: fixed;
+  z-index: 30;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: min(304px, 100vw - 24px);
+  max-height: calc(49vh - 12px);
+  max-height: calc(49dvh - max(12px, env(safe-area-inset-bottom)));
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  color: white;
+  background:
+    repeating-linear-gradient(115deg, transparent 0 9px, #ffffff06 9px 10px) padding-box,
+    radial-gradient(ellipse at top right, #52104c, #140d29 55%, #081823) padding-box,
+    linear-gradient(130deg, #00e5ff, #ac67ff, #ff48ac) border-box;
+  box-shadow: 0 8px 32px #000b, 0 0 15px #a537ff80;
+}
+.promo-bspa div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: italic 1000 34px/1 system-ui;
+  letter-spacing: .07em;
+  text-shadow: 2px 2px #ba1685, -2px -1px #007a98;
+}
+.promo-bspa button {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  font-size: 26px;
+}
+.promo-bspa h2 { margin: 10px 0 0; font: 700 17px/1.3 system-ui; }
+.promo-bspa p { margin: 6px 0 14px; color: #decdf6; font-size: 14px; }
+.promo-bspa a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: linear-gradient(110deg, #00e5ff, #82ffde);
+  color: #071125;
+  font-weight: 800;
+  text-decoration: none;
+}
+.promo-bspa :is(a, button):is(:hover, :focus-visible) { outline: 2px solid white; }
+@media (max-height: 620px) {
+  .promo-bspa { padding: 10px 14px; }
+  .promo-bspa div { font-size: 24px; }
+  .promo-bspa svg { width: 34px; height: 34px; }
+  .promo-bspa h2 { font-size: 15px; margin-top: 5px; }
+  .promo-bspa p { margin: 3px 0 6px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .promo-bspa { animation: bspa-entrada .4s ease-out; }
+  .promo-bspa svg { animation: bspa-neon 3s infinite; }
+}
+@keyframes bspa-entrada {
+  from { opacity: 0; transform: translateY(20px); }
+}
+@keyframes bspa-neon {
+  0%, 48%, 58%, 100% { filter: drop-shadow(0 0 6px #00e5ff); }
+  45%, 54% { filter: drop-shadow(0 0 1px #ff48ac); }
+}

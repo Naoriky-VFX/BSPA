@@ -1122,7 +1122,11 @@ def team_run(args):
         _linha(cor, marca, mascarar(texto)[0])
         for caminho in (resto[0] if resto else []):
             r = trava.barrar(caminho) if trava else None
-            if r:
+            if r and len(r) > 3:
+                _linha("cinza", "!", tr(f"escreveu fora do projeto (o kit não mexe lá): {r[0]}",
+                                        f"wrote outside the project (the kit leaves it alone): {r[0]}"))
+                registrar("fora_do_projeto", r[0])
+            elif r:
                 barrados += 1
                 rel, motivo, feito = r
                 _linha("erro", "✖", f"barrado: {rel} ({motivo}; {feito})")
@@ -1626,7 +1630,11 @@ class _Trava:
         try:
             rel = p.relative_to(self.pasta).as_posix()
         except ValueError:
-            return str(p), tr("fora da pasta do projeto", "outside the project folder"), tr("não restaurado", "not restored")
+            # Fora do projeto: a pasta de trabalho da própria IA (rascunhos, prints de conferência) e a pasta temporária
+            # são dela; o kit não mexe nem acusa. Outro lugar fora do projeto vira só um aviso (o kit não apaga nada lá).
+            if _pasta_propria_da_ia(p):
+                return None
+            return str(p), tr("fora da pasta do projeto", "outside the project folder"), tr("não restaurado", "not restored"), "fora"
         if self.permitido(rel):
             return None
         chave = _rel_norm(rel)
@@ -2491,6 +2499,20 @@ def resume_run(args):
     print(tr("Limite honesto: o que está gravado em arquivo não se perde; o raciocínio que a IA não gravou se perde.",
              "Honest limit: what is saved in files is not lost; the reasoning the AI did not save is lost."))
     return 0
+
+
+def _pasta_propria_da_ia(p):
+    """Pastas de trabalho das IAs e a temporária do sistema: rascunho delas, nunca conta como invasão."""
+    import tempfile
+    casa = Path.home()
+    raizes = [casa / ".gemini", casa / ".codex", casa / ".antigravity", casa / ".config" / "opencode",
+              casa / ".local" / "share" / "opencode", casa / ".local" / "state" / "opencode", Path(tempfile.gettempdir())]
+    alvo = os.path.normcase(os.path.normpath(str(p)))
+    for r in raizes:
+        base = os.path.normcase(os.path.normpath(str(r)))
+        if alvo == base or alvo.startswith(base + os.sep):
+            return True
+    return False
 
 
 def _hora_arquivo(p):

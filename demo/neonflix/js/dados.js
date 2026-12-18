@@ -1,5 +1,7 @@
 window.NEONFLIX_OBRAS = [
   {
+    "trailer": "OCvR-nay2K0",
+    "trailer_fonte": "tmdb",
     "id": "filme-1003596",
     "titulo": "Vingadores: Doutor Destino",
     "tipo": "filme",
@@ -25,6 +27,8 @@ window.NEONFLIX_OBRAS = [
     "top10": 1
   },
   {
+    "trailer": "KD18ddeFuyM",
+    "trailer_fonte": "youtube",
     "id": "serie-33238",
     "titulo": "Running Man",
     "tipo": "serie",
@@ -49,6 +53,8 @@ window.NEONFLIX_OBRAS = [
     "top10": 2
   },
   {
+    "trailer": "",
+    "trailer_fonte": "",
     "id": "serie-65733",
     "titulo": "Doraemon: O Gato do Futuro",
     "tipo": "serie",
@@ -77,6 +83,8 @@ window.NEONFLIX_OBRAS = [
     "top10": 3
   },
   {
+    "trailer": "1_Y9QKNqdUE",
+    "trailer_fonte": "youtube",
     "id": "serie-1408",
     "titulo": "Dr. House",
     "tipo": "serie",
@@ -100,6 +108,8 @@ window.NEONFLIX_OBRAS = [
     "top10": 4
   },
   {
+    "trailer": "6UcId3h70Zs",
+    "trailer_fonte": "youtube",
     "id": "serie-94722",
     "titulo": "Tagesschau",
     "tipo": "serie",
@@ -123,6 +133,8 @@ window.NEONFLIX_OBRAS = [
     "top10": 5
   },
   {
+    "trailer": "q-0YafsWK_M",
+    "trailer_fonte": "tmdb",
     "id": "serie-59941",
     "titulo": "The Tonight Show com Jimmy Fallon",
     "tipo": "serie",
@@ -147,6 +159,8 @@ window.NEONFLIX_OBRAS = [
     "top10": 6
   },
   {
+    "trailer": "VcEnG7qxnLY",
+    "trailer_fonte": "youtube",
     "id": "serie-2224",
     "titulo": "The Daily Show com Trevor Noah",
     "tipo": "serie",
@@ -171,6 +185,8 @@ window.NEONFLIX_OBRAS = [
     "top10": 7
   },
   {
+    "trailer": "FY4TBfTLPEM",
+    "trailer_fonte": "tmdb",
     "id": "serie-2661",
     "titulo": "Kamen Rider",
     "tipo": "serie",
@@ -196,6 +212,8 @@ window.NEONFLIX_OBRAS = [
     "top10": 8
   },
   {
+    "trailer": "_jgYEYERYFQ",
+    "trailer_fonte": "tmdb",
     "id": "serie-456",
     "titulo": "Os Simpsons",
     "tipo": "serie",
@@ -220,6 +238,8 @@ window.NEONFLIX_OBRAS = [
     "top10": 9
   },
   {
+    "trailer": "",
+    "trailer_fonte": "",
     "id": "serie-206559",
     "titulo": "Binnelanders",
     "tipo": "serie",
@@ -243,6 +263,8 @@ window.NEONFLIX_OBRAS = [
     "top10": 10
   },
   {
+    "trailer": "",
+    "trailer_fonte": "",
     "id": "serie-2734",
     "titulo": "Lei & Ordem: Unidade de Vítimas Especiais",
     "tipo": "serie",
@@ -267,6 +289,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/tv/2734"
   },
   {
+    "trailer": "iwNb50uScFM",
+    "trailer_fonte": "tmdb",
     "id": "filme-1170608",
     "titulo": "Duna: Parte Três",
     "tipo": "filme",
@@ -290,6 +314,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/1170608"
   },
   {
+    "trailer": "RzN8cPlcMTU",
+    "trailer_fonte": "tmdb",
     "id": "serie-549",
     "titulo": "Lei & Ordem",
     "tipo": "serie",
@@ -313,6 +339,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/tv/549"
   },
   {
+    "trailer": "_jVtYQKWJRM",
+    "trailer_fonte": "youtube",
     "id": "serie-4614",
     "titulo": "NCIS: Investigação Naval",
     "tipo": "serie",
@@ -337,6 +365,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/tv/4614"
   },
   {
+    "trailer": "PQSzVm6AxhY",
+    "trailer_fonte": "youtube",
     "id": "serie-1434",
     "titulo": "Uma Família da Pesada",
     "tipo": "serie",
@@ -360,6 +390,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/tv/1434"
   },
   {
+    "trailer": "T5sHJstQKhA",
+    "trailer_fonte": "youtube",
     "id": "serie-291",
     "titulo": "Coronation Street",
     "tipo": "serie",
@@ -382,6 +414,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/tv/291"
   },
   {
+    "trailer": "eYyi5r2cObc",
+    "trailer_fonte": "youtube",
     "id": "serie-14424",
     "titulo": "Malhação",
     "tipo": "serie",
@@ -406,6 +440,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/tv/14424"
   },
   {
+    "trailer": "7rcozIVtujw",
+    "trailer_fonte": "tmdb",
     "id": "serie-44217",
     "titulo": "Vikings",
     "tipo": "serie",
@@ -430,6 +466,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/tv/44217"
   },
   {
+    "trailer": "",
+    "trailer_fonte": "",
     "id": "serie-65278",
     "titulo": "SBS 인기가요",
     "tipo": "serie",
@@ -453,6 +491,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/tv/65278"
   },
   {
+    "trailer": "hBWuEPPuxcQ",
+    "trailer_fonte": "youtube",
     "id": "serie-4656",
     "titulo": "Raw",
     "tipo": "serie",
@@ -475,6 +515,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/tv/4656"
   },
   {
+    "trailer": "WwpLZZk6nRs",
+    "trailer_fonte": "youtube",
     "id": "serie-72879",
     "titulo": "Demain nous appartient",
     "tipo": "serie",
@@ -499,6 +541,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/tv/72879"
   },
   {
+    "trailer": "k6k8_7Cj-Oo",
+    "trailer_fonte": "youtube",
     "id": "serie-1871",
     "titulo": "EastEnders",
     "tipo": "serie",
@@ -523,6 +567,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/tv/1871"
   },
   {
+    "trailer": "bwt2-nyEP0A",
+    "trailer_fonte": "tmdb",
     "id": "filme-969681",
     "titulo": "Homem-Aranha: Um Novo Dia",
     "tipo": "filme",
@@ -547,6 +593,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/969681"
   },
   {
+    "trailer": "AUjuS7oBlh8",
+    "trailer_fonte": "tmdb",
     "id": "filme-1623160",
     "titulo": "Em Nome de Outro",
     "tipo": "filme",
@@ -571,6 +619,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/1623160"
   },
   {
+    "trailer": "Oab8jP8wjDU",
+    "trailer_fonte": "tmdb",
     "id": "filme-1515392",
     "titulo": "Dia Ruim",
     "tipo": "filme",
@@ -593,6 +643,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/1515392"
   },
   {
+    "trailer": "JQOMS5YXg0Y",
+    "trailer_fonte": "tmdb",
     "id": "filme-1300968",
     "titulo": "Jogos Vorazes: Amanhecer na Colheita",
     "tipo": "filme",
@@ -617,6 +669,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/1300968"
   },
   {
+    "trailer": "Qn17zXheL6Q",
+    "trailer_fonte": "tmdb",
     "id": "filme-1400940",
     "titulo": "Cara-de-Barro",
     "tipo": "filme",
@@ -641,6 +695,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/1400940"
   },
   {
+    "trailer": "fF9hQP0vht8",
+    "trailer_fonte": "tmdb",
     "id": "filme-1368337",
     "titulo": "A Odisseia",
     "tipo": "filme",
@@ -665,6 +721,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/1368337"
   },
   {
+    "trailer": "dzdpqRGA1qc",
+    "trailer_fonte": "tmdb",
     "id": "filme-771",
     "titulo": "Esqueceram de Mim",
     "tipo": "filme",
@@ -688,6 +746,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/771"
   },
   {
+    "trailer": "4upWeOF30zI",
+    "trailer_fonte": "tmdb",
     "id": "filme-693134",
     "titulo": "Duna: Parte Dois",
     "tipo": "filme",
@@ -711,6 +771,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/693134"
   },
   {
+    "trailer": "vW5i_zHHSkc",
+    "trailer_fonte": "tmdb",
     "id": "filme-656908",
     "titulo": "Ramayana: O Nascimento de uma Lenda",
     "tipo": "filme",
@@ -735,6 +797,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/656908"
   },
   {
+    "trailer": "vETzL4y5n-g",
+    "trailer_fonte": "tmdb",
     "id": "filme-438631",
     "titulo": "Duna",
     "tipo": "filme",
@@ -758,6 +822,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/438631"
   },
   {
+    "trailer": "t5rXdvZCGJU",
+    "trailer_fonte": "tmdb",
     "id": "filme-1286656",
     "titulo": "Eu Sou o Rocky",
     "tipo": "filme",
@@ -781,6 +847,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/1286656"
   },
   {
+    "trailer": "xD3LODkbIT4",
+    "trailer_fonte": "tmdb",
     "id": "filme-791523",
     "titulo": "O Bosque Selvagem",
     "tipo": "filme",
@@ -805,6 +873,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/791523"
   },
   {
+    "trailer": "d9erkpdh5o0",
+    "trailer_fonte": "tmdb",
     "id": "filme-755898",
     "titulo": "A Guerra dos Mundos",
     "tipo": "filme",
@@ -828,6 +898,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/755898"
   },
   {
+    "trailer": "4jGRyEa2jhE",
+    "trailer_fonte": "tmdb",
     "id": "filme-299536",
     "titulo": "Vingadores: Guerra Infinita",
     "tipo": "filme",
@@ -852,6 +924,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/299536"
   },
   {
+    "trailer": "N7Gu6GUfazA",
+    "trailer_fonte": "tmdb",
     "id": "filme-1481600",
     "titulo": "Sárkányok Kabul felett",
     "tipo": "filme",
@@ -877,6 +951,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/1481600"
   },
   {
+    "trailer": "i6avfCqKcQo",
+    "trailer_fonte": "tmdb",
     "id": "filme-157336",
     "titulo": "Interestelar",
     "tipo": "filme",
@@ -901,6 +977,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/157336"
   },
   {
+    "trailer": "",
+    "trailer_fonte": "",
     "id": "filme-1301248",
     "titulo": "Confusão em Família 2",
     "tipo": "filme",
@@ -923,6 +1001,8 @@ window.NEONFLIX_OBRAS = [
     "tmdb": "https://www.themoviedb.org/movie/1301248"
   },
   {
+    "trailer": "AtJ3WVRgBQM",
+    "trailer_fonte": "youtube",
     "id": "filme-1003598",
     "titulo": "Vingadores: Guerras Secretas",
     "tipo": "filme",
