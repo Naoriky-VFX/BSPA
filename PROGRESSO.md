@@ -21,6 +21,11 @@
   Backup em `escritorio/_backup-1812/`. O escritório fica fora do git.
 - Escritório: desligada a propaganda "Novidade: Habblaud World" (popup de lançamento do habblaud original), no fonte
   (client/src/ui/world/world-popups.ts) e no dist. O dist é servido com cache de 1 ano: navegador que já abriu precisa de Ctrl+F5.
+- Escritório sem a marca habblaud (pedido do dono): nome na tela = "Escritório BSPA", título da aba, letreiro da
+  recepção "BSPA", logo e ícones do BSPA (assets/brand), wordmark "BSPA" no código (client/src/ui/icons.ts) e no dist.
+  World e aviso de versão nova desligados no INICIAR-BSPA.cmd (HABBLAUD_WORLD=0, HABBLAUD_UPDATE_CHECK=0).
+  Os nomes internos de variáveis ficaram como estão (não aparecem na tela). Créditos e LICENSE MIT: o dono põe
+  depois na página final do GitHub. dist anterior em `escritorio/_backup-1812/dist-antes-marca/`.
 - Enxame passou a ser a **13** (README). Ideia do plugin /bspa salva em IDEIAS.md.
 
 ## Próximo
