@@ -28,8 +28,16 @@
   depois na página final do GitHub. dist anterior em `escritorio/_backup-1812/dist-antes-marca/`.
 - Enxame passou a ser a **13** (README). Ideia do plugin /bspa salva em IDEIAS.md.
 
+## 18/12/2026 — teste real 08-AE: Neonflix Vitrine (FEITO)
+- Equipe: Claude líder + 1 ajudante, Codex e Antigravity, cada um nas janelas próprias (monitor 3). Prova de conexão ok.
+- Resultado em `testes/neonflix-vitrine` (fora do git): 30 obras fictícias, destaque, busca/filtros, janela da obra,
+  Minha Lista, visual neon com partículas e glitch. Teste integrado sem erro (desktop e celular). Entregas em ENTREGAS.md.
+- Gravação dos 3 monitores + prints em `testes/gravacoes/neonflix-1812` (parte 1 ~9 min; caiu a energia às 10:37,
+  o arquivo .mkv sobreviveu; parte 2 = revisão final). Falta editar o vídeo curto.
+- Defeito achado e corrigido no bspa.py: no Windows o `codex.cmd` cortava a tarefa na 1ª quebra de linha; agora a
+  tarefa vai ao Codex pela entrada padrão (`codex exec ... -`). Conferir o mesmo no OpenCode (`opencode.cmd`) antes da 11/12.
+
 ## Próximo
-1. Teste real gravado com o **Neonflix Vitrine** (pasta `testes/neonflix-vitrine`, fora do git) — só com o ok do dono;
-   escolher a metodologia (ex.: 12-AE) e rodar `conectar --metodo NN --provar`.
+1. Editar o vídeo do teste (2 a 3 minutos) a partir das gravações.
 2. Visual novo do Seletor com a cara do BSPA; PDF com 09–12.
 3. Plugin /bspa e instalador dos robozinhos (ver IDEIAS.md).

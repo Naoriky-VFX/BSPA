@@ -625,7 +625,8 @@ def team_run(args):
     print()
     if args.ia == "codex":
         exe = achar("codex", [".vscode/extensions/openai.chatgpt-*/bin/windows-x86_64/codex.exe"])
-        cmd = [exe, "exec", "--json", "--skip-git-repo-check", "--approve-for-me", "-C", str(pasta), tarefa]
+        # "-" = tarefa pela entrada padrão: o codex.cmd do Windows corta o texto na primeira quebra de linha.
+        cmd = [exe, "exec", "--json", "--skip-git-repo-check", "--approve-for-me", "-C", str(pasta), "-"]
         traduzir = _evento_codex
     elif args.ia == "opencode":
         exe = achar("opencode", [])
@@ -647,8 +648,12 @@ def team_run(args):
         avisar("start", equipe, sessao, pasta, args.porta, title=titulo)
         avisar("prompt", equipe, sessao, pasta, args.porta, text=tarefa)
     inicio = time.time()
-    proc = subprocess.Popen(cmd, cwd=str(pasta), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    pela_entrada = cmd[-1] == "-"
+    proc = subprocess.Popen(cmd, cwd=str(pasta), stdin=subprocess.PIPE if pela_entrada else subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    if pela_entrada:
+        proc.stdin.write(tarefa)
+        proc.stdin.close()
     for bruta in proc.stdout:
         bruta = bruta.strip()
         if not bruta:
