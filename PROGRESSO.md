@@ -65,6 +65,22 @@
   (porta 8199) — permitido, mas conferir a regra de só encerrar o que a própria IA abriu.
 - Pendências visuais pequenas: a capa grande da janela da obra ficou sem a arte; o número do Top 10 encosta no card.
 
+## Plano combinado com o dono (18/12, fim do dia) — começar numa CONVERSA NOVA
+Ordem: 1) Seletor; 2) escritório dos robôs com a cara do BSPA; 3) PDF novo. Os três com a MESMA identidade visual.
+1. **Seletor (HTML):** visual novo, profissional, com a cara do BSPA (usar a skill frontend-design); revisão cuidadosa
+   dos prompts gerados (ler um de cada metodologia: alinhado, sem repetição, claro e detalhado).
+2. **Escritório:** já é nosso o nome, logo, letreiro, cores dos robôs por IA. Ainda é do habblaud: arte do prédio e
+   móveis, decoração de Natal, estilo dos painéis, nomes sorteados dos robôs. Proposta: salas no visual BSPA
+   (verde-água/escuro, logo, "sala de comando" do líder), robôs com o nome da função, painéis no estilo do Seletor.
+3. **PDF novo (do zero):** PÚBLICO, para empresas/recrutadores verem o diferencial do dono; português e inglês;
+   bonito e chamativo, com ilustrações da estrutura, conexões agentes↔subagentes, equipes (OpenCode incluído),
+   robozinhos e prints dos testes (pasta `prints/`). Diferenciais a destacar (pesquisar concorrentes — CrewAI,
+   AutoGen, subagentes do Claude — antes de afirmar "não existe igual"): IAs de empresas diferentes numa equipe só
+   com líder Claude Opus e contrato de arquivos; usa as assinaturas que a pessoa já tem (CLIs, sem chave de API);
+   equipe custo zero com OpenCode + DeepSeek Flash grátis; 12 metodologias × 4 categorias; teste de prontidão antes
+   de gastar; escritório visual e código ao vivo; modo econômico com scripts.
+- Prints dos testes do dono em `prints/` (fora do git até o dono decidir se sobem).
+
 ## Próximo
 1. Janela de cada equipe mostrar só os arquivos dela.
 2. Editar o vídeo do teste (2 a 3 minutos) a partir das gravações.
