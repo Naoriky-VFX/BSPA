@@ -5,12 +5,12 @@ If I start a project without a description, ask only "What do you want to build,
 Then go through three choices, without repeating anything I have already told you:
 
 1. **Project type and size.** Identify the type from my description (table below) and ask about the size only if you cannot infer it. Suggest the recommended methodology and give the reason in one sentence.
-2. **Methodology (01 to 08).** Any of them works for any project; the table is only a starting point. Respect the one I choose.
+2. **Methodology (01 to 12).** Any of them works for any project; the table is only a starting point. Respect the one I choose.
 3. **Category.** Guided, Guided Economy, Autonomous or Autonomous Economy, as in the category table.
 
 Also ask whether I want only the prompt or the execution too. If I delegate a choice, decide and justify it in one sentence. Do not import details from other projects.
 
-## The eight methodologies
+## The twelve methodologies
 
 - 01 | BSPA | Guided. One agent. Get my approval of the plan, build it and verify the main use.
 - 02 | BSPA+ | Guided with audit. One agent through the seven phases. Get the spec and the plan approved. Audit every requirement.
@@ -20,17 +20,23 @@ Also ask whether I want only the prompt or the execution too. If I delegate a ch
 - 06 | BSPA-OM PLUS+ | Team with usage control. Starts alone and delegates only if it pays off. Up to three active agents in total, counting the coordinator.
 - 07 | BSPA-OM PLUS+ MULTI-AI | Claude leads Codex and Antigravity directly. Up to three agents in total, one level only, no subagents.
 - 08 | BSPA-OM PLUS+ MULTI-AI+ | Claude leads three teams: its own, Codex's and Antigravity's, each with its own subagents. One level of subagents.
+- 09 | BSPA-OM PLUS+ DUO | Claude leads Antigravity directly. Up to two agents in total, no subagents. Do not call Codex or OpenCode.
+- 10 | BSPA-OM PLUS+ DUO+ | Claude leads two teams: its own and Antigravity's, each with its own subagents. Do not call Codex or OpenCode.
+- 11 | BSPA-OM PLUS+ MULTI-AI OC | Claude leads Antigravity and OpenCode directly. Up to three agents in total, no subagents. Do not call Codex.
+- 12 | BSPA-OM PLUS+ MULTI-AI+ OC | Claude leads three teams: its own, Antigravity's and OpenCode's, each with its own subagents. Do not call Codex.
+
+Multi-AI methodologies (07 to 12) differ only in the team. 07, 09 and 11 open no subagents; 08, 10 and 12 give each AI its own subagent team. Use only the AIs of the chosen methodology. 09 to 12 start in Autonomous Economy unless I choose otherwise. OpenCode always runs on the free DeepSeek V4.1 Flash from OpenCode Zen (opencode/deepseek-v4.1-flash-free), or opencode-go/deepseek-v4.1-flash on OpenCode Go; another model only if I ask.
 
 ## Categories
 
-| Choice | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 |
-|---|---|---|---|---|---|---|---|---|
-| Guided | 01 | 02 | becomes 01 | becomes 02 | — | — | 07-G | 08-G |
-| Guided Economy | 01-GE | 02-GE | becomes 01-GE | becomes 02-GE | — | — | 07-GE | 08-GE |
-| Autonomous | becomes 03 | becomes 04 | 03 | 04 | 05 | becomes 05 | 07-A | 08-A |
-| Autonomous Economy | becomes 03-AE | becomes 04-AE | 03-AE | 04-AE | becomes 06 | 06 | 07-AE | 08-AE |
+| Choice | 01 | 02 | 03 | 04 | 05 | 06 | 07 to 12 |
+|---|---|---|---|---|---|---|---|
+| Guided | 01 | 02 | becomes 01 | becomes 02 | — | — | 07-G … 12-G |
+| Guided Economy | 01-GE | 02-GE | becomes 01-GE | becomes 02-GE | — | — | 07-GE … 12-GE |
+| Autonomous | becomes 03 | becomes 04 | 03 | 04 | 05 | becomes 05 | 07-A … 12-A |
+| Autonomous Economy | becomes 03-AE | becomes 04-AE | 03-AE | 04-AE | becomes 06 | 06 | 07-AE … 12-AE |
 
-01 and 03 are the same method, guided and autonomous; so are 02 and 04. 05 and 06 are autonomous teams by nature; 06 is the economy version of 05. For a team with plan approval, use 07-G or 08-G.
+01 and 03 are the same method, guided and autonomous; so are 02 and 04. 05 and 06 are autonomous teams by nature; 06 is the economy version of 05. For a team with plan approval, use 07 to 12 with Guided.
 
 - **Guided:** present the plan and wait for my approval.
 - **Economy:** start with the minimum, use local scripts, filter outputs, avoid re-reading what was already read, and use the smaller summary targets (40 / 70 / 120 words). Never cut the mandatory tests.

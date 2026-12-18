@@ -1,0 +1,28 @@
+# BSPA | Progresso (para o Claudinho continuar daqui)
+
+## 18/12/2026 — metodologias 09 a 12 e robô do OpenCode (FEITO)
+
+- **Novas metodologias** (pedido do dono), todas aceitam G/GE/A/AE e já vêm marcadas em **AE**:
+  - 09 DUO: Claude + Antigravity, sem subagentes (até 2).
+  - 10 DUO+: Claude + Antigravity, cada um com seus subagentes (6; 4 no econômico).
+  - 11 MULTI-IA OC: Claude + Antigravity + OpenCode, sem subagentes (até 3).
+  - 12 MULTI-IA+ OC: Claude + Antigravity + OpenCode, cada um com seus subagentes (9; 6 no econômico).
+- **OpenCode** trabalha sempre com `opencode/deepseek-v4.1-flash-free` (DeepSeek Flash grátis do Zen); no plano Go,
+  `opencode-go/deepseek-v4.1-flash` (`--modelo go`). Outro modelo só se o programador pedir.
+- Fontes dos geradores agora ficam em `fontes/` (gerar_regras.py → kit/regras.json e PROJETOS.md;
+  gerar_seletor.py → kit/Seletor; gerar_pdf.py ainda NÃO atualizado para 09–12). Uso:
+  `python fontes/gerar_regras.py kit` e `python fontes/gerar_seletor.py kit fontes/seletor-4x.html`.
+- Seletor: escolha 09–12, equipe escrita no prompt ("Trabalhe só com essas IAs; não chame ..."), robozinhos da
+  equipe no painel. Testado nas 48 combinações sem erro.
+- bspa.py: `conectar --metodo NN` (só as IAs da equipe; acha e prova o OpenCode), `equipe --ia opencode`,
+  `metodo 09..12` (sem categoria = AE), tetos e níveis novos, nomes das contas no escritório pelas IAs.
+- Escritório: robô **azul #4FA3FF com duas antenas** para o OpenCode (equipe t4). Mudado no fonte TypeScript e
+  direto no dist compilado (sem node_modules; recompilar precisa de `npm ci`, que baixa pacotes — pedir ok).
+  Backup em `escritorio/_backup-1812/`. O escritório fica fora do git.
+- Enxame passou a ser a **13** (README). Ideia do plugin /bspa salva em IDEIAS.md.
+
+## Próximo
+1. Teste real gravado com o **Neonflix Vitrine** (pasta `testes/neonflix-vitrine`, fora do git) — só com o ok do dono;
+   escolher a metodologia (ex.: 12-AE) e rodar `conectar --metodo NN --provar`.
+2. Visual novo do Seletor com a cara do BSPA; PDF com 09–12.
+3. Plugin /bspa e instalador dos robozinhos (ver IDEIAS.md).

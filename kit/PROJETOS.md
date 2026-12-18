@@ -45,4 +45,6 @@ Qualquer metodologia serve para qualquer projeto. Esta tabela é o ponto de part
 | Conteúdo e marketing | posts, roteiros, campanhas, textos de site | 01 BSPA | 03 BSPA PLUS | 06 BSPA-OM PLUS+ | Muitas peças parecidas: autonomia econômica no volume. | Documentos, Pesquisa web, Vídeo | redes sociais, só para publicar |
 | Outro (não está na lista) | qualquer projeto que dê para dividir em tarefas e conferir | 01 BSPA | 04 BSPA+ PLUS | 05 BSPA-OM PLUS | Sem tipo definido: a sugestão vem só do tamanho. A família serve para qualquer projeto. | Testes e revisão | as que o projeto pedir |
 
+Equipes de IAs: onde a tabela indica 07 ou 08 (Claude + Codex + Antigravity), troque pela equipe que você tem: 09 ou 10 para Claude + Antigravity, 11 ou 12 para Claude + Antigravity + OpenCode. 07, 09 e 11 trabalham sem subagentes; 08, 10 e 12 dão a cada IA a sua equipe de subagentes.
+
 Os plugins de cada assunto estão em FERRAMENTAS.md e plugins.json. Quem escolhe e instala é a Claude, líder do projeto.

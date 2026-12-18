@@ -9,7 +9,7 @@ O manual completo está no PDF que acompanha o kit.
 - **Autônomo de verdade:** faz todo o código e toda a escrita sem perguntar nada. As chaves de API são pedidas só no fim, com o sistema pronto.
 - **Opus é o líder, sempre.** O Fable saiu das escolhas e só entra com o pedido de permissão (três tentativas sem resolver o mesmo problema ou projeto grande demais).
 - **Plugins:** lista de 69 plugins com origem e chave (plugins.json). Quem escolhe e instala é a Claude, só na pasta do projeto.
-- **Revisão final do Opus** em todas as metodologias, inclusive sobre o trabalho do Codex e do Antigravity.
+- **Revisão final do Opus** em todas as metodologias, inclusive sobre o trabalho do Codex, do Antigravity e do OpenCode.
 
 ## Como usar
 
@@ -30,7 +30,9 @@ python bspa.py metodo 01 --categoria A                  # 01 autônoma vira 03
 python bspa.py metodo 08 --categoria A --tarefa video
 python bspa.py estado CHECKPOINT.md --metodo 08 --categoria AE
 python bspa.py resumo testes.log --codigo 1
-python bspa.py conectar                                 # confere Claude, Codex e Antigravity (não gasta cota)
+python bspa.py conectar                                 # confere Claude, Codex, Antigravity e OpenCode (não gasta cota)
+python bspa.py conectar --metodo 11                     # só as IAs da 11 (Claude, Antigravity, OpenCode)
+python bspa.py metodo 10                                # 09 a 12 já vêm em Autônomo Econômico
 python bspa.py conectar --provar                        # prova real: consome um pouco de cota; só com autorização
 ~~~
 
@@ -41,7 +43,7 @@ Os códigos da 4.0 continuam valendo: --modo N vira Guiado, A vira Autônomo, E 
 - **estado:** confere os oito campos do CHECKPOINT e o teto de ativos (escreva “ativos: N” em Estado e versão).
 - **resumo:** tira de um log os indícios de erro, avisos e o final, escondendo só o valor de senhas e chaves. “0 errors” não conta como erro. O log original fica intacto.
 - **contar:** compara um resumo com a meta de palavras do nível.
-- **conectar:** acha o Codex (inclusive o que vem dentro da extensão do VS Code) e o Antigravity (primeiro o terminal `agy`, em ~/.gemini/bin; se não houver, o Antigravity IDE). Com --provar, manda uma tarefa curta: o Codex responde pelo terminal (`codex exec`) e o Antigravity também (`agy -p`); só no Antigravity IDE a tarefa vai pela janela e a resposta volta gravada num arquivo, que o Claude lê. Sem as três provas, a 08 é registrada como parcial.
+- **conectar:** acha o Codex (inclusive o que vem dentro da extensão do VS Code) e o Antigravity (primeiro o terminal `agy`, em ~/.gemini/bin; se não houver, o Antigravity IDE). Com --provar, manda uma tarefa curta: o Codex responde pelo terminal (`codex exec`) e o Antigravity também (`agy -p`); só no Antigravity IDE a tarefa vai pela janela e a resposta volta gravada num arquivo, que o Claude lê. O OpenCode é achado pelo comando `opencode` e provado com `opencode run`, no DeepSeek V4.1 Flash grátis (`--modelo go` usa o Flash do OpenCode Go). Com `--metodo NN`, confere só as IAs daquela metodologia. Sem a prova de cada IA da equipe, a metodologia é registrada como parcial.
 
 ## Privacidade
 

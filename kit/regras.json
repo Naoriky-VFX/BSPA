@@ -62,7 +62,37 @@
    "GE": "08",
    "A": "08",
    "AE": "08"
+  },
+  "09": {
+   "G": "09",
+   "GE": "09",
+   "A": "09",
+   "AE": "09"
+  },
+  "10": {
+   "G": "10",
+   "GE": "10",
+   "A": "10",
+   "AE": "10"
+  },
+  "11": {
+   "G": "11",
+   "GE": "11",
+   "A": "11",
+   "AE": "11"
+  },
+  "12": {
+   "G": "12",
+   "GE": "12",
+   "A": "12",
+   "AE": "12"
   }
+ },
+ "default_cat": {
+  "09": "AE",
+  "10": "AE",
+  "11": "AE",
+  "12": "AE"
  },
  "mode_of": {
   "G": "N",
@@ -123,13 +153,71 @@
    "name": "BSPA-OM PLUS+ MULTI-IA",
    "short": "Coordenação entre IAs",
    "desc": "Claude lidera até três agentes no total (Claude, Codex, Antigravity), em um único nível, sem subagentes.",
-   "prompt": "Conduza uma equipe direta com Claude Code na liderança. Use até três agentes ativos no total, sem equipes internas. Siga a categoria escolhida e teste a integração."
+   "prompt": "Conduza uma equipe direta com Claude Code na liderança. Use até três agentes ativos no total, sem equipes internas. Siga a categoria escolhida e teste a integração.",
+   "ias": [
+    "Claude",
+    "Codex",
+    "Antigravity"
+   ],
+   "subs": false
   },
   {
    "name": "BSPA-OM PLUS+ MULTI-IA+",
    "short": "Coordenação de três equipes",
    "desc": "Claude lidera três equipes: a dele, a do Codex e a do Antigravity, cada uma com seus subagentes.",
-   "prompt": "Mantenha Claude como líder global e local. Codex e Antigravity coordenam só seus próprios subagentes. Respeite o teto da categoria, isole a escrita e valide as três entregas."
+   "prompt": "Mantenha Claude como líder global e local. Codex e Antigravity coordenam só seus próprios subagentes. Respeite o teto da categoria, isole a escrita e valide as três entregas.",
+   "ias": [
+    "Claude",
+    "Codex",
+    "Antigravity"
+   ],
+   "subs": true
+  },
+  {
+   "name": "BSPA-OM PLUS+ DUO",
+   "short": "Claude e Antigravity",
+   "desc": "Claude lidera o Antigravity: dois agentes no total, um nível só, sem subagentes.",
+   "prompt": "Conduza uma dupla com Claude Code na liderança e o Antigravity como executor. Use no máximo dois agentes ativos, sem subagentes. O Antigravity recebe tarefas fechadas, com área de escrita só dele, e o Claude confere antes de aceitar. Siga a categoria escolhida e teste a integração.",
+   "ias": [
+    "Claude",
+    "Antigravity"
+   ],
+   "subs": false
+  },
+  {
+   "name": "BSPA-OM PLUS+ DUO+",
+   "short": "Duas equipes: Claude e Antigravity",
+   "desc": "Claude lidera duas equipes: a dele e a do Antigravity, cada uma com seus subagentes.",
+   "prompt": "Mantenha Claude como líder global e local. O Antigravity coordena só os próprios subagentes. Respeite o teto da categoria, isole a escrita e valide as duas entregas.",
+   "ias": [
+    "Claude",
+    "Antigravity"
+   ],
+   "subs": true
+  },
+  {
+   "name": "BSPA-OM PLUS+ MULTI-IA OC",
+   "short": "Claude, Antigravity e OpenCode",
+   "desc": "Claude lidera Antigravity e OpenCode diretamente: até três agentes no total, sem subagentes.",
+   "prompt": "Conduza uma equipe direta com Claude Code na liderança, Antigravity e OpenCode como executores. Use até três agentes ativos no total, sem subagentes. Cada um recebe tarefas fechadas, com área de escrita própria, e o Claude confere antes de aceitar. Siga a categoria escolhida e teste a integração.",
+   "ias": [
+    "Claude",
+    "Antigravity",
+    "OpenCode"
+   ],
+   "subs": false
+  },
+  {
+   "name": "BSPA-OM PLUS+ MULTI-IA+ OC",
+   "short": "Três equipes: Claude, Antigravity e OpenCode",
+   "desc": "Claude lidera três equipes: a dele, a do Antigravity e a do OpenCode, cada uma com seus subagentes.",
+   "prompt": "Mantenha Claude como líder global e local. Antigravity e OpenCode coordenam só os próprios subagentes. Respeite o teto da categoria, isole a escrita e valide as três entregas.",
+   "ias": [
+    "Claude",
+    "Antigravity",
+    "OpenCode"
+   ],
+   "subs": true
   }
  ],
  "projects": [
@@ -913,6 +1001,7 @@
  ],
  "autonomy": "Autonomia total: faça todo o código e toda a escrita sem me perguntar nada até o fim. Chave de API ou conta não trava o trabalho: deixe o lugar de cada chave marcado (.env.example), teste com simulação onde ela faltar e, só no fim, entregue a lista 'chaves que faltam' (qual, para quê, onde pegar, onde colar). A única pergunta permitida no meio é o pedido de Fable.",
  "leader": "Liderança: Claude Code com Opus, sempre. Confira o modelo real com /model. Não troque de modelo sozinho. Pedido de Fable: se o mesmo problema não for resolvido em três tentativas por caminhos diferentes, ou o projeto for grande demais para o Opus, pare só aquele ponto e peça minha permissão (o que tentou, por que falhou, por que o Fable resolveria, aviso de custo). Use o Fable só com meu sim, só naquele problema, e volte ao Opus. Enquanto espera, siga nas partes que não dependem dele. Registre no CHECKPOINT.",
- "final_review": "Revisão final do Opus, sempre: estude o projeto inteiro (inclusive o que Codex, Antigravity e subagentes fizeram), confira cada requisito, rode o teste completo como o usuário usaria, corrija ou devolva o que estiver errado e repita o teste. Só então entregue: o que foi feito, o que foi testado, o que ficou sem teste, plugins usados e a lista de chaves que faltam.",
- "plugins_rule": "Plugins: quem decide é a Claude (líder). Leia plugins.json, pegue só os do tipo do projeto (mais Qualidade, Segurança e Automação), prefira os revisados e com mais estrelas, instale só no escopo da pasta do projeto, teste e descarte o que não servir. Nos multi-IA, diga a Codex e Antigravity quais conectores MCP cada equipe pode usar; eles não instalam nada sozinhos. Nunca crie conta, compre crédito ou suba de plano. Plugin que precisa de chave entra igual: a chave vai para a lista do fim."
+ "final_review": "Revisão final do Opus, sempre: estude o projeto inteiro (inclusive o que as outras IAs e os subagentes fizeram), confira cada requisito, rode o teste completo como o usuário usaria, corrija ou devolva o que estiver errado e repita o teste. Só então entregue: o que foi feito, o que foi testado, o que ficou sem teste, plugins usados e a lista de chaves que faltam.",
+ "plugins_rule": "Plugins: quem decide é a Claude (líder). Leia plugins.json, pegue só os do tipo do projeto (mais Qualidade, Segurança e Automação), prefira os revisados e com mais estrelas, instale só no escopo da pasta do projeto, teste e descarte o que não servir. Nos multi-IA, diga às outras IAs da equipe (Codex, Antigravity, OpenCode) quais conectores MCP cada uma pode usar; elas não instalam nada sozinhas. Nunca crie conta, compre crédito ou suba de plano. Plugin que precisa de chave entra igual: a chave vai para a lista do fim.",
+ "opencode_rule": "OpenCode: use sempre o DeepSeek V4.1 Flash grátis do OpenCode Zen (opencode/deepseek-v4.1-flash-free); no plano OpenCode Go, opencode-go/deepseek-v4.1-flash. Troque de modelo só se eu pedir. Para abrir a equipe: python bspa.py equipe --ia opencode (aceita --modelo)."
 }

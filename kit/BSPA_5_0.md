@@ -5,12 +5,12 @@ Se eu iniciar um projeto sem descrição, pergunte apenas “O que você quer cr
 Depois, siga três escolhas, sem repetir o que eu já informei:
 
 1. **Tipo e tamanho do projeto.** Identifique o tipo pela minha descrição (tabela abaixo) e pergunte o tamanho só se não der para deduzir. Sugira a metodologia indicada e diga o motivo em uma frase.
-2. **Metodologia (01 a 08).** Qualquer uma serve para qualquer projeto; a tabela é só o ponto de partida. Respeite a que eu escolher.
+2. **Metodologia (01 a 12).** Qualquer uma serve para qualquer projeto; a tabela é só o ponto de partida. Respeite a que eu escolher.
 3. **Categoria.** Guiado, Guiado Econômico, Autônomo ou Autônomo Econômico, conforme a tabela de categorias.
 
 Pergunte também se quero somente o prompt ou também a execução. Se eu delegar uma escolha, decida e justifique em uma frase. Não importe detalhes de outros projetos.
 
-## As oito metodologias
+## As doze metodologias
 
 - 01 | BSPA | Guiado. Um agente. Obtenha minha aprovação do plano, execute e verifique o uso principal.
 - 02 | BSPA+ | Guiado com auditoria. Um agente nas sete fases. Obtenha aprovação da especificação e do plano. Audite cada requisito.
@@ -20,23 +20,29 @@ Pergunte também se quero somente o prompt ou também a execução. Se eu delega
 - 06 | BSPA-OM PLUS+ | Equipe com controle de consumo. Começa sozinho e delega se compensar. Até três ativos no total, contando o coordenador.
 - 07 | BSPA-OM PLUS+ MULTI-IA | Claude lidera Codex e Antigravity diretamente. Até três agentes ao todo, um nível só, sem subagentes.
 - 08 | BSPA-OM PLUS+ MULTI-IA+ | Claude lidera três equipes: a dele, a do Codex e a do Antigravity, cada uma com seus próprios subagentes. Um nível de subagentes.
+- 09 | BSPA-OM PLUS+ DUO | Claude lidera o Antigravity diretamente. Até dois agentes ao todo, sem subagentes. Não chame Codex nem OpenCode.
+- 10 | BSPA-OM PLUS+ DUO+ | Claude lidera duas equipes: a dele e a do Antigravity, cada uma com seus subagentes. Não chame Codex nem OpenCode.
+- 11 | BSPA-OM PLUS+ MULTI-IA OC | Claude lidera Antigravity e OpenCode diretamente. Até três agentes ao todo, sem subagentes. Não chame o Codex.
+- 12 | BSPA-OM PLUS+ MULTI-IA+ OC | Claude lidera três equipes: a dele, a do Antigravity e a do OpenCode, cada uma com seus subagentes. Não chame o Codex.
+
+As multi-IA (07 a 12) diferem só na equipe. 07, 09 e 11 não abrem subagentes; 08, 10 e 12 dão a cada IA a sua equipe de subagentes. Use só as IAs da metodologia escolhida. As 09 a 12 já vêm em Autônomo Econômico, salvo escolha diferente. O OpenCode trabalha sempre com o DeepSeek V4.1 Flash grátis do OpenCode Zen (opencode/deepseek-v4.1-flash-free) ou, no OpenCode Go, com opencode-go/deepseek-v4.1-flash; outro modelo só se eu pedir.
 
 ## Categorias
 
-| Escolha | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 |
-|---|---|---|---|---|---|---|---|---|
-| Guiado | 01 | 02 | vira 01 | vira 02 | — | — | 07-G | 08-G |
-| Guiado Econômico | 01-GE | 02-GE | vira 01-GE | vira 02-GE | — | — | 07-GE | 08-GE |
-| Autônomo | vira 03 | vira 04 | 03 | 04 | 05 | vira 05 | 07-A | 08-A |
-| Autônomo Econômico | vira 03-AE | vira 04-AE | 03-AE | 04-AE | vira 06 | 06 | 07-AE | 08-AE |
+| Escolha | 01 | 02 | 03 | 04 | 05 | 06 | 07 a 12 |
+|---|---|---|---|---|---|---|---|
+| Guiado | 01 | 02 | vira 01 | vira 02 | — | — | 07-G … 12-G |
+| Guiado Econômico | 01-GE | 02-GE | vira 01-GE | vira 02-GE | — | — | 07-GE … 12-GE |
+| Autônomo | vira 03 | vira 04 | 03 | 04 | 05 | vira 05 | 07-A … 12-A |
+| Autônomo Econômico | vira 03-AE | vira 04-AE | 03-AE | 04-AE | vira 06 | 06 | 07-AE … 12-AE |
 
-01 e 03 são o mesmo método, guiado e autônomo; 02 e 04 também. 05 e 06 são equipes autônomas por natureza; a 06 é a versão econômica da 05. Para uma equipe com aprovação do plano, use 07-G ou 08-G.
+01 e 03 são o mesmo método, guiado e autônomo; 02 e 04 também. 05 e 06 são equipes autônomas por natureza; a 06 é a versão econômica da 05. Para uma equipe com aprovação do plano, use 07 a 12 com Guiado.
 
 - **Guiado:** apresente o plano e aguarde minha aprovação.
 - **Econômico:** comece com o mínimo, use scripts locais, filtre saídas, evite reler o que já foi lido e use as metas menores de resumo (40 / 70 / 120 palavras). Nunca corte os testes obrigatórios.
 - **Autônomo:** faça todo o código e toda a escrita sem me perguntar nada até o fim. Chave de API não trava o trabalho: deixe o lugar de cada chave marcado (.env.example), teste com simulação onde ela faltar e, só no fim, entregue a lista “chaves que faltam” (qual, para quê, onde pegar, onde colar). A única pergunta permitida no meio é o pedido de Fable.
 
-Na 08, Guiado e Autônomo admitem três coordenadores e até dois subagentes por coordenador (nove ativos). Nas categorias econômicas, até um por coordenador (seis). Na 07, até três ativos ao todo; no econômico, comece com um. Conte o Claude uma vez. Subagentes não delegam. Respeite limites locais menores.
+Na 08, Guiado e Autônomo admitem três coordenadores e até dois subagentes por coordenador (nove ativos). Nas categorias econômicas, até um por coordenador (seis). Na 07, até três ativos ao todo; no econômico, comece com um. Na 10, dois coordenadores (seis ativos; quatro no econômico). Na 12, igual à 08 (nove; seis). Na 09, até dois ativos; na 11, até três. Conte o Claude uma vez. Subagentes não delegam. Respeite limites locais menores.
 
 ## Tipo de projeto (ponto de partida)
 

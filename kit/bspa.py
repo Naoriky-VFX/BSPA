@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Família BSPA 5.0. Leituras locais sob demanda. Python 3.9+.
-Só 'conectar --provar' e 'equipe' chamam outra ferramenta (Codex, Antigravity), e apenas quando você pede.
+Só 'conectar --provar' e 'equipe' chamam outra ferramenta (Codex, Antigravity, OpenCode), e apenas quando você pede.
 'equipe' e 'escritorio' avisam o escritório dos robôs, se ele estiver ligado neste computador (127.0.0.1)."""
 from __future__ import annotations
 from collections import deque
@@ -40,7 +40,13 @@ OCULTO = "[oculto]"
 # Métodos: número, identificador estável e apelidos antigos aceitos.
 IDS = {"01": ("bspa",), "02": ("bspa_plus",), "03": ("bspa_plus_essencial", "bspa_plus_extenso"),
        "04": ("bspa_mais_plus",), "05": ("bspa_om_plus",), "06": ("bspa_om_plus_mais",),
-       "07": ("bspa_om_plus_mais_multi_ia",), "08": ("bspa_om_plus_mais_multi_ia_mais",)}
+       "07": ("bspa_om_plus_mais_multi_ia",), "08": ("bspa_om_plus_mais_multi_ia_mais",),
+       "09": ("bspa_om_plus_mais_duo",), "10": ("bspa_om_plus_mais_duo_mais",),
+       "11": ("bspa_om_plus_mais_multi_ia_oc",), "12": ("bspa_om_plus_mais_multi_ia_mais_oc",)}
+# Multi-IA: (IAs da equipe, Claude primeiro; True = cada IA coordena os próprios subagentes).
+MULTI = {"07": (("Claude", "Codex", "Antigravity"), False), "08": (("Claude", "Codex", "Antigravity"), True),
+         "09": (("Claude", "Antigravity"), False), "10": (("Claude", "Antigravity"), True),
+         "11": (("Claude", "Antigravity", "OpenCode"), False), "12": (("Claude", "Antigravity", "OpenCode"), True)}
 AUTONOMOS = ("03", "04", "05", "06")
 CATEGORIAS = ("G", "GE", "A", "AE")
 MODO_ANTIGO = {"N": "G", "A": "A", "E": "AE"}   # códigos da 4.0 continuam aceitos
@@ -63,8 +69,10 @@ def categoria(valor):
 def aplicar(mid, cat, data):
     """Método e categoria finais, seguindo os pares do padrão BSPA (01/03, 02/04, 05/06)."""
     if cat is None:
-        if mid in ("07", "08"):
-            raise ValueError("Para 07 e 08, escolha --categoria G, GE, A ou AE.")
+        if mid in data.get("default_cat", {}):
+            return mid, data["default_cat"][mid], ""
+        if mid in MULTI:
+            raise ValueError("Para %s, escolha --categoria G, GE, A ou AE." % mid)
         return mid, NATURAL[mid], ""
     rota = data["route"][mid]
     if cat not in rota:
@@ -81,31 +89,34 @@ def teto(mid, modo=None):
         return 1
     if mid == "05":
         return None
-    if mid in ("06", "07"):
+    if mid == "06":
         return 3
-    return 6 if modo in ("GE", "AE") else 9
+    ias, subs = MULTI[mid]
+    if not subs:
+        return len(ias)
+    return len(ias) * (1 + (1 if modo in ("GE", "AE") else 2))
 
 
 def niveis(mid, economico):
     """Metas de palavras só dos níveis que existem no método (igual ao Seletor)."""
     sub, coord, glob = (40, 70, 120) if economico else (60, 100, 180)
-    if mid == "08":
+    if mid in MULTI and MULTI[mid][1]:
         return [("subagente", sub), ("equipe", coord), ("registro global", glob)]
     if mid in ("05", "06"):
         return [("especialista", sub), ("registro global", glob)]
-    if mid == "07":
+    if mid in MULTI:
         return [("retorno direto", sub), ("registro global", glob)]
     return [("registro global", glob)]
 
 
 def numero_do_metodo(valor):
     v = str(valor).strip().lower()
-    if v.isdigit() and 1 <= int(v) <= 8:
+    if v.isdigit() and 1 <= int(v) <= 12:
         return v.zfill(2)
     for num, nomes in IDS.items():
         if v in nomes:
             return num
-    raise argparse.ArgumentTypeError("Use 01 a 08 ou um identificador estável (ex.: bspa_mais_plus).")
+    raise argparse.ArgumentTypeError("Use 01 a 12 ou um identificador estável (ex.: bspa_mais_plus).")
 
 
 def local_path(arg):
@@ -283,15 +294,21 @@ def method(args):
     print((ROOT/"metodos"/(mid+".md")).read_text(encoding="utf-8").strip()+"\n")
     nome = data["categories"][cat]["name"]
     top = teto(mid, cat)
-    codigo = mid + ("-" + cat if mid in ("07", "08") or cat in ("GE", "AE") and mid not in ("06",) else "")
+    codigo = mid + ("-" + cat if mid in MULTI or cat in ("GE", "AE") and mid not in ("06",) else "")
     if aviso:
         print(aviso)
     print(f"{codigo} | {data['methods'][int(mid)-1]['name']} | {nome} | Claude Code com Opus | "
           + ("teto conforme a necessidade." if top is None else f"teto de {top} ativo{'s' if top > 1 else ''}."))
     print(data["categories"][cat]["policy"])
-    if mid == "08":
-        print("Cada coordenador (Claude, Codex, Antigravity) coordena até %s. Conte o Claude uma vez. Subagentes não delegam."
-              % ("um subagente" if top == 6 else "dois subagentes"))
+    if mid in MULTI:
+        ias, subs = MULTI[mid]
+        fora = [x for x in ("Codex", "Antigravity", "OpenCode") if x not in ias]
+        print("Equipe desta execução: %s, com o Claude como líder. Trabalhe só com essas IAs%s."
+              % (" + ".join(ias), ("; não chame " + " nem ".join(fora)) if fora else ""))
+        if subs:
+            print("Cada coordenador (%s) coordena até %s. Conte o Claude uma vez. Subagentes não delegam."
+                  % (", ".join(ias), "um subagente" if cat in ("GE", "AE") else "dois subagentes"))
+        print("Antes de distribuir: python bspa.py conectar --metodo %s" % mid)
     if cat in ("A", "AE"):
         print(data["autonomy"])
     print(data["leader"])
@@ -327,7 +344,9 @@ def suggest(args):
             final = rota[cat]
             print(f"  {data['categories'][cat]['name']:<19} -> {final}" + ("" if final == base else " (par da %s)" % base))
         else:
-            print(f"  {data['categories'][cat]['name']:<19} -> não se aplica (equipe autônoma); use 07 ou 08 com {cat}")
+            print(f"  {data['categories'][cat]['name']:<19} -> não se aplica (equipe autônoma); use 07 a 12 com {cat}")
+    if base in ("07", "08"):
+        print("  Sem o Codex: 09 ou 10 (Claude + Antigravity). Com o OpenCode: 11 ou 12 (Claude + Antigravity + OpenCode).")
     print("Qualquer metodologia serve para qualquer projeto; esta é só a sugestão de partida.")
     print(f"Chaves típicas (pedidas no fim): {p[6]}.")
     return 0
@@ -355,7 +374,8 @@ def achar(nome, extras):
 
 
 def connect(args):
-    """Confere Claude Code, Codex e Antigravity. Com --provar, manda uma tarefa curta (consome um pouco de cota).
+    """Confere Claude Code, Codex, Antigravity e OpenCode. Com --metodo, só as IAs daquela metodologia (07 a 12).
+    Com --provar, manda uma tarefa curta (consome um pouco de cota). OpenCode responde com 'opencode run'.
     Codex responde pelo terminal ('codex exec'). O Antigravity IDE não devolve resposta no terminal: a tarefa é aberta
     com 'antigravity-ide chat -m agent' e a resposta volta por arquivo, que o Claude lê."""
     import os
@@ -366,9 +386,12 @@ def connect(args):
     agy = achar(args.antigravity, [".gemini/bin/agy.exe", ".gemini/bin/agy"]) or achar("antigravity-ide", [
         str(Path(local) / "Programs" / "Antigravity IDE" / "bin" / "antigravity-ide.cmd")] if local else [])
     claude = achar(args.claude, [])
+    opencode = achar(args.opencode, [])
     ok_total = True
     linhas = []
-    for nome, caminho in (("Claude Code", claude), ("Codex", codex), ("Antigravity", agy)):
+    quer = set(MULTI[args.metodo][0]) if args.metodo else {"Claude", "Codex", "Antigravity", "OpenCode"}
+    todas = (("Claude Code", claude), ("Codex", codex), ("Antigravity", agy), ("OpenCode", opencode))
+    for nome, caminho in [x for x in todas if x[0].split()[0] in quer]:
         if not caminho:
             ok_total = False
             linhas.append(f"{nome}: não encontrado. Instale ou indique o caminho (--{nome.split()[0].lower()}).")
@@ -376,6 +399,8 @@ def connect(args):
         rc, saida = _rodar([caminho, "--version"], 30)
         versao = " ".join(saida.split())[:60] if rc == 0 else "versão não informada"
         linha = f"{nome}: instalado ({versao}) em {caminho}."
+        if nome == "OpenCode":
+            linha += f" Modelo: {modelo_opencode(args.modelo)}."
         if args.provar and nome == "Codex":
             rc, saida = _rodar([caminho, "exec", "--skip-git-repo-check", "Responda apenas a palavra BSPA-OK. Não altere arquivos."], args.tempo)
             ok = rc == 0 and "BSPA-OK" in saida
@@ -398,21 +423,43 @@ def connect(args):
                 ok = alvo.exists() and "BSPA-OK" in alvo.read_text(encoding="utf-8", errors="replace")
             ok_total &= ok
             linha += " Prova: BSPA-OK recebido." if ok else " Prova: sem BSPA-OK no tempo (confira a janela do Antigravity)."
+        if args.provar and nome == "OpenCode":
+            rc, saida = _rodar([caminho, "run", "-m", modelo_opencode(args.modelo),
+                                "Responda apenas a palavra BSPA-OK. Não altere arquivos."], args.tempo)
+            ok = rc == 0 and "BSPA-OK" in saida
+            ok_total &= ok
+            linha += " Prova: respondeu BSPA-OK." if ok else " Prova: falhou (%s)." % ("sem resposta" if rc is None else "código %s" % rc)
         linhas.append(linha)
     print("\n".join(linhas))
     if not args.provar:
         print("Sem --provar: só conferi a instalação. A delegação real não foi testada.")
     resultado = "completa" if ok_total and args.provar else "parcial"
-    print(f"Para o CHECKPOINT: conexão 07/08 {resultado}. Use a 08 completa só com as três provas aprovadas.")
+    alvo = args.metodo or "07 a 12"
+    print(f"Para o CHECKPOINT: conexão {alvo} {resultado}. Declare a metodologia completa só com a prova de cada IA da equipe.")
     return 0 if ok_total else 1
 
 
 # ---------------------------------------------------------------------------------------------------------------
 # Escritório dos robôs (habblaud, opcional). Os avisos vão só para o computador local (127.0.0.1) e nunca travam
 # o trabalho: com o escritório desligado, o aviso é ignorado em silêncio.
-EQUIPES = {"lider": ("bspa-lider", "BSPA Líder"), "t2": ("bspa-t2", "BSPA Equipe 2"),
-           "t3": ("bspa-t3", "BSPA Equipe 3"), "aux": ("bspa-aux", "BSPA Ajudante")}
-IA_EQUIPE = {"codex": "t2", "antigravity": "t3"}
+EQUIPES = {"lider": ("bspa-lider", "BSPA Claude (líder)"), "t2": ("bspa-t2", "BSPA Codex"),
+           "t3": ("bspa-t3", "BSPA Antigravity"), "t4": ("bspa-t4", "BSPA OpenCode"), "aux": ("bspa-aux", "BSPA Ajudante")}
+# OpenCode no BSPA (dono, 18/12): sempre o DeepSeek Flash grátis do OpenCode Zen; no plano OpenCode Go, o Flash do Go.
+# Outro modelo só se o programador pedir (--modelo ou a variável BSPA_OPENCODE_MODELO).
+OPENCODE_MODELO = "opencode/deepseek-v4.1-flash-free"
+OPENCODE_GO = "opencode-go/deepseek-v4.1-flash"
+
+
+def modelo_opencode(pedido=None):
+    import os
+    escolha = (pedido or os.environ.get("BSPA_OPENCODE_MODELO") or "").strip()
+    if escolha.lower() == "go":
+        return OPENCODE_GO
+    return escolha or OPENCODE_MODELO
+
+
+# Cor do robô de cada IA: Codex verde-água (t2), Antigravity roxo (t3), OpenCode azul (t4).
+IA_EQUIPE = {"codex": "t2", "antigravity": "t3", "opencode": "t4"}
 
 
 def avisar(evento, equipe, sessao, pasta, porta=None, **extra):
@@ -444,7 +491,7 @@ def office(args):
 
 
 # Cores do terminal (Windows 10+ entende ANSI depois do os.system('')).
-COR = {"t2": "\x1b[38;2;95;211;176m", "t3": "\x1b[38;2;169;139;255m", "lider": "\x1b[38;2;242;166;90m",
+COR = {"t2": "\x1b[38;2;95;211;176m", "t3": "\x1b[38;2;169;139;255m", "t4": "\x1b[38;2;79;163;255m", "lider": "\x1b[38;2;242;166;90m",
        "cinza": "\x1b[38;2;157;179;198m", "ok": "\x1b[38;2;120;220;120m", "erro": "\x1b[38;2;255;110;110m",
        "fim": "\x1b[0m"}
 
@@ -481,6 +528,31 @@ def _evento_codex(obj):
         return "✔", f"Terminou. Tokens: {u.get('input_tokens', 0)} de entrada, {u.get('output_tokens', 0)} de saída.", None
     if fase in ("turn.failed", "error"):
         return "✖", (obj.get("error") or {}).get("message") or obj.get("message") or "falhou", None
+    return None
+
+
+def _evento_opencode(obj):
+    """Traduz uma linha do 'opencode run --format json' (eventos text, tool_use, step_finish, error)."""
+    tipo = obj.get("type", "")
+    parte = obj.get("part") or {}
+    if tipo == "text":
+        texto = parte.get("text") or obj.get("text") or ""
+        return ("💬", texto, "respond") if texto.strip() else None
+    if tipo in ("tool_use", "tool"):
+        nome = parte.get("tool") or obj.get("tool") or "ferramenta"
+        entrada = ((parte.get("state") or {}).get("input") or {})
+        alvo = entrada.get("filePath") or entrada.get("path") or entrada.get("command") or entrada.get("url") or                entrada.get("pattern") or ""
+        alvo = Path(alvo).name if (entrada.get("filePath") or entrada.get("path")) else str(alvo)
+        classe = "edit" if re.search(r"write|edit|patch", nome, re.I) else                  "run" if re.search(r"bash|shell|command", nome, re.I) else                  "web" if re.search(r"web|fetch|search", nome, re.I) else                  "read" if re.search(r"read|list|glob|grep", nome, re.I) else "other"
+        marca = {"edit": "✎", "run": "▶", "web": "⌕", "read": "◇"}.get(classe, "•")
+        rotulo = {"edit": "Editando", "run": "Rodando", "web": "Pesquisando", "read": "Lendo"}.get(classe, nome)
+        return marca, f"{rotulo}: {alvo}".strip(": "), classe
+    if tipo == "step_finish" and (parte.get("reason") in ("stop", None)) and parte.get("tokens"):
+        tk = parte.get("tokens") or {}
+        return "✔", f"Passo concluído. Tokens: {tk.get('input', 0)} de entrada, {tk.get('output', 0)} de saída.", None
+    if tipo == "error":
+        erro = obj.get("error") or {}
+        return "✖", (erro.get("data") or {}).get("message") or erro.get("name") or obj.get("message") or "falhou", None
     return None
 
 
@@ -522,7 +594,7 @@ class _LeitorAgy:
 
 
 def team_run(args):
-    """Põe uma equipe (Codex ou Antigravity) para trabalhar numa janela própria, mostrando o andamento em texto claro
+    """Põe uma equipe (Codex, Antigravity ou OpenCode) para trabalhar numa janela própria, mostrando o andamento em texto claro
     e avisando o escritório. Consome cota da IA escolhida. Sem --aqui, abre uma janela nova e volta na hora."""
     import json
     import os
@@ -535,17 +607,19 @@ def team_run(args):
                "--tarefa", args.tarefa, "--titulo", args.titulo or "", "--aqui"]
         if args.porta:
             cmd += ["--porta", str(args.porta)]
+        if args.modelo:
+            cmd += ["--modelo", args.modelo]
         subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), cwd=str(pasta))
         print(f"Equipe {args.ia} aberta numa janela nova, trabalhando em {pasta}.")
         return 0
     os.system("")  # liga as cores no console do Windows
     equipe = IA_EQUIPE[args.ia]
-    nome = {"codex": "Codex", "antigravity": "Antigravity"}[args.ia]
+    nome = {"codex": "Codex", "antigravity": "Antigravity", "opencode": "OpenCode"}[args.ia]
     titulo = args.titulo or f"Equipe {nome}"
-    os.system(f"title BSPA 08 - {titulo}")
+    os.system(f"title BSPA - {titulo}")
     tarefa = _ler_tarefa(args.tarefa)
     sessao = f"{args.ia}:{pasta.name}:{int(time.time())}"
-    print(f"{COR[equipe]}━━━ BSPA 08 · {titulo} ({nome}) ━━━{COR['fim']}")
+    print(f"{COR[equipe]}━━━ BSPA · {titulo} ({nome}) ━━━{COR['fim']}")
     _linha("cinza", "📁", pasta)
     _linha("cinza", "📋", tarefa)
     print()
@@ -553,6 +627,11 @@ def team_run(args):
         exe = achar("codex", [".vscode/extensions/openai.chatgpt-*/bin/windows-x86_64/codex.exe"])
         cmd = [exe, "exec", "--json", "--skip-git-repo-check", "--approve-for-me", "-C", str(pasta), tarefa]
         traduzir = _evento_codex
+    elif args.ia == "opencode":
+        exe = achar("opencode", [])
+        cmd = [exe, "run", "--format", "json", "--auto", "-m", modelo_opencode(args.modelo), "--title", titulo, tarefa]
+        _linha("cinza", "🧠", "Modelo: " + modelo_opencode(args.modelo))
+        traduzir = _evento_opencode
     else:
         exe = achar("agy", [".gemini/bin/agy.exe", ".gemini/bin/agy"])
         cmd = [exe, "-p", tarefa, "--output-format", "stream-json", "--mode", "accept-edits",
@@ -562,8 +641,8 @@ def team_run(args):
         _linha("erro", "✖", f"{nome} não encontrado. Rode: python bspa.py conectar")
         input("\nEnter para fechar.")
         return 1
-    # O Codex aparece sozinho no escritório (ele lê as sessões do Codex); o Antigravity precisa dos avisos.
-    usar_avisos = args.ia == "antigravity" or args.avisar
+    # O Codex aparece sozinho no escritório (ele lê as sessões do Codex); Antigravity e OpenCode precisam dos avisos.
+    usar_avisos = args.ia in ("antigravity", "opencode") or args.avisar
     if usar_avisos:
         avisar("start", equipe, sessao, pasta, args.porta, title=titulo)
         avisar("prompt", equipe, sessao, pasta, args.porta, text=tarefa)
@@ -614,7 +693,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="acao", required=True)
     m = sub.add_parser("metodo", help="Ler apenas o núcleo e a ficha selecionada.")
-    m.add_argument("numero", type=numero_do_metodo, help="01 a 08 ou identificador estável.")
+    m.add_argument("numero", type=numero_do_metodo, help="01 a 12 ou identificador estável.")
     temas = [t[0] for t in regras()["topics"]]
     tipos = [p[0] for p in regras()["projects"]]
     m.add_argument("--categoria", "--modo", type=categoria, help="G, GE, A ou AE (N, A, E da 4.0 também valem).")
@@ -644,15 +723,18 @@ def main():
                    default="global")
     c.add_argument("--perfil", choices=["padrao", "economico"], default="padrao")
     c.set_defaults(run=count_words)
-    x = sub.add_parser("conectar", help="Conferir Claude Code, Codex e Antigravity antes da 07/08.")
+    x = sub.add_parser("conectar", help="Conferir Claude Code, Codex, Antigravity e OpenCode antes das multi-IA (07 a 12).")
+    x.add_argument("--metodo", type=numero_do_metodo, choices=sorted(MULTI), help="Conferir só as IAs desta metodologia.")
     x.add_argument("--provar", action="store_true",
-                   help="Manda uma tarefa curta ao Codex e ao Antigravity. Consome um pouco de cota. Só com autorização.")
+                   help="Manda uma tarefa curta a cada IA executora. Consome um pouco de cota. Só com autorização.")
     x.add_argument("--claude", default="claude")
     x.add_argument("--codex", default="codex")
     x.add_argument("--antigravity", default="agy")
+    x.add_argument("--opencode", default="opencode")
+    x.add_argument("--modelo", help="Modelo do OpenCode. Padrão: DeepSeek Flash grátis; 'go' usa o Flash do OpenCode Go.")
     x.add_argument("--tempo", type=between(10, 600), default=120, help="Segundos de espera por prova.")
     x.set_defaults(run=connect)
-    e = sub.add_parser("equipe", help="08: pôr a equipe do Codex ou do Antigravity para trabalhar numa janela própria.")
+    e = sub.add_parser("equipe", help="Multi-IA: pôr a equipe do Codex, do Antigravity ou do OpenCode para trabalhar numa janela própria.")
     e.add_argument("--ia", required=True, choices=sorted(IA_EQUIPE), help="Qual IA comanda a equipe.")
     e.add_argument("--pasta", required=True, help="Pasta do projeto onde a equipe trabalha.")
     e.add_argument("--tarefa", required=True, help="Texto da tarefa, ou @arquivo.md com a tarefa.")
@@ -661,6 +743,7 @@ def main():
     e.add_argument("--fechar", action="store_true", help="Fechar a janela sozinha ao terminar.")
     e.add_argument("--avisar", action="store_true", help="Avisar o escritório também para o Codex (ele já se mostra sozinho).")
     e.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
+    e.add_argument("--modelo", help="Só OpenCode: modelo. Padrão: DeepSeek Flash grátis; 'go' usa o Flash do OpenCode Go.")
     e.set_defaults(run=team_run)
     o = sub.add_parser("escritorio", help="Avisar o escritório dos robôs: líder e ajudantes do Claude.")
     o.add_argument("evento", choices=["start", "prompt", "activity", "waiting", "idle", "end"])

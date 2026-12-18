@@ -24,7 +24,7 @@
 
 A BSPA organiza o trabalho de agentes de IA em um projeto de software. Ela diz **quem faz o quê, quando o agente para e pergunta, quanto ele pode gastar e como provar que ficou pronto**.
 
-São **oito metodologias**, de um agente sozinho até três IAs diferentes (Claude, Codex e Antigravity) coordenando suas próprias equipes. Cada uma pode rodar em **quatro categorias**: guiada ou autônoma, normal ou econômica.
+São **doze metodologias**, de um agente sozinho até três IAs diferentes coordenando suas próprias equipes. As multi-IA vêm em três equipes: Claude + Codex + Antigravity, Claude + Antigravity e Claude + Antigravity + OpenCode. Cada uma pode rodar em **quatro categorias**: guiada ou autônoma, normal ou econômica.
 
 Três regras valem em todas:
 
@@ -55,7 +55,7 @@ A BSPA é feita para fazer **três IAs de empresas diferentes** trabalharem no m
 
 Antes de começar, o `bspa.py conectar --provar` manda uma tarefa curta para cada IA e só libera a 08 quando as três respondem. Veja [como a 08 funciona](#como-a-08-funciona).
 
-## As oito metodologias
+## As doze metodologias
 
 | | Nome | Para quê | Agentes |
 |---|---|---|---|
@@ -67,6 +67,12 @@ Antes de começar, o `bspa.py conectar --provar` manda uma tarefa curta para cad
 | **06** | BSPA-OM PLUS+ | A 05 econômica | até 3 |
 | **07** | MULTI-IA | Claude lidera Codex e Antigravity direto | até 3 |
 | **08** | MULTI-IA+ | Três equipes, cada IA com seus subagentes | até 9 (6 no econômico) |
+| **09** | DUO | Claude lidera o Antigravity direto | até 2 |
+| **10** | DUO+ | Duas equipes (Claude e Antigravity), cada uma com seus subagentes | até 6 (4 no econômico) |
+| **11** | MULTI-IA OC | Claude lidera Antigravity e OpenCode direto | até 3 |
+| **12** | MULTI-IA+ OC | Três equipes (Claude, Antigravity e OpenCode), cada uma com seus subagentes | até 9 (6 no econômico) |
+
+As 09 a 12 já vêm em Autônomo Econômico. O OpenCode trabalha com o DeepSeek V4.1 Flash grátis do OpenCode Zen (ou o Flash do OpenCode Go); outro modelo só se o programador pedir.
 
 As categorias mudam o comportamento de qualquer uma delas:
 
@@ -188,7 +194,7 @@ python bspa.py conectar --provar                                 # prova real co
 </p>
 
 - **Motor de Scripts em todas as metodologias.** Antes de ler, esperar, conferir ou repetir algo, o agente verifica se um script resolve. O script é criado uma vez e usado por todos os agentes, sem gastar cota. A IA fica com o que exige raciocínio.
-- **Metodologia 09 · Enxame.** Três equipes maiores (Claude, Codex e Antigravity) com até 15 agentes. Começa pequena e um script de fila libera mais agentes só quando há trabalho parado esperando. Nas categorias econômicas, até 9.
+- **Metodologia 13 · Enxame.** Três equipes maiores (Claude, Codex e Antigravity) com até 15 agentes. Começa pequena e um script de fila libera mais agentes só quando há trabalho parado esperando. Nas categorias econômicas, até 9.
 - **Escritório visual.** Uma tela para ver os agentes trabalhando ao vivo, como robôs num escritório.
 - **Seletor e terminal em inglês**, além do português.
 
@@ -202,7 +208,7 @@ python bspa.py conectar --provar                                 # prova real co
 | [`kit/NUCLEO.md`](kit/NUCLEO.md) | Regras que valem em todas as metodologias. |
 | [`kit/CATEGORIAS.md`](kit/CATEGORIAS.md) | As quatro categorias e os tetos de agentes. |
 | [`kit/PROJETOS.md`](kit/PROJETOS.md) | Os 40 tipos de projeto e a metodologia de partida. |
-| [`kit/metodos/`](kit/metodos) | Uma ficha por metodologia (01 a 08). |
+| [`kit/metodos/`](kit/metodos) | Uma ficha por metodologia (01 a 12). |
 | [`kit/plugins.json`](kit/plugins.json) | 69 plugins com origem e tipo de chave, para o Claude escolher. |
 | [`kit/CHECKPOINT.modelo.md`](kit/CHECKPOINT.modelo.md) e [`kit/TAREFA.modelo.md`](kit/TAREFA.modelo.md) | Modelos para retomar projetos longos e delegar tarefas. |
 | [`docs/GUIDE.md`](docs/GUIDE.md) | Guia passo a passo em inglês, para quem vem de fora. |
@@ -212,7 +218,7 @@ python bspa.py conectar --provar                                 # prova real co
 
 - **Claude Code** com o modelo Opus (confira com `/model`). O kit não troca o modelo nem instala nada sozinho.
 - **Python 3.9+** para o `bspa.py`.
-- Para a 07 e a 08: **Codex** e **Antigravity** instalados. O `bspa.py conectar` encontra os dois, inclusive o Codex que vem dentro da extensão do VS Code.
+- Para as multi-IA, as IAs da equipe escolhida: **Codex** e **Antigravity** (07 e 08), **Antigravity** (09 e 10), **Antigravity** e **OpenCode** (11 e 12). O `bspa.py conectar` encontra os dois, inclusive o Codex que vem dentro da extensão do VS Code.
 
 ## Privacidade
 
@@ -220,7 +226,7 @@ O `bspa.py resumo` esconde o valor de senhas e chaves nos logs, mas essa proteç
 
 ## Escritório dos robôs (opcional)
 
-Na 08, cada equipe pode aparecer como um robozinho num escritório em pixel art: laranja para o líder (Claude), verde-água para o Codex, roxo para o Antigravity e cinza-azulado para os ajudantes. O `bspa.py equipe` abre o Codex ou o Antigravity numa janela própria, mostra o andamento em texto claro e avisa o escritório. O `bspa.py escritorio` avisa o líder e os ajudantes do Claude.
+Na 08, cada equipe pode aparecer como um robozinho num escritório em pixel art: laranja para o líder (Claude), verde-água para o Codex, roxo para o Antigravity, azul com duas antenas para o OpenCode e cinza-azulado para os ajudantes. O `bspa.py equipe` abre o Codex ou o Antigravity numa janela própria, mostra o andamento em texto claro e avisa o escritório. O `bspa.py escritorio` avisa o líder e os ajudantes do Claude.
 
 ## Licença
 

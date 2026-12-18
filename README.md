@@ -25,7 +25,7 @@
 
 BSPA organizes how AI agents work on a software project. It defines **who does what, when the agent stops to ask, how much it may spend, and how to prove the work is done**.
 
-There are **eight methodologies**, from a single agent up to three different AIs (Claude, Codex and Antigravity) each coordinating its own team. Each one runs in **four categories**: guided or autonomous, standard or economy.
+There are **twelve methodologies**, from a single agent up to three different AIs each coordinating its own team. Multi-AI comes in three teams: Claude + Codex + Antigravity, Claude + Antigravity, and Claude + Antigravity + OpenCode. Each one runs in **four categories**: guided or autonomous, standard or economy.
 
 Three rules apply to all of them:
 
@@ -58,7 +58,7 @@ Before starting, `bspa.py conectar --provar` sends a short task to each AI and o
   <img src="assets/bspa-familia.en.png" alt="The eight methodologies grouped as: one agent (01 and 03), one agent with audit (02 and 04), team (05 and 06) and multi-AI (07 and 08), plus the four categories" width="100%" />
 </p>
 
-## The eight methodologies
+## The twelve methodologies
 
 | | Name | What for | Agents |
 |---|---|---|---|
@@ -70,6 +70,12 @@ Before starting, `bspa.py conectar --provar` sends a short task to each AI and o
 | **06** | BSPA-OM PLUS+ | 05 on a budget | up to 3 |
 | **07** | MULTI-AI | Claude leads Codex and Antigravity directly | up to 3 |
 | **08** | MULTI-AI+ | Three teams, each AI with its own subagents | up to 9 (6 in economy) |
+| **09** | DUO | Claude leads Antigravity directly | up to 2 |
+| **10** | DUO+ | Two teams (Claude and Antigravity), each with its own subagents | up to 6 (4 in economy) |
+| **11** | MULTI-AI OC | Claude leads Antigravity and OpenCode directly | up to 3 |
+| **12** | MULTI-AI+ OC | Three teams (Claude, Antigravity and OpenCode), each with its own subagents | up to 9 (6 in economy) |
+
+09 to 12 start in Autonomous Economy. OpenCode runs on the free DeepSeek V4.1 Flash from OpenCode Zen (or the OpenCode Go Flash); another model only if the developer asks.
 
 The categories change how any of them behaves:
 
@@ -183,7 +189,7 @@ python bspa.py conectar                                 # check whether Claude, 
 </p>
 
 - **Script Engine in every methodology.** Before reading, waiting, checking or repeating anything, the agent checks whether a script can do it. The script is written once and shared by every agent, with zero quota. The AI keeps the work that needs reasoning.
-- **Methodology 09 · Swarm.** Three bigger teams (Claude, Codex and Antigravity) with up to 15 agents. It starts small, and a queue script adds agents only when work is waiting. Up to 9 in the economy categories.
+- **Methodology 13 · Swarm.** Three bigger teams (Claude, Codex and Antigravity) with up to 15 agents. It starts small, and a queue script adds agents only when work is waiting. Up to 9 in the economy categories.
 - **Visual office.** A screen to watch the agents working live, as robots in an office.
 - **English interface** for the Selector and the terminal tool.
 
@@ -199,7 +205,7 @@ python bspa.py conectar                                 # check whether Claude, 
 | [`kit/CATEGORIAS.md`](kit/CATEGORIAS.md) | The four categories and the agent limits. |
 | [`kit/PROJETOS.md`](kit/PROJETOS.md) | The 40 project types with the starting methodology and the reason. |
 | [`kit/projects.en.json`](kit/projects.en.json) | English names and examples of the project types. |
-| [`kit/metodos/`](kit/metodos) | One sheet per methodology (01 to 08). |
+| [`kit/metodos/`](kit/metodos) | One sheet per methodology (01 to 12). |
 | [`kit/plugins.json`](kit/plugins.json) | 69 plugins with source and key type, for Claude to choose from. |
 | [`docs/GUIDE.md`](docs/GUIDE.md) | Step-by-step guide in English. |
 | [`docs/Familia_BSPA_Metodologias_v5_0.pdf`](docs/Familia_BSPA_Metodologias_v5_0.pdf) | Full manual (Portuguese). |
@@ -208,7 +214,7 @@ python bspa.py conectar                                 # check whether Claude, 
 
 - **Claude Code** with the Opus model (check with `/model`). The kit never switches the model or installs anything on its own.
 - **Python 3.9+** for `bspa.py`.
-- For 07 and 08: **Codex** and **Antigravity** installed. `bspa.py conectar` finds both, including the Codex bundled with the VS Code extension and the Antigravity `agy` command line.
+- For multi-AI, the AIs of the chosen team: **Codex** and **Antigravity** (07 and 08), **Antigravity** (09 and 10), **Antigravity** and **OpenCode** (11 and 12). `bspa.py conectar` finds both, including the Codex bundled with the VS Code extension and the Antigravity `agy` command line.
 
 ## Privacy
 
@@ -216,7 +222,7 @@ python bspa.py conectar                                 # check whether Claude, 
 
 ## Robot office (optional)
 
-In 08, each team can show up as a little robot in a pixel-art office: orange for the leader (Claude), mint for Codex, purple for Antigravity and blue-grey for helpers. `bspa.py equipe` opens Codex or Antigravity in its own window, shows progress in plain text and notifies the office. `bspa.py escritorio` notifies it about the Claude leader and helpers.
+In 08, each team can show up as a little robot in a pixel-art office: orange for the leader (Claude), mint for Codex, purple for Antigravity, blue with two antennas for OpenCode and blue-grey for helpers. `bspa.py equipe` opens Codex or Antigravity in its own window, shows progress in plain text and notifies the office. `bspa.py escritorio` notifies it about the Claude leader and helpers.
 
 ## License
 
