@@ -111,7 +111,7 @@ Economy mode uses local scripts for the grunt work (reading, testing, checking),
 
 ## Demo: Neonflix
 
-**Neonflix Showcase** is the site built in the real tests: v1 with methodology 08 (Claude, Codex and Antigravity) and v2, improved with methodology 12 (Claude, Antigravity and OpenCode, each with its own helper). It is **plain HTML, CSS and JavaScript**, with no framework, no library and no image files: the 40 covers are drawn by code. The full code is in [`demo/neonflix`](demo/neonflix). Download the folder and open `index.html` in your browser.
+**Neonflix Showcase** is the site built in the real tests: v1 with methodology 08 (Claude, Codex and Antigravity) and v2, improved with methodology 12 (Claude, Antigravity and OpenCode, each with its own helper). It is **plain HTML, CSS and JavaScript**, with no framework, no library and no image files: the 40 covers are drawn by code. **[▶ Open the live demo](https://naoriky-vfx.github.io/BSPA/demo/neonflix/)** · full code in [`demo/neonflix`](demo/neonflix).
 
 <p align="center"><img src="docs/testes/neonflix-inicio.png" alt="Neonflix: neon hero with drawn art and the Top 10 today row" width="100%" /></p>
 
@@ -269,7 +269,7 @@ python bspa.py conectar                                 # check whether Claude, 
 |---|---|
 | [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md) | The full instruction in English. Works on its own. |
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | The same instruction in Portuguese. |
-| [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Visual Selector, works offline. |
+| [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Visual Selector, works offline. [Open it online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
 | [`kit/bspa.py`](kit/bspa.py) | Terminal tool: sugerir, metodo, estado, resumo, contar, conectar, equipe and escritorio. |
 | [`kit/NUCLEO.md`](kit/NUCLEO.md) | Rules shared by all methodologies. |
 | [`kit/CATEGORIAS.md`](kit/CATEGORIAS.md) | The four categories and the agent limits. |

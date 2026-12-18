@@ -111,7 +111,7 @@ O modo econômico usa scripts locais para o trabalho braçal (ler, testar, confe
 
 ## Demonstração: Neonflix
 
-O **Neonflix Vitrine** é o site feito nos testes reais: a v1 pela metodologia 08 (Claude, Codex e Antigravity) e a v2, melhorada pela metodologia 12 (Claude, Antigravity e OpenCode, cada um com o seu ajudante). É **HTML, CSS e JavaScript puro**, sem framework, sem biblioteca e sem nenhuma imagem: as 40 capas são desenhadas por código. O código está completo em [`demo/neonflix`](demo/neonflix). Baixe a pasta e abra o `index.html` no navegador.
+O **Neonflix Vitrine** é o site feito nos testes reais: a v1 pela metodologia 08 (Claude, Codex e Antigravity) e a v2, melhorada pela metodologia 12 (Claude, Antigravity e OpenCode, cada um com o seu ajudante). É **HTML, CSS e JavaScript puro**, sem framework, sem biblioteca e sem nenhuma imagem: as 40 capas são desenhadas por código. **[▶ Abrir a demonstração ao vivo](https://naoriky-vfx.github.io/BSPA/demo/neonflix/)** · código completo em [`demo/neonflix`](demo/neonflix).
 
 <p align="center"><img src="docs/testes/neonflix-inicio.png" alt="Neonflix: destaque do topo com arte em neon e a fileira Top 10 hoje" width="100%" /></p>
 
@@ -272,7 +272,7 @@ python bspa.py conectar --provar                                 # prova real co
 | Arquivo | Para quê |
 |---|---|
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | A instrução completa. Funciona sozinha. Em inglês: [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md). |
-| [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Seletor visual, sem internet. |
+| [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Seletor visual, sem internet. [Abrir online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
 | [`kit/bspa.py`](kit/bspa.py) | Ferramenta de terminal: sugerir, metodo, estado, resumo, contar, conectar, equipe e escritorio. |
 | [`kit/NUCLEO.md`](kit/NUCLEO.md) | Regras que valem em todas as metodologias. |
 | [`kit/CATEGORIAS.md`](kit/CATEGORIAS.md) | As quatro categorias e os tetos de agentes. |
