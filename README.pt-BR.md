@@ -6,6 +6,8 @@
 
 <p align="center"><a href="README.md">English</a> · <b>Português</b></p>
 
+<p align="center"><a href="https://naoriky-vfx.github.io/BSPA/demo/neonflix/"><img alt="Abrir a demonstração ao vivo" src="https://img.shields.io/badge/%E2%96%B6%20Demonstra%C3%A7%C3%A3o%20ao%20vivo-Neonflix%2C%20feito%20por%203%20IAs-FF2BD6?style=for-the-badge" /></a></p>
+
 <p align="center">
   Uma metodologia para construir software com agentes de IA: do site simples ao sistema grande, com IAs de empresas diferentes trabalhando juntas, cada uma com a sua equipe.
 </p>
@@ -20,7 +22,7 @@
 </p>
 
 <p align="center">
-  <b><a href="#o-que-é">O que é</a> · <a href="#testado-de-verdade">Testado de verdade</a> · <a href="#demonstração-neonflix">Demonstração</a> · <a href="#as-doze-metodologias">Metodologias</a> · <a href="#tutorial-passo-a-passo">Tutorial</a> · <a href="#licença">Licença</a></b>
+  <b><a href="#o-que-é">O que é</a> · <a href="#testado-de-verdade">Testado de verdade</a> · <a href="https://naoriky-vfx.github.io/BSPA/demo/neonflix/">▶ Demonstração ao vivo</a> · <a href="#as-doze-metodologias">Metodologias</a> · <a href="#tutorial-passo-a-passo">Tutorial</a> · <a href="#licença">Licença</a></b>
 </p>
 
 ---

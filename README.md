@@ -6,6 +6,8 @@
 
 <p align="center"><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
+<p align="center"><a href="https://naoriky-vfx.github.io/BSPA/demo/neonflix/"><img alt="Open the live demo" src="https://img.shields.io/badge/%E2%96%B6%20Live%20demo-Neonflix%2C%20built%20by%203%20AIs-FF2BD6?style=for-the-badge" /></a></p>
+
 <p align="center">
   A methodology for building software with AI agents: from a simple website to a large system, with AIs from different companies working together, each with its own team.
 </p>
@@ -20,7 +22,7 @@
 </p>
 
 <p align="center">
-  <b><a href="#what-it-is">What it is</a> · <a href="#tested-for-real">Tested for real</a> · <a href="#demo-neonflix">Demo</a> · <a href="#the-twelve-methodologies">Methodologies</a> · <a href="#step-by-step-tutorial">Tutorial</a> · <a href="#license">License</a></b>
+  <b><a href="#what-it-is">What it is</a> · <a href="#tested-for-real">Tested for real</a> · <a href="https://naoriky-vfx.github.io/BSPA/demo/neonflix/">▶ Live demo</a> · <a href="#the-twelve-methodologies">Methodologies</a> · <a href="#step-by-step-tutorial">Tutorial</a> · <a href="#license">License</a></b>
 </p>
 
 ---
