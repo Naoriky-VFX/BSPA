@@ -19,6 +19,8 @@
 - Escritório: robô **azul #4FA3FF com duas antenas** para o OpenCode (equipe t4). Mudado no fonte TypeScript e
   direto no dist compilado (sem node_modules; recompilar precisa de `npm ci`, que baixa pacotes — pedir ok).
   Backup em `escritorio/_backup-1812/`. O escritório fica fora do git.
+- Escritório: desligada a propaganda "Novidade: Habblaud World" (popup de lançamento do habblaud original), no fonte
+  (client/src/ui/world/world-popups.ts) e no dist. O dist é servido com cache de 1 ano: navegador que já abriu precisa de Ctrl+F5.
 - Enxame passou a ser a **13** (README). Ideia do plugin /bspa salva em IDEIAS.md.
 
 ## Próximo
