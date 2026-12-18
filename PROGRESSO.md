@@ -45,6 +45,9 @@
 - OpenCode: a tarefa vai num arquivo anexo (`-f`), porque o opencode.cmd também cortaria na 1ª quebra de linha.
 - `conectar --metodo NN --provar --subagentes`: **teste de prontidão** — cada IA chama 1 ajudante que só responde
   SUB-OK (janelas abertas para o programador ver). 08 provada em 18/12: Claude ✅, Codex ✅, Antigravity ✅.
+  12 provada em 18/12: Claude ✅, Antigravity ✅, OpenCode ✅ (o ajudante do OpenCode também roda no DeepSeek V4.1
+  Flash grátis, custo 0). Na versão 2.5 do OpenCode a ferramenta se chama `subagent` (antes era `task`).
+  Com cada IA provada, 09/10 (Claude+Antigravity) e 11 (sem subagentes) ficam cobertas pelas mesmas provas.
   No Neonflix os ajudantes não apareceram porque a tarefa dizia "se a ferramenta permitir": tem que mandar usar.
 - Regra nova no prompt das multi-IA (`multi_rule` em regras.json/Seletor): líder numa conversa nova; mostrar ao
   programador como vai ficar e o que fica de fora antes de soltar as equipes; no máximo 2 rodadas de print por equipe;

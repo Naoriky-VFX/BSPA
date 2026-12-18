@@ -642,8 +642,8 @@ class _VigiaCodigo:
 
 
 # Ferramenta de subagentes de cada IA (conferido em 18/12): o Codex tem spawn_agent (recurso multi_agent), o
-# Antigravity tem invoke_subagent e o OpenCode tem a ferramenta task.
-FERRAMENTA_SUB = {"codex": "spawn_agent", "antigravity": "invoke_subagent", "opencode": "task"}
+# Antigravity tem invoke_subagent e o OpenCode tem a ferramenta subagent (era task antes da versão 2.5).
+FERRAMENTA_SUB = {"codex": "spawn_agent", "antigravity": "invoke_subagent", "opencode": "subagent"}
 PADRAO_SUB = re.compile(r"spawn_agent|invoke_subagent|collab|subagent|\btask\b", re.I)
 
 
@@ -698,7 +698,7 @@ def _evento_opencode(obj):
         entrada = ((parte.get("state") or {}).get("input") or {})
         alvo = entrada.get("filePath") or entrada.get("path") or entrada.get("command") or entrada.get("url") or                entrada.get("pattern") or ""
         alvo = Path(alvo).name if (entrada.get("filePath") or entrada.get("path")) else str(alvo)
-        if nome.lower() == "task":
+        if nome.lower() in ("task", "subagent"):
             return "🤝", "Chamou ajudante: " + str(entrada.get("description") or entrada.get("prompt") or "")[:200], "subagent"
         classe = "edit" if re.search(r"write|edit|patch", nome, re.I) else                  "run" if re.search(r"bash|shell|command", nome, re.I) else                  "web" if re.search(r"web|fetch|search", nome, re.I) else                  "read" if re.search(r"read|list|glob|grep", nome, re.I) else "other"
         marca = {"edit": "✎", "run": "▶", "web": "⌕", "read": "◇"}.get(classe, "•")
