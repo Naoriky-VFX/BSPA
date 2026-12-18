@@ -1,5 +1,7 @@
 # Metodologia BSPA 5.0 | Guia rápido
 
+Versão em inglês: [README.en.md](README.en.md).
+
 O manual completo está no PDF que acompanha o kit.
 
 ## O que mudou da 4.0 para a 5.0

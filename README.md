@@ -87,7 +87,7 @@ The same test on 12, with OpenCode running the free DeepSeek V4.1 Flash: it call
 
 ### Step 2 · The leader splits the work
 
-Claude writes a **contract** ([CONTRATO.md](demo/neonflix/CONTRATO.md)) stating which files belong to each team, and sends each team a well-defined task ([tasks](demo/neonflix/tarefas)). Each window shows the task it received and the model in use.
+Claude writes a **contract** ([contract](demo/neonflix/CONTRATO.en.md)) stating which files belong to each team, and sends each team a well-defined task ([OpenCode task](demo/neonflix/tarefas/tarefa-opencode.en.md), [Antigravity task](demo/neonflix/tarefas/tarefa-antigravity.en.md)). Each window shows the task it received and the model in use.
 
 <p align="center"><img src="docs/testes/3-equipes-recebem-a-tarefa.png" alt="OpenCode and Antigravity team windows receiving their methodology 12 task, Autonomous Economy category" width="100%" /></p>
 
@@ -101,7 +101,7 @@ Each coordinator sends its helper to do one part. Here OpenCode calls its helper
 
 ### Step 4 · Delivery and review
 
-Each team tests its part, writes what it did in [ENTREGAS.md](demo/neonflix/ENTREGAS.md) and finishes with **exit code 0** and **"helpers called: 1"**. Then Claude merges everything and tests the whole page: 40 cards with drawn covers, Top 10, search, My List and the title window, **0 errors** on desktop and mobile.
+Each team tests its part, writes what it did in the [delivery report](demo/neonflix/ENTREGAS.en.md) and finishes with **exit code 0** and **"helpers called: 1"**. Then Claude merges everything and tests the whole page: 40 cards with drawn covers, Top 10, search, My List and the title window, **0 errors** on desktop and mobile.
 
 <p align="center"><img src="docs/testes/6-equipes-entregam.png" alt="OpenCode and Antigravity finish with exit code 0 and helpers called: 1" width="100%" /></p>
 
@@ -273,11 +273,14 @@ python bspa.py conectar                                 # check whether Claude, 
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | The same instruction in Portuguese. |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Visual Selector, works offline. [Open it online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
 | [`kit/bspa.py`](kit/bspa.py) | Terminal tool: sugerir, metodo, estado, resumo, contar, conectar, equipe and escritorio. |
-| [`kit/NUCLEO.md`](kit/NUCLEO.md) | Rules shared by all methodologies. |
-| [`kit/CATEGORIAS.md`](kit/CATEGORIAS.md) | The four categories and the agent limits. |
-| [`kit/PROJETOS.md`](kit/PROJETOS.md) | The 40 project types with the starting methodology and the reason. |
+| [`kit/README.en.md`](kit/README.en.md) | Quick guide to the kit and every terminal command. |
+| [`kit/NUCLEO.en.md`](kit/NUCLEO.en.md) | Rules shared by all methodologies. |
+| [`kit/CATEGORIAS.en.md`](kit/CATEGORIAS.en.md) | The four categories and the agent limits. |
+| [`kit/PROJETOS.en.md`](kit/PROJETOS.en.md) | The 40 project types with the starting methodology and the reason. |
 | [`kit/projects.en.json`](kit/projects.en.json) | English names and examples of the project types. |
-| [`kit/metodos/`](kit/metodos) | One sheet per methodology (01 to 12). |
+| [`kit/metodos/`](kit/metodos) | One sheet per methodology, 01 to 12 (`NN.en.md` in English). |
+| [`kit/FERRAMENTAS.en.md`](kit/FERRAMENTAS.en.md) | Plugins and resources by subject. |
+| [`kit/CHECKPOINT.modelo.en.md`](kit/CHECKPOINT.modelo.en.md) and [`kit/TAREFA.modelo.en.md`](kit/TAREFA.modelo.en.md) | Templates to resume long projects and delegate tasks. |
 | [`kit/plugins.json`](kit/plugins.json) | 69 plugins with source and key type, for Claude to choose from. |
 | [`docs/GUIDE.md`](docs/GUIDE.md) | Step-by-step guide in English. |
 | [`docs/Familia_BSPA_Metodologias_v5_0.pdf`](docs/Familia_BSPA_Metodologias_v5_0.pdf) | Full manual (Portuguese). |

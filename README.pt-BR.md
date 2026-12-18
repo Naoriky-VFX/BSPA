@@ -276,10 +276,12 @@ python bspa.py conectar --provar                                 # prova real co
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | A instrução completa. Funciona sozinha. Em inglês: [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md). |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Seletor visual, sem internet. [Abrir online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
 | [`kit/bspa.py`](kit/bspa.py) | Ferramenta de terminal: sugerir, metodo, estado, resumo, contar, conectar, equipe e escritorio. |
+| [`kit/LEIA-ME.md`](kit/LEIA-ME.md) | Guia rápido do kit e de todos os comandos do terminal. |
 | [`kit/NUCLEO.md`](kit/NUCLEO.md) | Regras que valem em todas as metodologias. |
 | [`kit/CATEGORIAS.md`](kit/CATEGORIAS.md) | As quatro categorias e os tetos de agentes. |
 | [`kit/PROJETOS.md`](kit/PROJETOS.md) | Os 40 tipos de projeto e a metodologia de partida. |
-| [`kit/metodos/`](kit/metodos) | Uma ficha por metodologia (01 a 12). |
+| [`kit/metodos/`](kit/metodos) | Uma ficha por metodologia, de 01 a 12 (`NN.en.md` em inglês). |
+| [`kit/FERRAMENTAS.md`](kit/FERRAMENTAS.md) | Plugins e recursos por assunto. |
 | [`kit/plugins.json`](kit/plugins.json) | 69 plugins com origem e tipo de chave, para o Claude escolher. |
 | [`kit/CHECKPOINT.modelo.md`](kit/CHECKPOINT.modelo.md) e [`kit/TAREFA.modelo.md`](kit/TAREFA.modelo.md) | Modelos para retomar projetos longos e delegar tarefas. |
 | [`docs/GUIDE.md`](docs/GUIDE.md) | Guia passo a passo em inglês, para quem vem de fora. |

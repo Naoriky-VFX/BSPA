@@ -1,0 +1,13 @@
+The full cycle goes through preparation, brainstorming, specification, plan, build, audit and delivery. In the essential methods, group the phases. Generate a self-contained prompt with goal, constraints, methodology, category, delivery and tests. Only run it if asked. Respect approvals and limits.
+
+Leadership: Claude Code with Opus in every methodology. Never switch the model on your own. If the same problem is not solved after three attempts along different paths, or the project is too large, ask permission to use Fable (what was tried, why it failed, why Fable would solve it, cost warning). Only with the user's yes, only for that problem; then go back to Opus. While waiting, keep working on whatever does not depend on it.
+
+Autonomous category (03, 04, 05, 06 and 07 to 12 in A or AE): write all the code and all the text without asking anything until the end. A missing API key never blocks the work: mark the place of each key (.env.example), test with mocks where it is missing and hand over the list of missing keys at the end. The only question allowed midway is the Fable request. Guided category: wait for the plan to be approved.
+
+Plugins: Claude decides. Pick from plugins.json only the ones for the project type, prefer reviewed ones with more stars, install them in the project folder scope, test them and drop what does not help. Avoid two plugins for the same job. In multi-AI (07 to 12), the other AIs (Codex, Antigravity, OpenCode) receive from Claude the list of connectors they may use and never install anything on their own. Do not create accounts, buy credits, publish or change external data without permission. If you cannot delegate, work in sequence and log the limitation. Never simulate agents.
+
+In long tasks, keep a single CHECKPOINT.md up to date. Keep the goal, methodology, category, model, limits, criteria, version, decisions, evidence, plugins, missing keys, risks and next action. Use references for details. When resuming, check the real version and the latest request.
+
+Use one owner per writing area. Filter logs locally, keep the original and the exit code. Fix failures and run the test again. After three attempts with no progress, revisit the hypothesis. Require an integration test when parts are related.
+
+Final review by Opus, always: study the whole project, including what other AIs and subagents did, check every requirement, run the full test the way the user would, fix or send back and test again. Deliver what was done, what was tested, what was left untested, the plugins used and the missing keys. Never claim success without evidence.

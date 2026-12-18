@@ -204,7 +204,7 @@ projects = [
  ["marketing", "Conteúdo e marketing", "posts, roteiros, campanhas, textos de site", ["01", "03", "06"],
   "Muitas peças parecidas: autonomia econômica no volume.", ["docs", "pesquisa", "video"], "redes sociais, só para publicar"],
  ["outro", "Outro (não está na lista)", "qualquer projeto que dê para dividir em tarefas e conferir", ["01", "04", "05"],
-  "Sem tipo definido: a sugestão vem só do tamanho. A família serve para qualquer projeto.", ["teste"], "as que o projeto pedir"],
+  "Sem tipo definido: a sugestão vem só do tamanho. A Metodologia BSPA serve para qualquer projeto.", ["teste"], "as que o projeto pedir"],
 ]
 
 data = {
@@ -254,3 +254,72 @@ linhas += ["", "Equipes de IAs: onde a tabela indica 07 ou 08 (Claude + Codex + 
 linhas += ["", "Os plugins de cada assunto estão em FERRAMENTAS.md e plugins.json. Quem escolhe e instala é a Claude, líder do projeto."]
 (KIT / "PROJETOS.md").write_text("\n".join(linhas) + "\n", encoding="utf-8")
 print("ok", len(projects), "projetos,", len(topics), "assuntos")
+
+# PROJETOS.en.md (same table in English; names and examples come from projects.en.json)
+EN = {
+ "site": ("Short, visual scope: one agent handles it; guided lets you approve the look first.", "usually none; a hosting account to publish"),
+ "webapp": ("Has rules and data: the seven phases with audit avoid forgotten requirements.", "cloud database, if any"),
+ "saas": ("Many fronts (screens, server, database, billing, security) call for a team with cross-review.", "Stripe, cloud database, hosting, e-mail"),
+ "dashboard": ("The numbers must match the source: the audit checks each indicator.", "access to the data source"),
+ "admin": ("Reads and writes real data: the per-phase record lets you resume without losing anything.", "access to the managed system"),
+ "bot": ("Bridge, brain, memory and panel are separate fronts; 06 builds a team without blowing the quota.", "AI model key (Claude, Gemini, OpenAI), WhatsApp number"),
+ "api": ("Well-defined input and output: one autonomous agent tests each route.", "keys of the integrated services"),
+ "android": ("It must compile and run on the device: the per-phase record helps resume the build.", "developer account only to publish in the store"),
+ "desktop": ("Runs on the user's machine: testing as a real user is the main criterion.", "usually none"),
+ "extensao": ("Depends on the tool's API: official documentation and extension tests.", "marketplace publisher account, only to publish"),
+ "banco": ("Changing data is hard to undo: plan approval and audit before running.", "database access"),
+ "video": ("Batch processing: autonomy with usage control.", "optional: Gemini, OpenAI or ElevenLabs for voice and subtitles"),
+ "docs": ("A visual delivery you want to see first: guided when small, autonomous when large.", "none"),
+ "jogo": ("Art, rules, server and tests are separate fronts.", "none to start"),
+ "manutencao": ("There is code in production already: audit and test before and after.", "the ones the project already uses"),
+ "grande": ("Large volume: several AIs in parallel, Claude in charge and the final review by Opus.", "the ones of each module"),
+ "loja": ("Product, stock, payment and shipping must match: a team with cross-review.", "Stripe or Mercado Pago, shipping, hosting"),
+ "marketplace": ("Many user types and money flowing several ways: many fronts in parallel.", "payment with split payouts, hosting, e-mail"),
+ "crm": ("Customer data and funnel rules: the audit checks each stage.", "e-mail or WhatsApp, if integrated"),
+ "erp": ("Modules that depend on each other: a team and an integrated test.", "the ones of each module (invoicing, bank, e-mail)"),
+ "agenda": ("Time slots and booking conflicts: clear requirements and audit.", "Google Calendar, WhatsApp or e-mail, if integrated"),
+ "cursos": ("Video, payment and the student area are separate fronts.", "payment, video hosting"),
+ "rag": ("Reading, splitting, indexing and answering are separate steps: they pay off with a team.", "AI model and embeddings keys"),
+ "mcp": ("Input and output defined by the protocol: one autonomous agent tests each tool.", "the ones of the connected service"),
+ "ml": ("Expensive experiments: approved plan and controlled usage.", "cloud GPU, if needed"),
+ "voz": ("Voice, brain and phone integration are separate fronts.", "voice (ElevenLabs or OpenAI) and telephony"),
+ "chatsite": ("Closed scope: one agent builds and tests the conversations.", "AI model key"),
+ "coleta": ("Many pages and repetition: autonomy with scripts and controlled usage.", "scraping API or proxy, if the site requires it"),
+ "pipeline": ("Bad data spreads: audit of every step of the flow.", "access to the sources and the destination"),
+ "relatorio": ("The numbers must be checked against the source.", "data access"),
+ "planilha": ("A delivery you want to see: guided when small, autonomous when large.", "Google or Microsoft, if integrated"),
+ "infra": ("It touches what is live: approved plan and tests before and after.", "server or cloud access"),
+ "seguranca": ("Only on your own system and with permission: audit item by item.", "none; access only to your own system"),
+ "migracao": ("Hard to undo: approved plan, backup and data check.", "access to the old and the new system"),
+ "refatoracao": ("Many files with the same goal: a team with separate areas and tests.", "the ones the project already uses"),
+ "iot": ("Software and device must talk: test with the real device.", "device platform account"),
+ "design": ("A look you approve: guided when small; a team when large.", "none"),
+ "pesquisa": ("Sources and conclusions checked, with the date of each piece of information.", "optional: Tavily or Exa"),
+ "marketing": ("Many similar pieces: economy autonomy for the volume.", "social networks, only to publish"),
+ "outro": ("No defined type: the suggestion comes from the size only. The BSPA Methodology works for any project.", "whatever the project needs"),
+}
+TOPICOS_EN = {"web": "Web interface", "dados": "Data and charts", "banco": "Database", "teste": "Tests and review",
+              "android": "Mobile", "busca": "Large codebase", "api": "APIs and services", "pesquisa": "Web research",
+              "video": "Video", "docs": "Documents", "jogo": "Games", "publicar": "Publish and monitor",
+              "pagamento": "Payments", "ia": "AI tests", "economia": "Context and logs", "planejamento": "Automation"}
+nomes_en = json.loads((KIT / "projects.en.json").read_text(encoding="utf-8"))
+num_en = lambda m: f"{m} {methods[int(m)-1]['name'].replace('MULTI-IA', 'MULTI-AI')}"
+falta = [p[0] for p in projects if p[0] not in EN or p[0] not in nomes_en]
+assert not falta, f"faltam em inglês: {falta}"
+linhas = ["# Project types | which methodology to use", "",
+          "Any methodology works for any project. This table is the suggested starting point. "
+          "Project size weighs more than type: when small, the suggestion goes down; when large, it goes up. "
+          "After choosing the methodology, choose the category (Guided, Guided Economy, Autonomous, Autonomous Economy). "
+          "Portuguese version: [PROJETOS.md](PROJETOS.md).", "",
+          "| Project | Examples | Small | Medium | Large | Why | Subjects (plugins) | Typical keys (asked at the end) |",
+          "|---|---|---|---|---|---|---|---|"]
+for p in projects:
+    nome, ex = nomes_en[p[0]][0], nomes_en[p[0]][1]
+    linhas.append(f"| {nome} | {ex} | {num_en(p[3][0])} | {num_en(p[3][1])} | {num_en(p[3][2])} | {EN[p[0]][0]} | "
+                  + ", ".join(TOPICOS_EN[t] for t in p[5]) + f" | {EN[p[0]][1]} |")
+linhas += ["", "AI teams: where the table says 07 or 08 (Claude + Codex + Antigravity), switch to the team you have: "
+           "09 or 10 for Claude + Antigravity, 11 or 12 for Claude + Antigravity + OpenCode. 07, 09 and 11 work without "
+           "subagents; 08, 10 and 12 give each AI its own team of subagents."]
+linhas += ["", "The plugins for each subject are in FERRAMENTAS.en.md and plugins.json. Claude, the project leader, picks and installs them."]
+(KIT / "PROJETOS.en.md").write_text("\n".join(linhas) + "\n", encoding="utf-8")
+print("ok PROJETOS.en.md")
