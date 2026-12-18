@@ -2235,6 +2235,34 @@ def _outras_equipes(contrato, de):
     return [eq for eq in ((contrato or {}).get("areas") or {}) if eq != de]
 
 
+def _tarefa_passada(linhas, t, tarefas):
+    """Se a tarefa parada (ou interrompida pela substituição) foi dividida/passada a outras equipes depois do início dela,
+    devolve {versao, motivo, destinos:[(equipe, estado)]}; senão None."""
+    if t["estado"] == "feita":
+        return None
+    eq, tid = t["equipe"], t.get("tarefa_id")
+    ini = t.get("inicio") or ""
+    achado = None
+    for l in linhas:
+        if l.get("evento") != "dividiu" or l.get("de") != eq:
+            continue
+        if l.get("tarefa_id") is not None and tid is not None and str(l.get("tarefa_id")) != str(tid):
+            continue
+        if ini and (l.get("hora") or "") < ini:
+            continue
+        achado = l
+    if not achado:
+        return None
+    novas = achado.get("novas_tarefas") or {d: f"{tid or 'divisao'}-{d}" for d in (achado.get("afeta") or [])}
+    destinos = []
+    for d, nid in novas.items():
+        st = next((x["estado"] for x in reversed(tarefas) if x["equipe"] == d and str(x.get("tarefa_id")) == str(nid)), None)
+        destinos.append((d, st or "andamento"))
+    det = achado.get("detalhe") or ""
+    motivo = det[det.find("(") + 1:det.find(")")] if "(" in det and ")" in det else tr("dividida", "split")
+    return {"versao": achado.get("contrato_versao"), "motivo": motivo, "destinos": destinos}
+
+
 def _proximo_passo(t, contrato, itens):
     eq, tid = t["equipe"], t.get("tarefa_id") or "N"
     metade = [str(it["n"]) for it in (itens or []) if it["estado"] == "metade"]
@@ -2354,6 +2382,8 @@ def resume_run(args):
     for t in tarefas:
         ultima[t["equipe"]] = t
     paradas = [t for t in paradas if ultima.get(t["equipe"]) is t]
+    # Tarefa já passada adiante (dividir/substituir) só conta se quem assumiu ainda não terminou.
+    paradas = [t for t in paradas if not (lambda p: p and all(st == "feita" for _, st in p["destinos"]))(_tarefa_passada(linhas, t, tarefas))]
     # Alertas de cota das últimas 6 h (o último de cada IA).
     ult_alerta = {}
     for a in _ler_alertas(pasta, 200):
@@ -2415,6 +2445,13 @@ def resume_run(args):
         print()
         print(tr(f"Equipe {eq}", f"Team {eq}"))
         for t in lista[-5:]:
+            passada = _tarefa_passada(linhas, t, tarefas)
+            if passada:
+                print(tr(f"  Tarefa {t.get('tarefa_id') or '-'}: PASSADA ADIANTE ({passada['motivo']}, contrato v{passada['versao']}) · "
+                         + "; ".join(f"{eq}: {rotulo[st]}" for eq, st in passada["destinos"]),
+                         f"  Task {t.get('tarefa_id') or '-'}: HANDED OVER ({passada['motivo']}, contract v{passada['versao']}) · "
+                         + "; ".join(f"{eq}: {rotulo[st]}" for eq, st in passada["destinos"])))
+                continue
             extra = ""
             if t["estado"] == "parada":
                 extra = " · " + tr("motivo: ", "reason: ") + _motivo_txt(t["motivo"])
@@ -2427,6 +2464,13 @@ def resume_run(args):
             print(tr(f"  Tarefa {t.get('tarefa_id') or '-'}{papel}: {rotulo[t['estado']]}{extra}",
                      f"  Task {t.get('tarefa_id') or '-'}{papel}: {rotulo[t['estado']]}{extra}"))
         t = lista[-1]
+        passada = _tarefa_passada(linhas, t, tarefas)
+        if passada:
+            todas = all(st == "feita" for _, st in passada["destinos"])
+            print(tr("    próximo: ", "    next: ") + (tr("nada: quem assumiu terminou; entra na revisão final do líder.",
+                                                          "nothing: whoever took over finished; goes to the leader's final review.")
+                  if todas else tr("acompanhar quem assumiu (veja as equipes abaixo).", "follow whoever took over (see the teams below).")))
+            continue
         dados = _ler_itens(pasta, eq)
         itens = dados["itens"] if dados and (not dados.get("tarefa_id") or str(dados.get("tarefa_id")) == str(t.get("tarefa_id"))) else None
         if itens:
@@ -2629,10 +2673,15 @@ def split_run(args):
         return 0
     c["areas"] = novas
     resumo = "; ".join(f"{eq}: " + ", ".join(a for g in destino[eq] for a in g["arquivos"]) for eq in para if destino[eq])
-    motivo = _motivo_txt(t["motivo"]) if t and t["estado"] == "parada" else tr("parada", "stopped")
+    if getattr(args, "motivo", None):
+        motivo = args.motivo
+    else:
+        motivo = _motivo_txt(t["motivo"]) if t and t["estado"] == "parada" else tr("parada", "stopped")
     versao = _mudar_contrato(pasta, c, tr(f"divisão da parte de {de} ({motivo}): {resumo}",
                                           f"split of {de}'s part ({motivo}): {resumo}"),
-                             [eq for eq in para if destino[eq]], evento="dividiu", de=de)
+                             [eq for eq in para if destino[eq]], evento="dividiu", de=de,
+                             tarefa_id=(t or {}).get("tarefa_id"),
+                             novas_tarefas={eq: f"{(t or {}).get('tarefa_id') or 'divisao'}-{eq}" for eq in para if destino[eq]})
     pasta_t = pasta / PASTA_BSPA / "tarefas"
     pasta_t.mkdir(parents=True, exist_ok=True)
     print()
@@ -3522,7 +3571,7 @@ def _aplicar_divisao(pasta, de, para, aplicar, trabalhando, args):
                  f"{de} is still working: let it finish the current item (or stop it) and run again. Nothing changed."))
         return 0
     ns = argparse.Namespace(pasta=str(pasta), de=de, para=",".join(para), aplicar=aplicar, modo=None, cota=None,
-                            forcar=True)
+                            forcar=True, motivo=tr("cota", "quota"))
     return split_run(ns)
 
 

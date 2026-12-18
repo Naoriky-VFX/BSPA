@@ -38,7 +38,13 @@ button { cursor: pointer; }
     linear-gradient(90deg, rgba(7, 6, 13, .96) 0%, rgba(7, 6, 13, .78) 42%, rgba(7, 6, 13, .1) 100%),
     linear-gradient(135deg, var(--c1, #00f0ff), var(--c2, #ff2bd6));
   transition: background .6s ease;
+  overflow: hidden;
 }
+.destaque__backdrop {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center 22%;
+}
+.destaque--com-fundo .destaque__arte { display: none; }
 .destaque__texto { align-self: center; padding: clamp(1.25rem, 4vw, 3rem); max-width: 40rem; }
 .destaque__selo { display: inline-block; margin-bottom: .75rem; font-size: .85rem; }
 .destaque__titulo { margin: 0 0 .5rem; font-size: clamp(2rem, 5vw, 3.75rem); line-height: 1.02; }

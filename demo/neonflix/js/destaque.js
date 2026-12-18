@@ -12,8 +12,19 @@
   var reduzir = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var atual = 0, relogio = null, pausado = false;
 
-  function nota(n) { return '★ ' + Number(n).toFixed(1).replace('.', ','); }
+  function nota(n) { return '★ ' + Number(n || 0).toFixed(1).replace('.', ','); }
   function extra(o) { return o.duracao ? o.duracao : (o.temporadas ? o.temporadas + (o.temporadas > 1 ? ' temporadas' : ' temporada') : ''); }
+  function urlImagem(u) {
+    if (typeof u !== 'string') return '';
+    var s = u.trim();
+    if (!s || /^(javascript|vbscript):/i.test(s) || /^data:(?!image\/)/i.test(s)) return '';
+    return s;
+  }
+  function urlLink(u) {
+    if (typeof u !== 'string') return '';
+    var s = u.trim();
+    return /^https?:\/\//i.test(s) ? s : '';
+  }
   // Arte do destaque: céu de anéis e grade em perspectiva nas cores da obra, gerada pelo id (sempre a mesma por obra).
   function arte(o) {
     var c1 = N.esc(o.cores && o.cores[0] || '#00f0ff'), c2 = N.esc(o.cores && o.cores[1] || '#ff2bd6');
@@ -32,7 +43,12 @@
 
   function montar() {
     var o = lista[atual], e = N.esc;
-    var chips = [N.tipoNome[o.tipo] || o.tipo, o.ano, o.classificacao ? o.classificacao + ' anos' : '', extra(o)]
+    var c1 = o.cores && o.cores[0] || '#00f0ff';
+    var c2 = o.cores && o.cores[1] || '#ff2bd6';
+    var fundo = urlImagem(o.fundo);
+    var tmdb = urlLink(o.tmdb);
+    var classif = o.classificacao ? (o.classificacao === 'L' ? 'Livre' : o.classificacao + ' anos') : '';
+    var chips = [N.tipoNome[o.tipo] || o.tipo, o.ano, classif, extra(o)]
       .concat((o.generos || []).slice(0, 2)).filter(Boolean)
       .map(function (t) { return '<span class="chip">' + e(t) + '</span>'; }).join('');
     var pontos = lista.length > 1 ? '<div class="destaque__pontos">' + lista.map(function (x, i) {
@@ -41,8 +57,10 @@
     }).join('') + '</div>' : '';
     var ativo = naLista(o);
     alvo.innerHTML =
-      '<article class="destaque" style="--c1:' + e(o.cores && o.cores[0]) + ';--c2:' + e(o.cores && o.cores[1]) + '">' +
-        '<div class="destaque__fundo"></div>' +
+      '<article class="destaque' + (fundo ? ' destaque--com-fundo' : '') + '" style="--c1:' + e(c1) + ';--c2:' + e(c2) + '">' +
+        '<div class="destaque__fundo">' +
+          (fundo ? '<img class="destaque__backdrop" src="' + e(fundo) + '" alt="" decoding="async">' : '') +
+        '</div>' +
         '<div class="destaque__texto">' +
           '<span class="destaque__selo chip">' + (o.top10 ? 'Top ' + e(o.top10) + ' hoje' : 'Em destaque') + '</span>' +
           '<h2 class="destaque__titulo glitch" data-text="' + e(o.titulo) + '">' + e(o.titulo) + '</h2>' +
@@ -53,6 +71,7 @@
             '<button type="button" class="btn btn--primario" data-acao="ver">Ver detalhes</button>' +
             '<button type="button" class="btn btn--lista' + (ativo ? ' is-ativo' : '') + '" data-acao="lista" aria-pressed="' + ativo + '">' +
               (ativo ? '✓ Na Minha Lista' : '+ Minha Lista') + '</button>' +
+            (tmdb ? '<a class="btn btn--tmdb" href="' + e(tmdb) + '" target="_blank" rel="noopener noreferrer">Ver no TMDB</a>' : '') +
           '</div>' +
         '</div>' +
         '<div class="destaque__arte" aria-hidden="true">' + arte(o) + '</div>' +
@@ -66,6 +85,14 @@
     if (reduzir || lista.length < 2) return;
     relogio = setInterval(function () { if (!pausado && !document.hidden) ir(atual + 1); }, 8000);
   }
+
+  alvo.addEventListener('error', function (ev) {
+    var img = ev.target;
+    if (!img || img.tagName !== 'IMG' || !img.classList.contains('destaque__backdrop')) return;
+    var art = img.closest('.destaque');
+    if (img.parentNode) img.parentNode.removeChild(img);
+    if (art) art.classList.remove('destaque--com-fundo');
+  }, true);
 
   alvo.addEventListener('click', function (ev) {
     var b = ev.target.closest('button');

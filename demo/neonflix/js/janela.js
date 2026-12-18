@@ -6,11 +6,23 @@
   var obraAtual = null;
   var voltarFoco = null;
   var navIds = [];
+  var iniciado = false;
 
   function esc(t) {
     return N.esc ? N.esc(t) : String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  }
+  function urlImagem(u) {
+    if (typeof u !== 'string') return '';
+    var s = u.trim();
+    if (!s || /^(javascript|vbscript):/i.test(s) || /^data:(?!image\/)/i.test(s)) return '';
+    return s;
+  }
+  function urlLink(u) {
+    if (typeof u !== 'string') return '';
+    var s = u.trim();
+    return /^https?:\/\//i.test(s) ? s : '';
   }
   function notaTxt(n) { return (Number(n) || 0).toFixed(1).replace('.', ','); }
   function coresStyle(o) {
@@ -86,6 +98,18 @@
     if (f && typeof f.focus === 'function' && document.contains(f)) f.focus();
   }
 
+  function capaCardPequeno(x) {
+    var titulo = esc(x.titulo);
+    var url = urlImagem(x.capa);
+    if (url) {
+      return '<span class="card__capa card__capa--poster" style="' + coresStyle(x) + '">' +
+        '<img class="card__poster" src="' + esc(url) + '" alt="' + titulo + '" loading="lazy" decoding="async">' +
+        '<span class="card__capa-titulo" aria-hidden="true">' + titulo + '</span>' +
+        '</span>';
+    }
+    return '<span class="card__capa" style="' + coresStyle(x) + '"><span class="card__capa-titulo" aria-hidden="true">' + titulo + '</span></span>';
+  }
+
   function montar(o) {
     var chips = ['<span class="chip">' + esc(N.tipoNome ? N.tipoNome[o.tipo] || o.tipo : o.tipo) + '</span>'];
     if (o.ano) chips.push('<span class="chip">' + esc(o.ano) + '</span>');
@@ -95,30 +119,48 @@
     (o.generos || []).forEach(function (g) { chips.push('<span class="chip">' + esc(g) + '</span>'); });
     if (o.top10) chips.push('<span class="chip chip--top">TOP ' + esc(o.top10) + ' hoje</span>');
     var nota = Math.max(0, Math.min(10, Number(o.nota) || 0));
+    var fundo = urlImagem(o.fundo);
+    var capa = urlImagem(o.capa);
+    var tmdb = urlLink(o.tmdb);
 
     var pr = parecidos(o).map(function (x) {
       return '<button type="button" class="card card--pequeno" data-id="' + esc(x.id) + '" aria-label="Abrir ' + esc(x.titulo) + '">' +
-        '<span class="card__capa" style="' + coresStyle(x) + '"><span class="card__titulo">' + esc(x.titulo) + '</span></span>' +
+        capaCardPequeno(x) +
+        '<span class="card__titulo">' + esc(x.titulo) + '</span>' +
         '<span class="card__meta">' + esc(x.ano) + ' · <span class="card__nota">★ ' + notaTxt(x.nota) + '</span></span></button>';
     }).join('');
 
+    var posterHtml = capa
+      ? '<div class="janela__poster-wrap"><img class="janela__poster" src="' + esc(capa) + '" alt="' + esc(o.titulo) + '" loading="lazy" decoding="async"></div>'
+      : '';
+
     raiz.innerHTML =
       '<div class="janela__fundo" data-fechar="1"></div>' +
-      '<div class="janela__painel vidro" role="dialog" aria-modal="true" aria-labelledby="janela-titulo">' +
+      '<div class="janela__painel vidro" role="dialog" aria-modal="true" aria-labelledby="janela-titulo" style="' + coresStyle(o) + '">' +
         '<button type="button" class="btn janela__fechar" aria-label="Fechar">×</button>' +
-        '<div class="janela__capa" style="' + coresStyle(o) + '"><div class="janela__arte"></div><span class="janela__capa-titulo">' + esc(o.titulo) + '</span></div>' +
+        '<div class="janela__capa' + (fundo ? ' janela__capa--fundo' : '') + '" style="' + coresStyle(o) + '">' +
+          (fundo ? '<img class="janela__backdrop" src="' + esc(fundo) + '" alt="" decoding="async">' : '') +
+          '<div class="janela__arte"></div>' +
+          (fundo ? '' : '<span class="janela__capa-titulo">' + esc(o.titulo) + '</span>') +
+        '</div>' +
         '<div class="janela__corpo">' +
-          '<h2 id="janela-titulo">' + esc(o.titulo) + '</h2>' +
-          (o.tagline ? '<p class="janela__tagline" style="font-style:italic">' + esc(o.tagline) + '</p>' : '') +
-          '<div class="janela__chips">' + chips.join('') + '</div>' +
-          '<p class="card__nota">★ ' + notaTxt(o.nota) + '</p>' +
-          '<div class="janela__barra" role="img" aria-label="Nota ' + notaTxt(o.nota) + ' de 10" style="display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden"><span style="display:block;height:100%;width:' + (nota * 10) + '%;background:linear-gradient(90deg,var(--c1),var(--c2))"></span></div>' +
-          '<p class="janela__sinopse">' + esc(o.sinopse) + '</p>' +
-          '<div class="janela__acoes">' +
-            '<button type="button" class="btn btn--primario janela__trailer">▶ Assistir trailer</button>' +
-            '<button type="button" class="btn btn--lista" aria-pressed="false">+ Minha Lista</button>' +
+          '<div class="janela__detalhes' + (capa ? ' janela__detalhes--com-poster' : '') + '">' +
+            posterHtml +
+            '<div class="janela__info">' +
+              '<h2 id="janela-titulo">' + esc(o.titulo) + '</h2>' +
+              (o.tagline ? '<p class="janela__tagline" style="font-style:italic">' + esc(o.tagline) + '</p>' : '') +
+              '<div class="janela__chips">' + chips.join('') + '</div>' +
+              '<p class="card__nota">★ ' + notaTxt(o.nota) + '</p>' +
+              '<div class="janela__barra" role="img" aria-label="Nota ' + notaTxt(o.nota) + ' de 10" style="display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden"><span style="display:block;height:100%;width:' + (nota * 10) + '%;background:linear-gradient(90deg,var(--c1),var(--c2))"></span></div>' +
+              '<p class="janela__sinopse">' + esc(o.sinopse) + '</p>' +
+              '<div class="janela__acoes">' +
+                '<button type="button" class="btn btn--primario janela__trailer">▶ Assistir trailer</button>' +
+                '<button type="button" class="btn btn--lista" aria-pressed="false">+ Minha Lista</button>' +
+                (tmdb ? '<a class="btn btn--tmdb" href="' + esc(tmdb) + '" target="_blank" rel="noopener noreferrer">Ver no TMDB</a>' : '') +
+              '</div>' +
+              '<p class="janela__aviso" role="status" hidden>Trailer fictício: esta vitrine é uma demonstração.</p>' +
+            '</div>' +
           '</div>' +
-          '<p class="janela__aviso" role="status" hidden>Trailer fictício: esta vitrine é uma demonstração.</p>' +
           (pr ? '<section class="janela__parecidos" aria-label="Parecidos"><h3>Parecidos</h3><div class="janela__trilho">' + pr + '</div></section>' : '') +
         '</div>' +
       '</div>';
@@ -128,6 +170,7 @@
   function abrir(id, manterNav) {
     var o = N.obra ? N.obra(id) : null;
     if (!o) return;
+    if (!iniciado) iniciar();
     if (manterNav !== true || navIds.indexOf(o.id) < 0) {
       navIds = [o.id].concat(parecidos(o).map(function (x) { return x.id; }));
     }
@@ -145,8 +188,35 @@
   }
 
   function iniciar() {
+    if (iniciado) return;
     raiz = document.getElementById('janela');
     if (!raiz) return;
+    iniciado = true;
+    raiz.addEventListener('error', function (e) {
+      var img = e.target;
+      if (!img || img.tagName !== 'IMG') return;
+      if (img.classList.contains('janela__backdrop')) {
+        var capaTopo = img.closest('.janela__capa');
+        if (img.parentNode) img.parentNode.removeChild(img);
+        if (capaTopo) capaTopo.classList.remove('janela__capa--fundo');
+        return;
+      }
+      if (img.classList.contains('janela__poster')) {
+        var wrap = img.closest('.janela__poster-wrap');
+        var det = img.closest('.janela__detalhes');
+        if (wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        if (det) det.classList.remove('janela__detalhes--com-poster');
+        return;
+      }
+      if (img.classList.contains('card__poster')) {
+        var cardCapa = img.closest('.card__capa');
+        if (img.parentNode) img.parentNode.removeChild(img);
+        if (cardCapa) {
+          cardCapa.classList.remove('card__capa--poster');
+          if (typeof N.decorarCapa === 'function') N.decorarCapa(cardCapa);
+        }
+      }
+    }, true);
     raiz.addEventListener('click', function (e) {
       var alvo = e.target;
       if (!alvo || !alvo.closest) return;

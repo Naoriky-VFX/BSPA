@@ -1708,6 +1708,9 @@
 
   function decorarCapa(capa) {
     if (!capa || capa.nodeType !== 1) return;
+    if (capa.classList.contains('card__capa--poster') && capa.querySelector('img.card__poster')) {
+      return;
+    }
     var card = capa.closest ? capa.closest('.card') : null;
     var id = card ? (card.getAttribute('data-id') || '') : '';
     var chaveId = id || ('capa:' + (capa.textContent || '').trim().slice(0, 40));
@@ -1776,6 +1779,19 @@
     registrarAlvoObservacao('catalogo');
     registrarAlvoObservacao('janela');
   }
+
+  window.Neonflix = window.Neonflix || {};
+  window.Neonflix.decorarCapa = decorarCapa;
+
+  document.addEventListener('error', function (e) {
+    var alvo = e.target;
+    if (!alvo || alvo.tagName !== 'IMG' || !alvo.classList.contains('card__poster')) return;
+    var capa = alvo.closest ? alvo.closest('.card__capa') : null;
+    if (alvo.parentNode) alvo.parentNode.removeChild(alvo);
+    if (!capa) return;
+    capa.classList.remove('card__capa--poster');
+    decorarCapa(capa);
+  }, true);
 
   iniciarCapas();
   if (document.readyState === 'loading') {
