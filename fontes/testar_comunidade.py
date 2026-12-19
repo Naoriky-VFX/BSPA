@@ -93,6 +93,16 @@ def main():
         rc, out = equipe(pasta, "codex", "--tarefa-id", "t-cota2", "--teto-cota", "10",
                          cenario=[{"rate_limits": rl2}, {"fala": "terminei"}])
         confere("abaixo do teto: termina normal", rc == 0 and "pontos de cota (teto" not in out, out[-400:])
+        # Duas janelas: a da semana começa mais cheia (30%) e a de 5h (5%) sobe 20 pontos; a conta é por janela.
+        cotas2 = {"codex": {"rate_limits": {"primary": {"used_percent": 5, "window_minutes": 300, "resets_in_seconds": 7200},
+                                            "secondary": {"used_percent": 30, "window_minutes": 10080, "resets_in_seconds": 400000}},
+                            "hora": "2026-12-19T12:00:00-03:00"}}
+        (pasta / ".bspa" / "cotas.json").write_text(json.dumps(cotas2), encoding="utf-8")
+        rl3 = {"primary": {"used_percent": 25, "window_minutes": 300, "resets_in_seconds": 7000},
+               "secondary": {"used_percent": 31, "window_minutes": 10080, "resets_in_seconds": 399000}}
+        rc, out = equipe(pasta, "codex", "--tarefa-id", "t-cota4", "--teto-cota", "10",
+                         cenario=[{"rate_limits": rl3}, {"dorme": 3}, {"fala": "não devia chegar aqui"}])
+        confere("conta por janela: a de 5h subiu 20 pontos e encerra", rc == 1 and "gastou 20 pontos" in out, out[-500:])
         rc, out = equipe(pasta, "opencode", "--tarefa-id", "t-cota3", "--teto-cota", "10", cenario=[{"fala": "ok"}])
         confere("IA sem cota informada: avisa e segue só com o teto de tempo", rc == 0 and "não é informada" in out, out[-400:])
 
@@ -102,7 +112,9 @@ def main():
         (pasta / "backend" / "server.js").write_text("import { Pedido } from './tipos.js';\n", encoding="utf-8")
         (pasta / "frontend" / "app.js").write_text("import { Pedido } from '../backend/tipos.js';\n", encoding="utf-8")
         (pasta / "frontend" / "estilo.css").write_text("body{}\n", encoding="utf-8")
-        (pasta / "frontend" / "index.html").write_text('<link href="estilo.css"><script src="app.js"></script>\n', encoding="utf-8")
+        # A página só CARREGA o server.js do backend: isso é ligação da página, não arquivo compartilhado (caso do Neonflix real).
+        (pasta / "frontend" / "index.html").write_text('<link href="estilo.css"><script src="app.js"></script>'
+                                                       '<script src="../backend/server.js"></script>\n', encoding="utf-8")
         antes = hashlib.sha1((pasta / "backend" / "tipos.js").read_bytes()).hexdigest()
         rc, out = rodar("contrato", "compartilhados", "--pasta", pasta)
         confere("acha o arquivo do backend usado pelo frontend (e só ele)", rc == 0 and "backend/tipos.js" in out

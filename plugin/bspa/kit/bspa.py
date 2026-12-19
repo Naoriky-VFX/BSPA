@@ -927,6 +927,8 @@ def team_run(args):
         esperar_enter("\nEnter para fechar.")
         return 1
     pct_inicio = medida.get("pct")
+    # Cada janela (5h, semana) é comparada com ela mesma: a mais cheia pode trocar no meio da rodada.
+    janelas_inicio = {j.get("janela"): j["pct"] for j in (medida.get("janelas") or []) if j.get("pct") is not None}
     if teto_cota and pct_inicio is None:
         _linha("cinza", "·", tr(f"Teto de cota de {teto_cota:g} pontos pedido, mas a cota do {args.ia} não é informada: vale só o teto de tempo.",
                                 f"Quota cap of {teto_cota:g} points requested, but {args.ia} does not report its quota: only the time cap applies."))
@@ -1060,9 +1062,15 @@ def team_run(args):
     threading.Thread(target=ler_saida, daemon=True).start()
     def passou_teto_cota(m):
         """A rodada já gastou mais pontos de cota que o teto da equipe? (só compara medidas com número)"""
-        if not teto_cota or pct_inicio is None or (m or {}).get("pct") is None:
-            return False
-        return m["pct"] - pct_inicio >= teto_cota
+        return bool(teto_cota) and gasto_cota(m) >= teto_cota
+
+    def gasto_cota(m):
+        """Maior subida de uma mesma janela desde o início da rodada (janela que reiniciou não conta)."""
+        if not janelas_inicio:
+            return 0.0
+        subidas = [j["pct"] - janelas_inicio[j.get("janela")] for j in ((m or {}).get("janelas") or [])
+                   if j.get("pct") is not None and j.get("janela") in janelas_inicio]
+        return max([0.0] + subidas)
 
     ultimo_sinal = ultimo_vivo = inicio
     intervalo_vivo = min(60.0, silencio_seg / 3)
@@ -1111,8 +1119,8 @@ def team_run(args):
                 _alertar(pasta, m_agora, contrato, args.porta, escritorio=not args.simulador)
                 if passou_teto_cota(m_agora):
                     motivo_fim = "teto de cota"
-                    _linha("erro", "⏱", tr(f"{nome} gastou {m_agora['pct'] - pct_inicio:g} pontos de cota (teto {teto_cota:g}): encerrando e liberando a tarefa.",
-                                           f"{nome} spent {m_agora['pct'] - pct_inicio:g} quota points (cap {teto_cota:g}): stopping and freeing the task."))
+                    _linha("erro", "⏱", tr(f"{nome} gastou {gasto_cota(m_agora):g} pontos de cota (teto {teto_cota:g}): encerrando e liberando a tarefa.",
+                                           f"{nome} spent {gasto_cota(m_agora):g} quota points (cap {teto_cota:g}): stopping and freeing the task."))
                     _encerrar(proc)
                     break
         if agora - ultimo_sinal > silencio_seg:
@@ -1157,8 +1165,8 @@ def team_run(args):
                 _alertar(pasta, m_agora, contrato, args.porta, escritorio=not args.simulador)
                 if passou_teto_cota(m_agora):
                     motivo_fim = "teto de cota"
-                    _linha("erro", "⏱", tr(f"{nome} gastou {m_agora['pct'] - pct_inicio:g} pontos de cota (teto {teto_cota:g}): encerrando e liberando a tarefa.",
-                                           f"{nome} spent {m_agora['pct'] - pct_inicio:g} quota points (cap {teto_cota:g}): stopping and freeing the task."))
+                    _linha("erro", "⏱", tr(f"{nome} gastou {gasto_cota(m_agora):g} pontos de cota (teto {teto_cota:g}): encerrando e liberando a tarefa.",
+                                           f"{nome} spent {gasto_cota(m_agora):g} quota points (cap {teto_cota:g}): stopping and freeing the task."))
                     _encerrar(proc)
                     break
         achado = traduzir(obj)
@@ -1561,8 +1569,9 @@ def return_run(args):
 
 
 # ---- compartilhados: arquivo de uma equipe usado por outra vai para contratos/ sem edição (19/12, sugestão do OBSIDIAN)
-_REF_RE = re.compile(r"""(?:\bimport\b[^'"\n;]*?|\brequire\s*\(\s*|\bimport\s*\(\s*|@import\s+(?:url\(\s*)?|\bfrom\s+)['"]([^'"\n]+)['"]"""
-                     r"""|(?:\bhref|\bsrc)\s*=\s*['"]?([^'"\s>]+)|\burl\(\s*['"]?([^'"\s)]+)""")
+# Só conta o código que IMPORTA o arquivo (import, require, @import, from). Página que só carrega um arquivo com
+# <script src> ou <link href> não conta: é a ligação da página, não um arquivo compartilhado (visto no Neonflix real).
+_REF_RE = re.compile(r"""(?:\bimport\b[^'"\n;]*?|\brequire\s*\(\s*|\bimport\s*\(\s*|@import\s+(?:url\(\s*)?|\bfrom\s+)['"]([^'"\n]+)['"]""")
 _PY_RE = re.compile(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))", re.M)
 _EXTS_REF = ("", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".vue", ".svelte", ".css", ".scss", ".json", ".py",
              "/index.js", "/index.ts", "/index.tsx", "/__init__.py")
