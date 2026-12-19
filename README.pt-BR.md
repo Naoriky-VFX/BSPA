@@ -131,7 +131,7 @@ O modo econômico usa scripts locais para o trabalho braçal (ler, testar, confe
 
 Ideias que vieram da comunidade (comentários no dev.to) e de uma queda de energia no meio dos testes. Tudo fica na pasta `.bspa/` do projeto e foi testado com as IAs reais ([relatório](docs/RELATORIO-TESTES.md)).
 
-- **Contrato em arquivo.** `contrato criar --metodo 08 --categoria AE` grava de quem é cada pasta e arquivo. Tipos e esquemas usados por mais de uma equipe ficam em `contratos/`, que só o líder muda. `contrato mudar` sobe a versão e avisa quem é afetado.
+- **Contrato em arquivo.** `contrato criar --metodo 08 --categoria AE` grava de quem é cada pasta e arquivo. Tipos e esquemas usados por mais de uma equipe ficam em `contratos/`, que só o líder muda. `contrato mudar` sobe a versão e avisa quem é afetado (a lista de equipes afetadas é obrigatória). Arquivos gerais, como `package.json` e o CSS global, ficam na área do líder, e `contrato compartilhados` aponta o que uma equipe usa da outra para ir para `contratos/` sem edição.
 - **Trava de escrita.** Se uma equipe edita um arquivo fora da sua área, o kit desfaz na hora e grava "barrado" no registro.
 - **Registro.** `.bspa/registro.jsonl` só recebe linhas novas: quem reservou, sinal de vida, barrado, feita, liberada e o motivo.
 - **Recuperação.** `retomar` diz por que o trabalho parou (energia, internet, cota ou queda) e o que cada equipe já fez, deixou pela metade ou nem começou. O que está gravado em arquivo não se perde.

@@ -842,7 +842,8 @@ def team_run(args):
                "--tarefa", args.tarefa, "--titulo", args.titulo or "", "--aqui"]
         for opcao, valor in (("--porta", args.porta), ("--modelo", args.modelo), ("--ajudantes", args.ajudantes),
                              ("--resultado", args.resultado), ("--tarefa-id", args.tarefa_id),
-                             ("--silencio", args.silencio), ("--teto-min", args.teto_min), ("--simulador", args.simulador),
+                             ("--silencio", args.silencio), ("--teto-min", args.teto_min), ("--teto-cota", getattr(args, "teto_cota", None)),
+                             ("--simulador", args.simulador),
                              ("--foto-seg", getattr(args, "foto_seg", None)), ("--cota-seg", getattr(args, "cota_seg", None))):
             if valor is not None and valor != "":
                 cmd += [opcao, str(valor)]
@@ -883,6 +884,10 @@ def team_run(args):
     silencio_seg = 60 * float(args.silencio or (contrato or {}).get("silencio_min") or SILENCIO_PADRAO)
     teto_min = args.teto_min if args.teto_min is not None else ((contrato or {}).get("teto_min") or {}).get(args.ia) or 0
     teto_seg = 60 * float(teto_min) if teto_min else None
+    # Teto de cota (19/12, sugestão do OBSIDIAN no dev.to): quantos pontos da cota (%) uma rodada desta equipe pode gastar.
+    # 0 = sem teto. Só vale onde a IA informa a cota (Codex e Antigravity); o OpenCode grátis não informa.
+    teto_cota = args.teto_cota if getattr(args, "teto_cota", None) is not None else         ((contrato or {}).get("teto_cota") or {}).get(args.ia) or 0
+    teto_cota = float(teto_cota or 0)
     tid = str(args.tarefa_id) if args.tarefa_id not in (None, "") else None
     if tid:
         atual = _estado_tarefas(_ler_registro(pasta)).get(tid)
@@ -891,6 +896,12 @@ def team_run(args):
                                 f"{(atual.get('parado_seg') or 0) / 60:.0f} min). Veja: python bspa.py tarefas --pasta .")
             esperar_enter("\nEnter para fechar.")
             return 1
+    devolucao = _devolucao_pendente(pasta, tid)
+    if devolucao:
+        tarefa += "\n\n" + tr("ESTA TAREFA VOLTOU DA REVISÃO FINAL. Corrija só o que está abaixo (o mesmo texto está em "
+                               f".bspa/devolucoes/{_nome_seguro(tid)}.md); não refaça o resto:",
+                               "THIS TASK CAME BACK FROM THE FINAL REVIEW. Fix only what is below (the same text is in "
+                               f".bspa/devolucoes/{_nome_seguro(tid)}.md); do not redo the rest:") + "\n" + devolucao + "\n"
     if args.ajudantes:
         tarefa += _pedido_ajudantes(args.ia, args.ajudantes)
     area = None
@@ -915,6 +926,10 @@ def team_run(args):
                                f"python bspa.py substituir --pasta . --equipe {args.ia} (or --ignorar-cota)."))
         esperar_enter("\nEnter para fechar.")
         return 1
+    pct_inicio = medida.get("pct")
+    if teto_cota and pct_inicio is None:
+        _linha("cinza", "·", tr(f"Teto de cota de {teto_cota:g} pontos pedido, mas a cota do {args.ia} não é informada: vale só o teto de tempo.",
+                                f"Quota cap of {teto_cota:g} points requested, but {args.ia} does not report its quota: only the time cap applies."))
     sessao = f"{args.ia}:{pasta.name}:{int(time.time())}"
     print(f"{COR[equipe]}━━━ BSPA · {titulo} ({nome}) ━━━{COR['fim']}")
     _linha("cinza", "📁", pasta)
@@ -925,7 +940,8 @@ def team_run(args):
         _linha("erro", "🔓", f"O contrato não tem área para '{args.ia}': trava de escrita desligada para esta equipe.")
     else:
         _linha("cinza", "🔒", f"Área: {', '.join(area) or '(nenhuma)'} | contrato v{contrato.get('versao', 1)} | "
-                             f"silêncio máx. {silencio_seg / 60:g} min" + (f" | teto {teto_seg / 60:g} min" if teto_seg else ""))
+                             f"silêncio máx. {silencio_seg / 60:g} min" + (f" | teto {teto_seg / 60:g} min" if teto_seg else "") +
+                             (f" | teto de cota {teto_cota:g} pontos (início {pct_inicio:g}%)" if teto_cota and pct_inicio is not None else ""))
     print()
     if args.simulador:
         # Teste local sem IA (não gasta cota): um script imita os eventos da IA escolhida.
@@ -980,8 +996,20 @@ def team_run(args):
     if trava and trava.incompleta:
         _linha("erro", "!", "Pasta com arquivos demais: a trava guardou só os primeiros 20000.")
     hora_inicio = _hora()
+    # O prompt inteiro desta rodada (tarefa + área + avisos) fica guardado, junto com a IA, o modelo e a versão que já
+    # vão no registro (19/12, sugestão do OBSIDIAN): quando algo quebra, dá para saber exatamente o que cada equipe recebeu.
+    prompt_rel = None
+    try:
+        pasta_p = pasta / PASTA_BSPA / "prompts"
+        pasta_p.mkdir(parents=True, exist_ok=True)
+        arq_p = pasta_p / (_nome_seguro(f"{args.ia}-{tid or 'sem-id'}-{time.time_ns() // 1_000_000}") + ".md")
+        arq_p.write_text(tarefa, encoding="utf-8")
+        prompt_rel = arq_p.relative_to(pasta).as_posix()
+    except OSError:
+        pass
     registrar("reservou" if tid else "comecou", titulo, silencio_seg=silencio_seg,
-              teto_seg=teto_seg, area=area, pid=os.getpid())
+              teto_seg=teto_seg, teto_cota=teto_cota or None, area=area, pid=os.getpid(), prompt=prompt_rel,
+              prompt_hash=hashlib.sha1(tarefa.encode("utf-8")).hexdigest()[:10])
     # A tarefa fica guardada para relançar depois de uma queda; os itens numerados viram .bspa/itens-<equipe>.json.
     try:
         pasta_t = pasta / PASTA_BSPA / "tarefas"
@@ -1030,6 +1058,12 @@ def team_run(args):
             fila.put(linha_ia)
         fila.put(None)
     threading.Thread(target=ler_saida, daemon=True).start()
+    def passou_teto_cota(m):
+        """A rodada já gastou mais pontos de cota que o teto da equipe? (só compara medidas com número)"""
+        if not teto_cota or pct_inicio is None or (m or {}).get("pct") is None:
+            return False
+        return m["pct"] - pct_inicio >= teto_cota
+
     ultimo_sinal = ultimo_vivo = inicio
     intervalo_vivo = min(60.0, silencio_seg / 3)
     motivo_fim = None
@@ -1072,9 +1106,15 @@ def team_run(args):
                 pausa_vista = None
         if agora - ultima_cota >= cota_seg:
             ultima_cota = agora
-            if args.ia == "antigravity" or (args.ia == "codex" and not args.simulador):
-                _alertar(pasta, _cota_de(args.ia, pasta, real=not args.simulador, contrato=contrato), contrato,
-                         args.porta, escritorio=not args.simulador)
+            if args.ia == "antigravity" or (args.ia == "codex" and not args.simulador) or (teto_cota and args.simulador):
+                m_agora = _cota_de(args.ia, pasta, real=not args.simulador, contrato=contrato)
+                _alertar(pasta, m_agora, contrato, args.porta, escritorio=not args.simulador)
+                if passou_teto_cota(m_agora):
+                    motivo_fim = "teto de cota"
+                    _linha("erro", "⏱", tr(f"{nome} gastou {m_agora['pct'] - pct_inicio:g} pontos de cota (teto {teto_cota:g}): encerrando e liberando a tarefa.",
+                                           f"{nome} spent {m_agora['pct'] - pct_inicio:g} quota points (cap {teto_cota:g}): stopping and freeing the task."))
+                    _encerrar(proc)
+                    break
         if agora - ultimo_sinal > silencio_seg:
             motivo_fim = "sem sinal"
             _linha("erro", "⏱", f"{nome} ficou {silencio_seg / 60:g} min sem sinal: encerrando e liberando a tarefa.")
@@ -1113,8 +1153,14 @@ def team_run(args):
             if rl:
                 # rate_limits do Codex no próprio stream: guarda e confere o alerta (sem gastar cota).
                 _gravar_cache_cotas(pasta, "codex", rate_limits=rl)
-                _alertar(pasta, _medida("codex", _janelas_codex(rl), "stream do equipe", _hora()), contrato,
-                         args.porta, escritorio=not args.simulador)
+                m_agora = _medida("codex", _janelas_codex(rl), "stream do equipe", _hora())
+                _alertar(pasta, m_agora, contrato, args.porta, escritorio=not args.simulador)
+                if passou_teto_cota(m_agora):
+                    motivo_fim = "teto de cota"
+                    _linha("erro", "⏱", tr(f"{nome} gastou {m_agora['pct'] - pct_inicio:g} pontos de cota (teto {teto_cota:g}): encerrando e liberando a tarefa.",
+                                           f"{nome} spent {m_agora['pct'] - pct_inicio:g} quota points (cap {teto_cota:g}): stopping and freeing the task."))
+                    _encerrar(proc)
+                    break
         achado = traduzir(obj)
         if not achado:
             continue
@@ -1182,7 +1228,7 @@ def team_run(args):
     if motivo_fim == "pausa":
         registrar("liberada", tr("liberada (pausa do líder)", "released (leader pause)"), rc, motivo="pausa")
     elif motivo_fim:
-        mot = "teto" if motivo_fim == "teto de tempo" else (aviso_parada[0] if aviso_parada else "sem sinal")
+        mot = "teto" if motivo_fim in ("teto de tempo", "teto de cota") else (aviso_parada[0] if aviso_parada else "sem sinal")
         registrar("liberada", f"liberada ({motivo_fim})", rc, motivo=mot,
                   volta=aviso_parada[1] if aviso_parada and mot == aviso_parada[0] else None)
     elif aviso_parada and (rc != 0 or falhou_final):
@@ -1214,6 +1260,7 @@ def team_run(args):
 PASTA_BSPA = ".bspa"
 SILENCIO_PADRAO = 15.0
 EQUIPES_CONTRATO = ("claude", "codex", "antigravity", "opencode")
+SEM_AFETADAS = {"nenhuma", "nenhum", "none"}   # contrato mudar --afeta nenhuma: mudança que não atinge equipe nenhuma
 INTERNOS = (".bspa/registro.jsonl", ".bspa-tarefa-opencode.md")   # o próprio kit escreve; a trava não restaura
 
 
@@ -1258,6 +1305,7 @@ def _ler_contrato(pasta):
         raise ValueError(f"{arq}: 'areas' precisa ser {{\"equipe\": [\"pasta/\", ...]}}.")
     dados.setdefault("contratos", "contratos/")
     dados.setdefault("teto_min", {})
+    dados.setdefault("teto_cota", {})
     dados.setdefault("silencio_min", SILENCIO_PADRAO)
     dados.setdefault("versao", 1)
     dados.setdefault("historico", [])
@@ -1286,8 +1334,18 @@ def _modelo_contrato():
                "contratos: folder with types, routes and schemas used by more than one team. Only the leader (claude) changes it; read-only for the others."),
             tr("teto_min: minutos máximos de cada equipe (0 = sem teto). silencio_min: minutos sem sinal até o kit encerrar e liberar a tarefa.",
                "teto_min: max minutes per team (0 = no cap). silencio_min: minutes without a sign of life before the kit stops the team and frees the task."),
-            tr("Mudou o contrato? python bspa.py contrato mudar --pasta . --nota \"o que mudou\" --afeta codex (sobe a versão e grava o histórico).",
-               "Changed the contract? python bspa.py contrato mudar --pasta . --nota \"what changed\" --afeta codex (bumps the version, writes the history)."),
+            tr("teto_cota: pontos da cota (%) que uma rodada de cada equipe pode gastar (0 = sem teto). Vale para Codex e "
+               "Antigravity, que informam a cota; passou, o kit encerra a equipe e libera a tarefa.",
+               "teto_cota: quota points (%) one run of each team may spend (0 = no cap). Works for Codex and Antigravity, "
+               "which report their quota; past it, the kit stops the team and frees the task."),
+            tr("Arquivos gerais que todas as equipes usam (package.json e outras listas de pacotes, CSS global, configuração, "
+               "rotas principais) ficam na área do líder (claude); a equipe que precisar mudar um deles pede ao líder.",
+               "General files every team uses (package.json and other package lists, global CSS, config, main routes) go in "
+               "the leader's (claude) area; a team that needs one changed asks the leader."),
+            tr("Mudou o contrato? python bspa.py contrato mudar --pasta . --nota \"o que mudou\" --afeta codex (obrigatório; "
+               "use --afeta nenhuma se não atinge ninguém). Sobe a versão e grava o histórico.",
+               "Changed the contract? python bspa.py contrato mudar --pasta . --nota \"what changed\" --afeta codex (required; "
+               "use --afeta nenhuma if no team is affected). Bumps the version, writes the history."),
             tr("Confira: python bspa.py contrato conferir --pasta .", "Check: python bspa.py contrato conferir --pasta ."),
             tr("categoria: G/GE = guiado (dividir e substituir só propõem); A/AE = autônomo (aplicam e avisam).",
                "categoria: G/GE = guided (split and replace only propose); A/AE = autonomous (they apply and tell)."),
@@ -1305,6 +1363,7 @@ def _modelo_contrato():
                   "opencode": ["testes/"]},
         "contratos": "contratos/",
         "teto_min": {"codex": 0, "antigravity": 0, "opencode": 0},
+        "teto_cota": {"codex": 0, "antigravity": 0, "opencode": 0},
         "silencio_min": SILENCIO_PADRAO,
         "categoria": "G",
         "lider_interino": "codex",
@@ -1388,6 +1447,9 @@ def _estado_tarefas(linhas, silencio_seg=None):
             t.update(estado="feita", equipe=l.get("equipe", ""), detalhe="", hora=l.get("hora", ""))
         elif ev == "liberada":
             t.update(estado="livre", detalhe=l.get("detalhe", "liberada"), hora=l.get("hora", ""))
+        elif ev == "devolvida":
+            t.update(estado="livre", equipe=l.get("equipe", t["equipe"]), hora=l.get("hora", ""),
+                     detalhe=tr("devolvida na revisão: ", "returned in review: ") + str(l.get("detalhe", "")))
     boot = _hora_boot()
     for t in tarefas.values():
         if t["estado"] == "reservada":
@@ -1424,6 +1486,243 @@ def tasks_run(args):
             print(tr(f"Tarefa {tid}: livre ({t['detalhe']}; última equipe: {t['equipe']}){extra}",
                      f"Task {tid}: free ({t['detalhe']}; last team: {t['equipe']}){extra}"))
     return 0
+
+
+# ---- devolver: o motivo da reprovação fica gravado no projeto (19/12, sugestão do XY Inflection no dev.to) ---------
+def _arquivo_devolucao(pasta, tid):
+    return Path(pasta) / PASTA_BSPA / "devolucoes" / (_nome_seguro(tid) + ".md")
+
+
+def _devolucao_pendente(pasta, tid, linhas=None):
+    """Texto da última devolução da tarefa, se ela ainda não foi refeita (devolvida depois da última vez 'feita')."""
+    if not tid:
+        return ""
+    pendente = False      # pela ordem do registro (a hora tem só segundos): devolvida liga, feita desliga
+    for l in linhas if linhas is not None else _ler_registro(pasta):
+        if str(l.get("tarefa_id") or "") != str(tid):
+            continue
+        if l.get("evento") == "devolvida":
+            pendente = True
+        elif l.get("evento") == "feita":
+            pendente = False
+    arq = _arquivo_devolucao(pasta, tid)
+    if not pendente or not arq.exists():
+        return ""
+    texto = arq.read_text(encoding="utf-8", errors="replace")
+    partes = texto.split("\n## ")
+    return ("## " + partes[-1]).strip() if len(partes) > 1 else texto.strip()
+
+
+def return_run(args):
+    """O líder reprova o trabalho de uma equipe na revisão final: grava O QUE falhou num arquivo do projeto
+    (.bspa/devolucoes/<tarefa>.md) e no registro. Quando a equipe reabre a tarefa, recebe só esse motivo."""
+    pasta = Path(args.pasta).resolve()
+    if not pasta.is_dir():
+        raise ValueError(f"pasta não encontrada: {pasta}")
+    equipe = (args.equipe or "").strip().lower()
+    if equipe not in EQUIPES_CONTRATO or equipe == "claude":
+        raise ValueError(tr("devolver precisa de --equipe codex, antigravity ou opencode.",
+                            "devolver needs --equipe codex, antigravity or opencode."))
+    if not (args.falhou or "").strip():
+        raise ValueError(tr("devolver precisa de --falhou \"o que falhou\" (não só que falhou).",
+                            "devolver needs --falhou \"what failed\" (not just that it failed)."))
+    tid = str(args.tarefa_id)
+    arq = _arquivo_devolucao(pasta, tid)
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    rodada = 1 + sum(1 for l in _ler_registro(pasta)
+                     if l.get("evento") == "devolvida" and str(l.get("tarefa_id") or "") == tid)
+    c = _ler_contrato(pasta)
+    linhas = [f"## {tr('Devolução', 'Return')} {rodada} · {_hora()} · {tr('equipe', 'team')} {equipe}"
+              + (f" · {tr('contrato', 'contract')} v{c.get('versao', 1)}" if c else ""), "",
+              f"- **{tr('O que falhou', 'What failed')}:** {' '.join(args.falhou.split())}"]
+    if args.teste:
+        linhas.append(f"- **{tr('Teste', 'Test')}:** {' '.join(args.teste.split())}")
+    if args.arquivo:
+        linhas.append(f"- **{tr('Arquivos', 'Files')}:** " + ", ".join(f"`{a}`" for a in args.arquivo))
+    if args.reproduzir:
+        linhas.append(f"- **{tr('Como reproduzir', 'How to reproduce')}:** {' '.join(args.reproduzir.split())}")
+    linhas.append(f"- **{tr('O que fazer', 'What to do')}:** " + tr(
+        "corrija na sua área e rode o teste acima; não precisa reler a revisão inteira.",
+        "fix it in your own area and run the test above; no need to reread the whole review."))
+    novo = not arq.exists()
+    with open(arq, "a", encoding="utf-8") as f:
+        if novo:
+            f.write(f"# {tr('Devoluções da tarefa', 'Returns of task')} {tid}\n")
+        f.write("\n" + "\n".join(linhas) + "\n")
+    _registrar(pasta, evento="devolvida", tarefa_id=tid, equipe=equipe, detalhe=" ".join(args.falhou.split())[:300],
+               arquivo=arq.relative_to(pasta).as_posix(), rodada=rodada)
+    print(tr(f"Tarefa {tid} devolvida para {equipe} (rodada {rodada}). Motivo gravado em {arq.relative_to(pasta).as_posix()}.",
+             f"Task {tid} returned to {equipe} (round {rodada}). Reason saved in {arq.relative_to(pasta).as_posix()}."))
+    print(tr(f"Reabra a equipe na mesma tarefa: python bspa.py equipe --ia {equipe} --pasta . --tarefa-id {tid} --tarefa @TAREFA.md "
+             f"(o kit junta o motivo à tarefa sozinho).",
+             f"Reopen the team on the same task: python bspa.py equipe --ia {equipe} --pasta . --tarefa-id {tid} --tarefa @TASK.md "
+             f"(the kit adds the reason to the task by itself)."))
+    return 0
+
+
+# ---- compartilhados: arquivo de uma equipe usado por outra vai para contratos/ sem edição (19/12, sugestão do OBSIDIAN)
+_REF_RE = re.compile(r"""(?:\bimport\b[^'"\n;]*?|\brequire\s*\(\s*|\bimport\s*\(\s*|@import\s+(?:url\(\s*)?|\bfrom\s+)['"]([^'"\n]+)['"]"""
+                     r"""|(?:\bhref|\bsrc)\s*=\s*['"]?([^'"\s>]+)|\burl\(\s*['"]?([^'"\s)]+)""")
+_PY_RE = re.compile(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))", re.M)
+_EXTS_REF = ("", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".vue", ".svelte", ".css", ".scss", ".json", ".py",
+             "/index.js", "/index.ts", "/index.tsx", "/__init__.py")
+
+
+def _dono_do_arquivo(rel, areas, contratos):
+    if _casa(rel, contratos):
+        return None
+    for eq, itens in areas.items():
+        if _na_area(rel, itens):
+            return eq
+    return None
+
+
+def _achar_compartilhados(pasta, c):
+    """Sem IA e sem cota: lê os imports/links dos arquivos de texto e acha arquivos da área de uma equipe que o código de
+    OUTRA equipe usa. Devolve {arquivo: {"dono": eq, "usam": {eq: [arquivos que referenciam]}}}."""
+    pasta = Path(pasta)
+    areas, contratos = c["areas"], c.get("contratos") or "contratos/"
+    achados, n = {}, 0
+    for raiz, pastas, nomes in os.walk(pasta):
+        pastas[:] = [d for d in pastas if d not in _VigiaCodigo.PULAR and d != PASTA_BSPA]
+        for nome in nomes:
+            arq = Path(raiz) / nome
+            if arq.suffix.lower() not in _VigiaCodigo.TEXTO:
+                continue
+            n += 1
+            if n > 5000:
+                break
+            rel = arq.relative_to(pasta).as_posix()
+            quem = _dono_do_arquivo(rel, areas, contratos)
+            if not quem:
+                continue
+            try:
+                texto = arq.read_text(encoding="utf-8", errors="replace")[:300_000]
+            except OSError:
+                continue
+            refs = [next(g for g in m.groups() if g) for m in _REF_RE.finditer(texto)]
+            if arq.suffix.lower() == ".py":
+                refs += [(a or b).replace(".", "/") for a, b in _PY_RE.findall(texto)]
+            for ref in refs:
+                ref = ref.split("?")[0].split("#")[0]
+                if not ref or "://" in ref or ref.startswith(("data:", "mailto:", "#")):
+                    continue
+                bases = [arq.parent / ref] if ref.startswith(".") else [pasta / ref.lstrip("/"), arq.parent / ref]
+                alvo = None
+                for b in bases:
+                    for ext in _EXTS_REF:
+                        cand = Path(str(b) + ext)
+                        try:
+                            if cand.is_file() and pasta in cand.resolve().parents:
+                                alvo = cand.resolve()
+                                break
+                        except OSError:
+                            continue
+                    if alvo:
+                        break
+                if not alvo:
+                    continue
+                alvo_rel = alvo.relative_to(pasta.resolve()).as_posix()
+                dono = _dono_do_arquivo(alvo_rel, areas, contratos)
+                if not dono or dono == "claude":
+                    continue      # já em contratos/ ou já do líder: nada a mover
+                item = achados.setdefault(alvo_rel, {"dono": dono, "usam": {}, "proprios": []})
+                lista = item["proprios"] if dono == quem else item["usam"].setdefault(quem, [])
+                if rel not in lista:
+                    lista.append(rel)      # os da própria equipe também precisam do caminho novo depois de mover
+    return {a: i for a, i in achados.items() if i["usam"]}   # só o que OUTRA equipe usa
+
+
+def _mover_sem_editar(pasta, rel, contratos):
+    """Move rel para contratos/<rel> byte a byte (confere o hash antes e depois). Devolve o novo caminho relativo."""
+    import hashlib
+    pasta = Path(pasta)
+    origem = pasta / rel
+    destino = pasta / contratos.rstrip("/") / rel
+    if destino.exists():
+        raise ValueError(tr(f"já existe {destino.relative_to(pasta).as_posix()}: não sobrescrevo.",
+                            f"{destino.relative_to(pasta).as_posix()} already exists: not overwriting."))
+    antes = hashlib.sha1(origem.read_bytes()).hexdigest()
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(origem), str(destino))
+    if hashlib.sha1(destino.read_bytes()).hexdigest() != antes:
+        raise ValueError(tr(f"o conteúdo mudou ao mover {rel}: confira à mão.", f"content changed while moving {rel}: check it by hand."))
+    return destino.relative_to(pasta).as_posix()
+
+
+def _compartilhados(pasta, c, args):
+    achados = _achar_compartilhados(pasta, c)
+    contratos = c.get("contratos") or "contratos/"
+    if args.arquivo:
+        pedidos = [_rel_norm(a) for a in args.arquivo]
+        faltam = [a for a in pedidos if not (pasta / a).is_file()]
+        if faltam:
+            raise ValueError(tr("arquivo não encontrado: ", "file not found: ") + ", ".join(faltam))
+        alvos = pedidos
+    else:
+        alvos = sorted(achados)
+    if not alvos:
+        print(tr("Nenhum arquivo de uma equipe é usado pelo código de outra: nada a mover para contratos/.",
+                 "No file of one team is used by another team's code: nothing to move to contratos/."))
+        return 0
+    print(tr("Arquivos usados por mais de uma equipe (vão para contratos/, que só o líder muda):",
+             "Files used by more than one team (they go to contratos/, which only the leader changes):"))
+    for a in alvos:
+        info = achados.get(a)
+        if info:
+            usam = "; ".join(f"{eq}: {', '.join(fs[:3])}" + (" …" if len(fs) > 3 else "") for eq, fs in info["usam"].items())
+            print(f"  {a}  ({tr('área de', 'area of')} {info['dono']}; {tr('usado por', 'used by')} {usam})")
+        else:
+            print(f"  {a}  ({tr('pedido à mão', 'asked by hand')})")
+    if not args.mover:
+        print(tr("Para mover sem mexer no conteúdo: python bspa.py contrato compartilhados --pasta . --mover --afeta EQUIPES "
+                 "(faça com as equipes paradas; depois ajuste os imports e rode o teste integrado).",
+                 "To move without touching the content: python bspa.py contrato compartilhados --pasta . --mover --afeta TEAMS "
+                 "(do it with the teams stopped; then fix the imports and run the integration test)."))
+        return 0
+    afeta = _afetadas(args.afeta)
+    ativas = [t for tid, t in _estado_tarefas(_ler_registro(pasta)).items() if t["estado"] == "reservada"]
+    if ativas:
+        raise ValueError(tr("há equipe trabalhando agora (tarefas reservadas): mova com as equipes paradas.",
+                            "a team is working right now (reserved tasks): move with the teams stopped."))
+    movidos = []
+    for a in alvos:
+        novo = _mover_sem_editar(pasta, a, contratos)
+        movidos.append((a, novo))
+        for eq, itens in c["areas"].items():   # se o arquivo estava listado sozinho na área de alguém, sai de lá
+            if a in [_rel_norm(i) for i in itens]:
+                c["areas"][eq] = [i for i in itens if _rel_norm(i) != a]
+        _registrar(pasta, evento="movido", detalhe=f"{a} -> {novo}", equipe="claude")
+    nota = tr("movido sem edição para contratos/: ", "moved unedited to contratos/: ") + ", ".join(a for a, _ in movidos)
+    _mudar_contrato(pasta, c, nota, afeta)
+    print(tr(f"Movidos {len(movidos)} arquivo(s), conteúdo idêntico (hash conferido). Contrato na versão {c['versao']}.",
+             f"Moved {len(movidos)} file(s), identical content (hash checked). Contract at version {c['versao']}."))
+    refs = sorted({f for a, _ in movidos for fs in list((achados.get(a) or {}).get("usam", {}).values())
+                   + [(achados.get(a) or {}).get("proprios", [])] for f in fs})
+    if refs:
+        print(tr("Agora o líder ajusta o caminho nestes arquivos (mudança separada da mudança de lugar) e roda o teste integrado: ",
+                 "Now the leader fixes the path in these files (a change separate from the move) and runs the integration test: ")
+              + ", ".join(refs))
+    return 0
+
+
+def _afetadas(valor):
+    """--afeta obrigatório: lista de equipes, ou 'nenhuma' de propósito."""
+    if not (valor or "").strip():
+        raise ValueError(tr("contrato mudar precisa de --afeta: as equipes atingidas (ex.: --afeta codex,opencode) "
+                            "ou --afeta nenhuma, se a mudança não atinge ninguém.",
+                            "contrato mudar needs --afeta: the affected teams (e.g. --afeta codex,opencode) "
+                            "or --afeta nenhuma if the change affects no team."))
+    afeta = [x.strip().lower() for x in valor.split(",") if x.strip()]
+    if set(afeta) & SEM_AFETADAS:
+        if len(afeta) > 1:
+            raise ValueError(tr("--afeta nenhuma não se mistura com nomes de equipes.",
+                                "--afeta nenhuma cannot be mixed with team names."))
+        return []
+    ruins = [x for x in afeta if x not in EQUIPES_CONTRATO]
+    if ruins:
+        raise ValueError(tr("equipe desconhecida em --afeta: ", "unknown team in --afeta: ") + ", ".join(ruins))
+    return afeta
 
 
 def _sobrepoe(a, b):
@@ -1470,13 +1769,14 @@ def contract_run(args):
         print(tr("Sem contrato nesta pasta. Crie com: python bspa.py contrato criar --pasta .",
                  "No contract in this folder. Create it with: python bspa.py contrato criar --pasta ."))
         return 1
+    if args.oque == "compartilhados":
+        return _compartilhados(pasta, c, args)
     if args.oque == "mudar":
         if not args.nota:
             raise ValueError(tr("contrato mudar precisa de --nota \"o que mudou\".", "contrato mudar needs --nota \"what changed\"."))
-        afeta = [x.strip().lower() for x in (args.afeta or "").split(",") if x.strip()]
-        ruins = [x for x in afeta if x not in EQUIPES_CONTRATO]
-        if ruins:
-            raise ValueError(tr("equipe desconhecida em --afeta: ", "unknown team in --afeta: ") + ", ".join(ruins))
+        # A lista de afetadas é obrigatória (19/12, sugestão do Abdullah no dev.to): o aviso nunca sai dizendo o que
+        # mudou sem dizer quem foi atingido. Mudança que não atinge ninguém precisa ser dita de propósito: --afeta nenhuma.
+        afeta = _afetadas(args.afeta)
         _mudar_contrato(pasta, c, args.nota, afeta)
         print(tr(f"Contrato na versão {c['versao']}. Avise só: {', '.join(afeta) or '(nenhuma equipe)'}. "
                  f"Mensagem curta: \"contrato v{c['versao']}: {args.nota}\" (leiam só esta parte).",
@@ -1542,6 +1842,15 @@ def contract_run(args):
         for eq, itens in fora.items():
             for item in itens[-20:]:
                 print(f"  {eq}: {item}")
+    try:
+        compart = _achar_compartilhados(pasta, c)
+    except OSError:
+        compart = {}
+    if compart:
+        # Só um aviso (não conta como problema): o líder decide mover com 'contrato compartilhados --mover'.
+        print(tr(f"Aviso: {len(compart)} arquivo(s) de uma equipe usado(s) por outra: ", f"Heads-up: {len(compart)} file(s) of one team used by another: ")
+              + ", ".join(sorted(compart)[:10]) + tr(". Veja: python bspa.py contrato compartilhados --pasta .",
+                                                       ". See: python bspa.py contrato compartilhados --pasta ."))
     if problemas:
         print(tr("Problemas:", "Problems:"))
         for pr in dict.fromkeys(problemas):
@@ -3691,20 +4000,33 @@ def main():
     e.add_argument("--tarefa-id", help="Id da tarefa: reserva no registro, vigia o sinal de vida e libera se a equipe parar.")
     e.add_argument("--silencio", type=float, help="Minutos sem sinal até encerrar e liberar a tarefa (padrão: contrato ou 15).")
     e.add_argument("--teto-min", type=float, help="Minutos máximos desta equipe (padrão: teto_min do contrato; 0 = sem teto).")
+    e.add_argument("--teto-cota", type=float, help="Pontos de cota (%%) que esta rodada pode gastar (padrão: teto_cota do contrato; 0 = sem teto). Só Codex e Antigravity informam a cota.")
     e.add_argument("--resultado", help=argparse.SUPPRESS)
     e.add_argument("--simulador", help=argparse.SUPPRESS)
     e.add_argument("--sem-aviso-area", action="store_true", help=argparse.SUPPRESS)
     e.add_argument("--modelo", help="Só OpenCode: modelo. Padrão: DeepSeek Flash grátis; 'go' usa o Flash do OpenCode Go.")
     e.set_defaults(run=team_run)
     ct = sub.add_parser("contrato", help="Contrato das equipes (.bspa/contrato.json): criar, conferir ou mudar (sobe a versão).")
-    ct.add_argument("oque", choices=["criar", "conferir", "mudar"])
+    ct.add_argument("oque", choices=["criar", "conferir", "mudar", "compartilhados"])
     ct.add_argument("--pasta", default=".", help="Pasta do projeto.")
     ct.add_argument("--forcar", action="store_true", help="criar: troca o contrato existente pelo modelo.")
     ct.add_argument("--nota", help="mudar: o que mudou, em uma linha.")
-    ct.add_argument("--afeta", help="mudar: equipes afetadas, separadas por vírgula (ex.: codex,opencode).")
+    ct.add_argument("--afeta", help="mudar (obrigatório): equipes afetadas, separadas por vírgula (ex.: codex,opencode), "
+                                    "ou 'nenhuma' se a mudança não atinge equipe nenhuma.")
     ct.add_argument("--metodo", type=numero_do_metodo, help="criar: metodologia (07 a 12); sem --categoria, 09 a 12 ficam AE.")
     ct.add_argument("--categoria", "--modo", dest="categoria", type=categoria, help="criar: G, GE, A ou AE (A/AE = autônomo).")
+    ct.add_argument("--mover", action="store_true", help="compartilhados: move para contratos/ sem editar (sobe a versão; pede --afeta).")
+    ct.add_argument("--arquivo", action="append", help="compartilhados: arquivo específico a mover (pode repetir).")
     ct.set_defaults(run=contract_run)
+    dv2 = sub.add_parser("devolver", help="Revisão final reprovou: grava o que falhou em .bspa/devolucoes/ e devolve à equipe dona.")
+    dv2.add_argument("--pasta", default=".", help="Pasta do projeto.")
+    dv2.add_argument("--equipe", required=True, help="Equipe dona: codex, antigravity ou opencode.")
+    dv2.add_argument("--tarefa-id", required=True, help="Número da tarefa (o mesmo do --tarefa-id da equipe).")
+    dv2.add_argument("--falhou", required=True, help="O que falhou, em uma linha (não só que falhou).")
+    dv2.add_argument("--teste", help="Teste que falhou ou comando que mostra a falha.")
+    dv2.add_argument("--arquivo", action="append", help="Arquivo envolvido (pode repetir).")
+    dv2.add_argument("--reproduzir", help="Como reproduzir, em uma linha.")
+    dv2.set_defaults(run=return_run)
     ta = sub.add_parser("tarefas", help="Estado de cada tarefa pelo registro: reservada, feita ou livre (e o motivo).")
     ta.add_argument("--pasta", default=".", help="Pasta do projeto.")
     ta.add_argument("--silencio", type=float, help="Minutos sem sinal para considerar a reserva vencida.")

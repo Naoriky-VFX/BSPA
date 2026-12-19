@@ -115,7 +115,7 @@ python bspa.py equipe --ia codex --pasta . --tarefa @task.md --tarefa-id 3
 - **Time limit:** `--teto-min` stops a team that runs over time. Claude decides the rest.
 - **Log:** everything goes to `.bspa/registro.jsonl`, which only appends lines. `python bspa.py tarefas --pasta .` shows which tasks are reserved, done or free.
 
-A contract change in the middle of the work goes back to Claude, never between teams: only the teams that depend on that part wait. Claude updates `contratos/`, bumps the version with `python bspa.py contrato mudar --pasta . --nota "route /api/orders got the total field" --afeta codex,opencode`, sends only the affected teams the line of what changed and reruns the integration test. They read only the new part and check they are on the right version; the whole contract is reread only when resuming stopped work. `equipe` puts the contract version in each team's task and in the log. A failure in the final review goes back to the owning team, which fixes it in its own area; Claude runs the full test again and only fixes directly what is small or the integration point. Before the final review, Claude runs `contrato conferir` and `tarefas`.
+A contract change in the middle of the work goes back to Claude, never between teams: only the teams that depend on that part wait. Claude updates `contratos/`, bumps the version with `python bspa.py contrato mudar --pasta . --nota "route /api/orders got the total field" --afeta codex,opencode` (`--afeta` is required; `--afeta nenhuma` when no team is affected), sends only the affected teams the line of what changed and reruns the integration test. They read only the new part and check they are on the right version; the whole contract is reread only when resuming stopped work. `equipe` puts the contract version in each team's task and in the log. A failure in the final review goes back to the owning team with what failed, saved by `python bspa.py devolver` in `.bspa/devolucoes/`; it fixes it in its own area, reading only that reason; Claude runs the full test again and only fixes directly what is small or the integration point. Before the final review, Claude runs `contrato conferir` and `tarefas`.
 
 Without a contract, `equipe` works as before, with no lock, and warns. `python bspa.py conectar --provar --barreira` proves the lock with each real AI in a temporary folder (uses a little quota; only with your permission).
 
@@ -176,8 +176,10 @@ The command names are in Portuguese. Here is what each one means:
 | `resumo` | summary | Filters a log down to errors, warnings and the ending |
 | `contar` | count | Compares a summary with the word target of its level |
 | `conectar` | connect | Finds Codex and Antigravity; `--provar` (prove) sends each one a short task; `--barreira` (barrier) tests the write lock |
-| `contrato criar` / `contrato conferir` / `contrato mudar` | contract create / check / change | Creates `.bspa/contrato.json` and `contratos/`; shows version and history, checks areas and writes outside them; bumps the version and logs the change |
-| `equipe` | team | Opens an AI team with a task, with write lock, watchdog and time limit (`--tarefa-id`, `--silencio`, `--teto-min`) |
+| `contrato criar` / `contrato conferir` / `contrato mudar` | contract create / check / change | Creates `.bspa/contrato.json` and `contratos/`; shows version and history, checks areas and writes outside them; bumps the version and logs the change (`--afeta` required, `nenhuma` on purpose) |
+| `contrato compartilhados` | contract shared files | Points out a file of one team used by another team's code (no quota); `--mover --afeta` moves it to `contratos/` unedited |
+| `devolver` | return | The final review failed a team's work: saves what failed in `.bspa/devolucoes/`; the reopened task gets only that reason |
+| `equipe` | team | Opens an AI team with a task, with write lock, watchdog, time limit and quota cap (`--tarefa-id`, `--silencio`, `--teto-min`, `--teto-cota`); keeps each run's prompt in `.bspa/prompts/` |
 | `tarefas` | tasks | Shows the state of each task from `.bspa/registro.jsonl` |
 | `retomar` | resume | After a power loss, internet drop or quota: per team, done, half-done, reason and next step (`--checar` short) |
 | `cotas` | quotas | Quota of every AI without spending quota, with the 80% and 90% alerts |

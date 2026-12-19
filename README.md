@@ -131,7 +131,7 @@ Economy mode uses local scripts for the grunt work (reading, testing, checking),
 
 Ideas that came from the community (comments on dev.to) and from a power cut in the middle of the tests. Everything lives in the project's `.bspa/` folder and was tested with the real AIs ([report](docs/TEST-REPORT.md)).
 
-- **Contract in a file.** `contrato criar --metodo 08 --categoria AE` records which folders and files belong to each team. Types and schemas shared by more than one team live in `contratos/`, which only the leader changes. `contrato mudar` raises the version and tells the affected teams.
+- **Contract in a file.** `contrato criar --metodo 08 --categoria AE` records which folders and files belong to each team. Types and schemas shared by more than one team live in `contratos/`, which only the leader changes. `contrato mudar` raises the version and tells the affected teams (the list of affected teams is required). General files, such as `package.json` and the global CSS, go in the leader's area, and `contrato compartilhados` points out what one team uses from another so it moves to `contratos/` unedited.
 - **Write lock.** If a team edits a file outside its area, the kit undoes it right away and logs "blocked".
 - **Log.** `.bspa/registro.jsonl` only gets new lines: who reserved a task, signs of life, blocked, done, released and the reason.
 - **Recovery.** `retomar` says why the work stopped (power, internet, quota or crash) and what each team has done, left half done or not started. Whatever is saved to a file is never lost.
