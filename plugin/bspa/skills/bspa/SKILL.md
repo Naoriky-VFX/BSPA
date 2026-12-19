@@ -45,8 +45,9 @@ IAs e cota: Claude NN% · Codex NN% · Antigravity NN% · OpenCode grátis
    <o que ela faz, em uma linha>
    Por quê: <o motivo, em uma linha, ligado a este projeto>
 
-   Modo: Autônomo econômico
-   Faz tudo sozinho e usa scripts locais no trabalho repetitivo para poupar cota.
+   Modo: Autônomo e econômico
+   Autônomo: executa o projeto 100%, sem fazer perguntas ao dono do projeto.
+   Econômico: usa scripts locais no trabalho repetitivo para gastar o mínimo de cota.
 
 O gasto é uma estimativa: o valor não é exato, é uma margem aproximada.
 No fim eu digo quanto gastou de verdade.
@@ -58,13 +59,13 @@ Se preferir outra metodologia:
 
 Se preferir outro modo:
 
-   Autônomo: faz tudo sozinho, sem a economia
-   Guiado econômico: você aprova o plano antes, e eu poupo cota
-   Guiado: você aprova o plano antes, sem a economia
+   Autônomo: executa 100% sem perguntas, mas sem a economia de cota
+   Guiado e econômico: mostra o plano, espera a sua aprovação e gasta o mínimo de cota
+   Guiado: mostra o plano e espera a sua aprovação, sem a economia de cota
 
 Para seguir com a ideal, responda: ok
 Para trocar só a metodologia, responda o número. Exemplo: 08
-Para trocar também o modo, escreva o nome completo junto. Exemplo: 08 guiado econômico
+Para trocar também o modo, escreva o nome completo junto. Exemplo: 08 autônomo e econômico
 ```
 
 Bolinhas (a conversa não tem cor de texto; use estes sinais):
@@ -78,9 +79,9 @@ Bolinhas (a conversa não tem cor de texto; use estes sinais):
 Regras do cardápio:
 
 - A ideal nunca pode ser ⚪; evite que seja 🔴 se houver outra que resolva.
-- **Nunca mostre siglas de modo (AE, A, GE, G) na tela**: escreva sempre o nome completo (autônomo econômico, autônomo, guiado econômico, guiado). As siglas confundem quem está começando; aceite-as se a pessoa usar, e use-as só nos comandos do kit (`--categoria AE`).
+- **Nunca mostre siglas de modo (AE, A, GE, G) na tela**: escreva sempre o nome completo (autônomo e econômico, autônomo, guiado e econômico, guiado). As siglas confundem quem está começando; aceite-as se a pessoa usar, e use-as só nos comandos do kit (`--categoria AE`).
 - Entenda a resposta do jeito que vier: "ok", "pode", "08", "a oito", "08 guiado", "quero a 5 com aprovação". Só o número = essa metodologia no modo indicado.
-- O modo indicado é **sempre o autônomo econômico**. Só indique outro se a pessoa pediu para aprovar o plano ou disse que não quer economizar; nesse caso ele sobe para o bloco da ideal e o autônomo econômico desce para a lista.
+- O modo indicado é **sempre o autônomo e econômico**, com as duas linhas de explicação (o que é autônomo, o que é econômico). Só indique outro se a pessoa pediu para aprovar o plano ou disse que não quer economizar; nesse caso ele sobe para o bloco da ideal e o autônomo econômico desce para a lista.
 - Se a conexão das multi-IA ainda não foi provada nesta pasta, diga isso em uma linha depois da lista.
 - Se a pessoa já escreveu a metodologia e o modo no pedido, pule o cardápio: confirme em uma linha e comece. Se escreveu só um dos dois, mostre só a parte que falta.
 - "ok" (ou "sim", "pode") = a ideal com o modo indicado. Depois da resposta, **não faça mais perguntas**: comece o trabalho (nos modos guiados, a próxima parada é a aprovação do plano).
@@ -166,8 +167,9 @@ AIs and quota: Claude NN% · Codex NN% · Antigravity NN% · OpenCode free
    <what it does, in one line>
    Why: <the reason, in one line, tied to this project>
 
-   Mode: Autonomous economy
-   Does everything on its own and uses local scripts for repetitive work to save quota.
+   Mode: Autonomous and economy
+   Autonomous: runs the project 100%, without asking the project owner any questions.
+   Economy: uses local scripts for repetitive work to spend as little quota as possible.
 
 The spend is an estimate: the figure is not exact, it is an approximate range.
 At the end I will tell you how much was actually spent.
@@ -179,13 +181,13 @@ If you prefer another methodology:
 
 If you prefer another mode:
 
-   Autonomous: does everything on its own, without the economy
-   Guided economy: you approve the plan first, and I save quota
-   Guided: you approve the plan first, without the economy
+   Autonomous: runs 100% without questions, but without the quota savings
+   Guided and economy: shows the plan, waits for your approval and spends as little quota as possible
+   Guided: shows the plan and waits for your approval, without the quota savings
 
 To go with the ideal one, reply: ok
 To change only the methodology, reply with its number. Example: 08
-To change the mode too, write its full name along with it. Example: 08 guided economy
+To change the mode too, write its full name along with it. Example: 08 autonomous and economy
 ```
 
 Dots (the chat has no text color; use these marks):
@@ -199,9 +201,9 @@ Dots (the chat has no text color; use these marks):
 Menu rules:
 
 - The ideal one can never be ⚪; avoid 🔴 if another one does the job.
-- **Never show mode abbreviations (AE, A, GE, G) on screen**: always write the full name (autonomous economy, autonomous, guided economy, guided). Abbreviations confuse newcomers; accept them if the person uses them, and use them only in the kit commands (`--categoria AE`).
+- **Never show mode abbreviations (AE, A, GE, G) on screen**: always write the full name (autonomous and economy, autonomous, guided and economy, guided). Abbreviations confuse newcomers; accept them if the person uses them, and use them only in the kit commands (`--categoria AE`).
 - Understand the reply however it comes: "ok", "go", "08", "number eight", "08 guided", "I want 5 with approval". Just the number = that methodology in the suggested mode.
-- The suggested mode is **always autonomous economy**. Suggest another only if the person asked to approve the plan or said they do not want to save quota; in that case it moves up to the ideal block and autonomous economy moves down to the list.
+- The suggested mode is **always autonomous and economy**, with the two explanation lines (what autonomous means, what economy means). Suggest another only if the person asked to approve the plan or said they do not want to save quota; in that case it moves up to the ideal block and autonomous economy moves down to the list.
 - If the multi-AI connection has not been proven in this folder yet, say so in one line after the list.
 - If the person already wrote the methodology and the mode in the request, skip the menu: confirm in one line and start. If they wrote only one of the two, show only the missing part.
 - "ok" (or "yes", "go") = the ideal one with the suggested mode. After the reply, **ask no more questions**: start the work (in guided modes, the next stop is the plan approval).
