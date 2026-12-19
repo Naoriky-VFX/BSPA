@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.0-29D7FF?style=flat-square" />
+  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.2-29D7FF?style=flat-square" />
   <img alt="metodologias" src="https://img.shields.io/badge/metodologias-12-5FD3B0?style=flat-square" />
   <img alt="IAs" src="https://img.shields.io/badge/IAs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
   <img alt="testes reais" src="https://img.shields.io/badge/testes%20reais-aprovados-5FD3B0?style=flat-square" />
@@ -131,13 +131,23 @@ O modo econômico usa scripts locais para o trabalho braçal (ler, testar, confe
 
 Ideias que vieram da comunidade (comentários no dev.to) e de uma queda de energia no meio dos testes. Tudo fica na pasta `.bspa/` do projeto e foi testado com as IAs reais ([relatório](docs/RELATORIO-TESTES.md)).
 
-- **Contrato em arquivo.** `contrato criar --metodo 08 --categoria AE` grava de quem é cada pasta e arquivo. Tipos e esquemas usados por mais de uma equipe ficam em `contratos/`, que só o líder muda. `contrato mudar` sobe a versão e avisa quem é afetado (a lista de equipes afetadas é obrigatória). Arquivos gerais, como `package.json` e o CSS global, ficam na área do líder, e `contrato compartilhados` aponta o que uma equipe usa da outra para ir para `contratos/` sem edição.
+- **Contrato em arquivo.** `contrato criar --metodo 08 --categoria AE` grava de quem é cada pasta e arquivo. Tipos e esquemas usados por mais de uma equipe ficam em `contratos/`, que só o líder muda. `contrato mudar` sobe a versão e avisa quem é afetado.
 - **Trava de escrita.** Se uma equipe edita um arquivo fora da sua área, o kit desfaz na hora e grava "barrado" no registro.
 - **Registro.** `.bspa/registro.jsonl` só recebe linhas novas: quem reservou, sinal de vida, barrado, feita, liberada e o motivo.
 - **Recuperação.** `retomar` diz por que o trabalho parou (energia, internet, cota ou queda) e o que cada equipe já fez, deixou pela metade ou nem começou. O que está gravado em arquivo não se perde.
 - **Cota de todas as IAs.** `cotas` lê a cota do Claude, do Codex e do Antigravity sem gastar nada (o OpenCode grátis só avisa quando bate o limite). Alerta em 80% e "quase no máximo" em 90%.
 - **Substituição.** Quando uma equipe chega a 90%, a ordem é: trocar de modelo, onde a cota é separada (OpenCode, grupos do Antigravity); passar para outra IA; dividir por arquivo entre as que ficaram; ou pausar. Só o que falta muda de mão.
 - **Cota do líder.** Em 85% o Claude avisa; em 90% salva tudo em `.bspa/lider.md` e pausa. `aguardar-cota` espera a cota voltar; no modo autônomo, reabre o Claude numa conversa nova e continua. Enquanto isso, um **líder interino** (Codex, por padrão) só termina o que já estava planejado, sem mudar o plano nem fazer a revisão final.
+
+### Novo na 5.2: mais sugestões da comunidade
+
+Segunda rodada de comentários do dev.to. Foi testado no computador com o simulador de IA e com dados reais (o projeto Neonflix e a leitura real das cotas), sem gastar cota. O teste com as IAs reais vem em seguida.
+
+- **Equipes afetadas obrigatórias.** `contrato mudar` só roda com `--afeta` dizendo quais equipes a mudança atinge; mudança que não atinge ninguém precisa dizer isso de propósito (`--afeta nenhuma`).
+- **Arquivos gerais são do líder.** `package.json`, o CSS global e a configuração ficam na área do líder. `contrato compartilhados` lê os imports, sem gastar cota, e aponta arquivo de uma equipe que o código de outra importa; `--mover` leva para `contratos/` byte a byte e lista quem precisa do caminho novo.
+- **Devolução com o motivo gravado.** Quando a revisão final reprova o trabalho de uma equipe, `devolver` grava o que falhou em `.bspa/devolucoes/`. A equipe reaberta recebe só esse motivo, sem reler a revisão inteira.
+- **Teto de cota por equipe.** `teto_cota` encerra a equipe que gastou mais pontos de cota do que o permitido numa rodada (Codex e Antigravity, que informam a cota).
+- **Prompt de cada rodada.** O texto exato que cada equipe recebeu fica em `.bspa/prompts/`, junto com a IA, o modelo e a versão no registro.
 
 ```bash
 python bspa.py contrato criar --metodo 08 --categoria AE --pasta .   # contrato das equipes
@@ -340,7 +350,7 @@ python bspa.py retomar --checar --pasta .                        # ao abrir a se
 |---|---|
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | A instrução completa. Funciona sozinha. Em inglês: [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md). |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Seletor visual, sem internet. [Abrir online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
-| [`kit/bspa.py`](kit/bspa.py) | Ferramenta de terminal: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, tarefas, retomar, dividir, lider, cotas, aguardar-cota e substituir. |
+| [`kit/bspa.py`](kit/bspa.py) | Ferramenta de terminal: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, devolver, tarefas, retomar, dividir, lider, cotas, aguardar-cota e substituir. |
 | [`plugin/bspa`](plugin/bspa) | O plugin do Claude Code: o `/bspa` com o Opus e a conferência de abertura de cada sessão. Montado a partir do `kit` com `python fontes/montar_plugin.py`. |
 | [`kit/LEIA-ME.md`](kit/LEIA-ME.md) | Guia rápido do kit e de todos os comandos do terminal. |
 | [`kit/NUCLEO.md`](kit/NUCLEO.md) | Regras que valem em todas as metodologias. |

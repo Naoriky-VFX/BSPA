@@ -113,6 +113,25 @@ Limite honesto: o que está gravado em arquivo não se perde; o raciocínio que 
 
 (Contract v3, interim leader: codex. The data task was handed over and finished by Antigravity; every other task is done. Honest limit: what is saved to a file is never lost; reasoning the AI did not save is lost.)
 
+## Local test of 5.2 · dev.to suggestions (no AI, no quota)
+
+Run on 19/12/2026 with `python fontes/testar_comunidade.py`: the AI simulator stands in for Codex, Antigravity and OpenCode. Result: **23 checks, all passed**, and the earlier tests (`testar_sugestoes.py` and `testar_recuperacao.py`) still pass.
+
+| What was tested | Result |
+|---|---|
+| `contrato mudar` without `--afeta` is refused; `--afeta nenhuma` is accepted | passed |
+| `devolver` saves the reason; the reopened team gets only that; it goes away once the task is done | passed |
+| `teto_cota` stops the team above the cap and lets it finish below it | passed |
+| Each run's prompt is kept in `.bspa/prompts/`, pointed to by the log | passed |
+| `contrato compartilhados` finds the file another team imports and moves it unedited (same hash) | passed |
+
+It also ran on real data, still without spending quota, and that found two defects, already fixed:
+
+- **Neonflix v3 (a copy):** `compartilhados` flagged Codex files only because `index.html` loads them. Fixed: only `import`, `require`, `@import` and `from` count. Limit: Neonflix passes data through a global variable, which the kit cannot see; the leader still decides what goes to `contratos/`.
+- **Real quota readings** (Codex 8%, Antigravity 8.6%): the 5-hour and weekly windows can swap places mid-run. Fixed: the quota cap compares each window with itself.
+
+Not done with the real AIs yet: whether the team fixes only the returned reason, and whether the quota cap stops a real AI.
+
 ## Comparison with what already exists
 
 Research done on December 18, 2026, based on what each project shows publicly. Several BSPA pieces already exist elsewhere, and that should be said:
@@ -143,6 +162,7 @@ Research done on December 18, 2026, based on what each project shows publicly. S
 - The quota in test 5 was **simulated** (replace command + process ended), not actually exhausted.
 - Times come from the kit's log; each AI's quota use was not measured in tests 5 and 6.
 - The comparison is based on what each project shows publicly on December 18, 2026.
+- The 5.2 improvements were tested only on the computer (simulator and real data, no quota spent), not with the real AIs yet.
 
 ---
 BSPA Methodology · created by Evandro Tavares (Naoriky) · [BSPA Free Public License 1.0](../LICENSE)

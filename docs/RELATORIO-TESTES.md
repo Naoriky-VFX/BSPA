@@ -109,6 +109,25 @@ Equipe antigravity
 Limite honesto: o que está gravado em arquivo não se perde; o raciocínio que a IA não gravou se perde.
 ```
 
+## Teste local da 5.2 · sugestões do dev.to (sem IA, sem cota)
+
+Feito em 19/12/2026 com `python fontes/testar_comunidade.py`: o simulador de IA no lugar do Codex, do Antigravity e do OpenCode. Resultado: **23 verificações, todas passaram**, e os testes anteriores (`testar_sugestoes.py` e `testar_recuperacao.py`) continuaram passando.
+
+| O que foi testado | Resultado |
+|---|---|
+| `contrato mudar` sem `--afeta` é recusado; `--afeta nenhuma` é aceito | passou |
+| `devolver` grava o motivo; a equipe reaberta recebe só ele; some depois de feita | passou |
+| `teto_cota` encerra a equipe acima do teto e deixa terminar abaixo dele | passou |
+| O prompt de cada rodada fica em `.bspa/prompts/`, apontado no registro | passou |
+| `contrato compartilhados` acha o arquivo importado por outra equipe e move sem edição (hash igual) | passou |
+
+Também rodou com dados reais, ainda sem gastar cota, e isso achou dois defeitos, já corrigidos:
+
+- **Neonflix v3 (cópia):** `compartilhados` apontava arquivos do Codex só porque o `index.html` os carrega. Corrigido: só conta `import`, `require`, `@import` e `from`. Limite: o Neonflix passa os dados por variável global, que o kit não enxerga; o líder continua decidindo o que vai para `contratos/`.
+- **Leitura real das cotas** (Codex 8%, Antigravity 8,6%): as janelas de 5 horas e da semana podem trocar de lugar no meio da rodada. Corrigido: o teto de cota compara cada janela com ela mesma.
+
+Ainda não foi feito com as IAs reais: se a equipe corrige só o motivo da devolução e se o teto de cota para uma IA de verdade.
+
 ## Comparação com o que já existe
 
 Pesquisa feita em 18/12/2026, com base no que cada projeto mostra publicamente. Várias peças da BSPA já existem em outros lugares, e isso precisa ser dito:
@@ -139,6 +158,7 @@ Pesquisa feita em 18/12/2026, com base no que cada projeto mostra publicamente. 
 - A cota do teste 5 foi **simulada** (comando de troca + processo encerrado), não esgotada de verdade.
 - Os tempos medidos são do registro do kit; o gasto de cota de cada IA não foi medido nos testes 5 e 6.
 - A comparação se baseia no que cada projeto mostra publicamente em 18/12/2026.
+- As melhorias da 5.2 foram testadas só no computador (simulador e dados reais, sem gastar cota), ainda não com as IAs reais.
 
 ---
 Metodologia BSPA · criada por Evandro Tavares (Naoriky) · [Licença Pública Livre BSPA 1.0](../LICENCA.md)

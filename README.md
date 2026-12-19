@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-5.0-29D7FF?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-5.2-29D7FF?style=flat-square" />
   <img alt="methodologies" src="https://img.shields.io/badge/methodologies-12-5FD3B0?style=flat-square" />
   <img alt="AIs" src="https://img.shields.io/badge/AIs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
   <img alt="real tests" src="https://img.shields.io/badge/real%20tests-passed-5FD3B0?style=flat-square" />
@@ -131,13 +131,23 @@ Economy mode uses local scripts for the grunt work (reading, testing, checking),
 
 Ideas that came from the community (comments on dev.to) and from a power cut in the middle of the tests. Everything lives in the project's `.bspa/` folder and was tested with the real AIs ([report](docs/TEST-REPORT.md)).
 
-- **Contract in a file.** `contrato criar --metodo 08 --categoria AE` records which folders and files belong to each team. Types and schemas shared by more than one team live in `contratos/`, which only the leader changes. `contrato mudar` raises the version and tells the affected teams (the list of affected teams is required). General files, such as `package.json` and the global CSS, go in the leader's area, and `contrato compartilhados` points out what one team uses from another so it moves to `contratos/` unedited.
+- **Contract in a file.** `contrato criar --metodo 08 --categoria AE` records which folders and files belong to each team. Types and schemas shared by more than one team live in `contratos/`, which only the leader changes. `contrato mudar` raises the version and tells the affected teams.
 - **Write lock.** If a team edits a file outside its area, the kit undoes it right away and logs "blocked".
 - **Log.** `.bspa/registro.jsonl` only gets new lines: who reserved a task, signs of life, blocked, done, released and the reason.
 - **Recovery.** `retomar` says why the work stopped (power, internet, quota or crash) and what each team has done, left half done or not started. Whatever is saved to a file is never lost.
 - **Quota for every AI.** `cotas` reads the quota of Claude, Codex and Antigravity without spending anything (the free OpenCode only warns when it hits the limit). Alert at 80%, "almost maxed out" at 90%.
 - **Replacement.** When a team reaches 90%, the order is: switch model where the quota is separate (OpenCode, Antigravity groups); hand over to another AI; split by file among the teams that remain; or pause. Only what is left changes hands.
 - **Leader quota.** At 85% Claude warns; at 90% it saves everything to `.bspa/lider.md` and pauses. `aguardar-cota` waits for the quota to come back; in autonomous mode it reopens Claude in a new conversation and carries on. Meanwhile an **interim leader** (Codex by default) only finishes what was already planned, without changing the plan or running the final review.
+
+### New in 5.2: more community suggestions
+
+Second round of dev.to comments. These were tested on the computer with the AI simulator and with real data (the Neonflix project and the real quota readings), without spending quota. The test with the real AIs comes next.
+
+- **Affected teams are required.** `contrato mudar` only runs with `--afeta` naming the teams hit by the change; a change that hits nobody has to say so on purpose (`--afeta nenhuma`).
+- **General files belong to the leader.** `package.json`, the global CSS and config files go in the leader's area. `contrato compartilhados` reads the imports, with no quota, and points out a file of one team that another team's code imports; `--mover` moves it to `contratos/` byte for byte and lists who needs the new path.
+- **Return with the reason saved.** When the final review fails a team's work, `devolver` saves what failed in `.bspa/devolucoes/`. The reopened team gets only that reason, without rereading the whole review.
+- **Quota cap per team.** `teto_cota` stops a team that spent more quota points than allowed in one run (Codex and Antigravity, which report their quota).
+- **Each run's prompt.** The exact text each team received is kept in `.bspa/prompts/`, next to the AI, model and version in the log.
 
 ```bash
 python bspa.py contrato criar --metodo 08 --categoria AE --pasta .   # the teams' contract
@@ -337,7 +347,7 @@ python bspa.py retomar --checar --pasta .                    # when a session op
 | [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md) | The full instruction in English. Works on its own. |
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | The same instruction in Portuguese. |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Visual Selector, works offline. [Open it online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
-| [`kit/bspa.py`](kit/bspa.py) | Terminal tool: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, tarefas, retomar, dividir, lider, cotas, aguardar-cota and substituir. |
+| [`kit/bspa.py`](kit/bspa.py) | Terminal tool: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, devolver, tarefas, retomar, dividir, lider, cotas, aguardar-cota and substituir. |
 | [`plugin/bspa`](plugin/bspa) | The Claude Code plugin: `/bspa` with Opus and the startup check of every session. Built from `kit` with `python fontes/montar_plugin.py`. |
 | [`kit/README.en.md`](kit/README.en.md) | Quick guide to the kit and every terminal command. |
 | [`kit/NUCLEO.en.md`](kit/NUCLEO.en.md) | Rules shared by all methodologies. |
