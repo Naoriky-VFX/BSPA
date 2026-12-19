@@ -1,6 +1,6 @@
 ---
 description: Começar ou continuar um projeto com a Metodologia BSPA (o Opus conversa, sugere a metodologia e lidera) / Start or resume a BSPA Methodology project
-argument-hint: "[ideia do projeto / project idea]"
+argument-hint: "[cole o seu prompt ou escreva a ideia / paste your prompt or describe the idea]"
 model: opus
 ---
 

@@ -15,26 +15,55 @@ O kit fica na pasta `kit` deste plugin. Comando base: `python "<raiz do plugin>/
 - **Líder = Claude com Opus.** Se o modelo atual não for Opus, avise e peça `/model opus`. Fable só com permissão da pessoa, depois de 3 tentativas do Opus.
 - **Projeto em andamento?** Se a pasta tem `.bspa/`, rode `bspa.py retomar --pasta .`, leia `.bspa/lider.md` e continue de onde parou. Não comece outro projeto por cima.
 
-## 2. Conversa (uma pergunta por vez, no máximo cinco)
+## 2. O pedido (uma pergunta só, e só se faltar)
 
-1. O que vai construir e para quem.
-2. O tamanho: pequeno, médio ou grande.
-3. Quanto quer gastar de cota: normal ou econômico.
-4. Se quer aprovar o plano antes (guiado) ou deixar autônomo. No autônomo nada para por falta de chave de API: as chaves ficam para o fim.
-5. Quais IAs tem: **não pergunte**, rode `bspa.py conectar` e veja. Rode também `bspa.py cotas --pasta .` para saber a cota de cada uma.
+- Se a pessoa não escreveu nada junto com o comando, pergunte **apenas**: "O que você quer criar? Cole o seu prompt ou escreva com as suas palavras." e espere.
+- Se ela já escreveu ou colou um prompt (inclusive o que o Seletor gera), **não pergunte nada**: leia.
 
-Se a pessoa já disse algo disso no pedido, não pergunte de novo.
+Do texto dela, tire sozinho, sem perguntar: o tipo de projeto (o mais próximo dos 40 de `bspa.py sugerir`; "outro" serve para o resto), o que precisa ter e o **peso**:
 
-## 3. Sugestão
+| Peso | Como reconhecer |
+|---|---|
+| leve | uma parte só, poucos arquivos, sem integração (site simples, script, documento) |
+| médio | várias partes que se encaixam, ou uma integração (API, banco, login) |
+| pesado | sistema com várias áreas, banco, API e painel; semanas de trabalho de uma pessoa |
+| super pesado | muitos módulos, várias integrações, trabalho longo e em etapas |
 
-Escolha o tipo de projeto mais próximo (`bspa.py sugerir` lista os 40; "outro" serve para o resto) e rode `bspa.py sugerir --projeto TIPO --tamanho TAMANHO`. Apresente:
+Depois rode, sem perguntar: `bspa.py conectar` (quais IAs estão instaladas), `bspa.py cotas --pasta .` (cota de cada uma) e `bspa.py sugerir --projeto TIPO --tamanho pequeno|medio|grande` (leve = pequeno; médio = medio; pesado e super pesado = grande).
 
-- a metodologia indicada e **por quê**, em linguagem simples;
-- uma ou duas alternativas, por exemplo uma que gasta menos e outra mais forte;
-- o que cada uma exige: 07 e 08 precisam de Codex e Antigravity; 09 e 10, de Antigravity; 11 e 12, de Antigravity e OpenCode. Não sugira uma metodologia cuja IA não está instalada sem dizer isso;
-- a categoria: G (guiado), GE (guiado econômico), A (autônomo) ou AE (autônomo econômico). Se uma IA estiver com 80% de cota ou mais, prefira uma categoria econômica ou dê a ela a parte menor.
+## 3. O cardápio (sempre neste formato)
 
-É só sugestão: qualquer metodologia serve para qualquer projeto. A pessoa escolhe.
+Mostre em uma mensagem só:
+
+1. **O que você entendeu**, em uma linha: tipo de projeto e peso.
+2. **IAs e cota**, em uma linha cada.
+3. **As 12 metodologias**, uma linha cada, com a indicada marcada com ★ e o porquê em uma linha:
+   - o que cada uma faz, em poucas palavras (01 a 12, com os nomes do kit);
+   - "falta instalar X" nas que precisam de uma IA que a pessoa não tem (07 e 08: Codex e Antigravity; 09 e 10: Antigravity; 11 e 12: Antigravity e OpenCode);
+   - "cota alta" nas que usam uma IA com 80% ou mais;
+   - a **estimativa de gasto** de cada uma para este projeto (tabela abaixo).
+4. **Os 4 modos**, uma linha cada, com o indicado marcado com ★: AE (autônomo econômico), A (autônomo), GE (guiado econômico), G (guiado).
+5. A linha final: "Responda com os dois, por exemplo: 03 AE".
+
+Se a pessoa já escreveu a metodologia e o modo no pedido, pule o cardápio: confirme em uma linha e comece. Se escreveu só um dos dois, mostre só a parte que falta. Depois da resposta, **não faça mais perguntas**: comece o trabalho (nos modos guiados, a próxima parada é a aprovação do plano).
+
+É só indicação: qualquer metodologia serve para qualquer projeto. A pessoa escolhe.
+
+### Estimativa de gasto (diga sempre que é estimativa)
+
+Gasto do plano do Claude, por peso do projeto. Use as palavras, não invente porcentagem:
+
+| Metodologias | leve | médio | pesado | super pesado |
+|---|---|---|---|---|
+| 01 a 04 (1 agente) | muito baixo | baixo | médio | alto |
+| 05 e 06 (equipe do Claude) | baixo | médio | alto | muito alto |
+| 07, 09 e 11 (multi-IA direta) | muito baixo | baixo | médio | alto |
+| 08, 10 e 12 (multi-IA com ajudantes) | baixo | baixo | médio | alto |
+
+- Nas multi-IA, parte do trabalho sai do plano do Codex e do Antigravity, e o OpenCode com o modelo grátis não custa nada: por isso o Claude gasta menos nelas.
+- Modos econômicos (AE, GE) gastam menos que A e G: menos agentes ao mesmo tempo, resumos curtos e scripts locais no trabalho braçal.
+- Única medição real até agora: um site leve na 08 em AE gastou cerca de 3% da janela de 5 horas do Claude e 2% do Codex. Cite-a quando ajudar.
+- No começo e no fim do trabalho, rode `bspa.py cotas --pasta .`, anote em `.bspa/lider.md` e diga à pessoa quanto gastou de verdade.
 
 ## 4. Execução
 
@@ -68,26 +97,55 @@ The kit lives in this plugin's `kit` folder. Base command: `python "<plugin root
 - **Leader = Claude with Opus.** If the current model is not Opus, say so and ask for `/model opus`. Fable only with the person's permission, after 3 Opus attempts.
 - **Project in progress?** If the folder has `.bspa/`, run `bspa.py retomar --pasta .`, read `.bspa/lider.md` and carry on from where it stopped. Do not start another project on top of it.
 
-## 2. Conversation (one question at a time, five at most)
+## 2. The request (one question only, and only if missing)
 
-1. What they are building and for whom.
-2. Size: small, medium or large (`pequeno`, `medio`, `grande`).
-3. How much quota to spend: normal or economy.
-4. Approve the plan first (guided) or let it run autonomously. In autonomous mode nothing stops for a missing API key: keys are left for the end.
-5. Which AIs they have: **do not ask**, run `bspa.py conectar` and see. Also run `bspa.py cotas --pasta .` to know each one's quota.
+- If the person wrote nothing with the command, ask **only**: "What do you want to build? Paste your prompt or describe it in your own words." and wait.
+- If they already wrote or pasted a prompt (including the one the Selector generates), **ask nothing**: read it.
 
-If the request already answers any of these, do not ask again.
+From their text, work out on your own, without asking: the project type (the closest of the 40 in `bspa.py sugerir --en`; "outro" covers the rest), what it needs and its **weight**:
 
-## 3. Suggestion
+| Weight | How to recognize it |
+|---|---|
+| light | a single part, few files, no integration (simple site, script, document) |
+| medium | several parts that fit together, or one integration (API, database, login) |
+| heavy | a system with several areas, database, API and dashboard; weeks of one person's work |
+| very heavy | many modules, several integrations, long work in stages |
 
-Pick the closest project type (`bspa.py sugerir --en` lists the 40; "outro" covers the rest) and run `bspa.py sugerir --projeto TYPE --tamanho SIZE --en`. Present:
+Then run, without asking: `bspa.py conectar` (which AIs are installed), `bspa.py cotas --pasta .` (each one's quota) and `bspa.py sugerir --projeto TYPE --tamanho pequeno|medio|grande --en` (light = pequeno; medium = medio; heavy and very heavy = grande).
 
-- the suggested methodology and **why**, in plain words;
-- one or two alternatives, such as a cheaper one and a stronger one;
-- what each needs: 07 and 08 need Codex and Antigravity; 09 and 10, Antigravity; 11 and 12, Antigravity and OpenCode. Do not suggest a methodology whose AI is not installed without saying so;
-- the category: G (guided), GE (guided economy), A (autonomous) or AE (autonomous economy). If an AI is at 80% quota or more, prefer an economy category or give it the smaller part.
+## 3. The menu (always in this format)
+
+Show in a single message:
+
+1. **What you understood**, in one line: project type and weight.
+2. **AIs and quota**, one line each.
+3. **The 12 methodologies**, one line each, with the suggested one marked ★ and the reason in one line:
+   - what each one does, in a few words (01 to 12, with the kit's names);
+   - "needs X installed" on those that require an AI the person does not have (07 and 08: Codex and Antigravity; 09 and 10: Antigravity; 11 and 12: Antigravity and OpenCode);
+   - "high quota" on those that use an AI at 80% or more;
+   - the **spend estimate** of each one for this project (table below).
+4. **The 4 modes**, one line each, with the suggested one marked ★: AE (autonomous economy), A (autonomous), GE (guided economy), G (guided).
+5. The final line: "Reply with both, for example: 03 AE".
+
+If the person already wrote the methodology and the mode in the request, skip the menu: confirm in one line and start. If they wrote only one of the two, show only the missing part. After the reply, **ask no more questions**: start the work (in guided modes, the next stop is the plan approval).
 
 It is only a suggestion: any methodology works for any project. The person chooses.
+
+### Spend estimate (always say it is an estimate)
+
+Spend from the Claude plan, by project weight. Use the words, do not invent percentages:
+
+| Methodologies | light | medium | heavy | very heavy |
+|---|---|---|---|---|
+| 01 to 04 (1 agent) | very low | low | medium | high |
+| 05 and 06 (Claude team) | low | medium | high | very high |
+| 07, 09 and 11 (direct multi-AI) | very low | low | medium | high |
+| 08, 10 and 12 (multi-AI with helpers) | low | low | medium | high |
+
+- In multi-AI, part of the work comes out of the Codex and Antigravity plans, and OpenCode with the free model costs nothing: that is why Claude spends less in them.
+- Economy modes (AE, GE) spend less than A and G: fewer agents at once, short summaries and local scripts for the grunt work.
+- The only real measurement so far: a light site on 08 in AE used about 3% of Claude's 5-hour window and 2% of Codex's. Quote it when it helps.
+- At the start and at the end of the work, run `bspa.py cotas --pasta .`, note it in `.bspa/lider.md` and tell the person how much was actually spent.
 
 ## 4. Running it
 
