@@ -79,6 +79,14 @@ A BSPA foi testada com as IAs reais, em projetos reais, e **passou em todos os t
 
 📄 **[Relatório completo dos testes](docs/RELATORIO-TESTES.md)**: registro de cada teste, antes e depois, as três versões do Neonflix e a comparação com o que já existe.
 
+### Começo · Você escreve o pedido e o plugin sugere a metodologia
+
+Você digita `/bspa:bspa` e escreve o que quer criar, com as suas palavras. O líder (Claude Code com Opus) lê o pedido, confere a cota de cada IA e responde com a **metodologia ideal** para aquele projeto, o porquê e a estimativa de gasto. Abaixo vêm as outras onze metodologias, cada uma com a sua bolinha de gasto (🟢 baixo, 🟡 médio, 🔴 alto) e uma frase explicando o que faz, e a explicação de cada modo. Para seguir, basta responder `ok` ou o número de outra metodologia.
+
+A tela abaixo é a resposta real do plugin ao pedido "uma dashboard de bot de IA".
+
+<p align="center"><img src="docs/testes/17-plugin-cardapio.png" alt="VS Code com o Claude Code em Opus mostrando a metodologia ideal para o projeto, as outras onze em três blocos e os modos explicados" width="100%" /></p>
+
 ### Passo 1 · Prontidão: cada IA chama o seu ajudante
 
 O comando `conectar --provar --subagentes` abre uma janela para cada IA. Cada uma chama 1 ajudante com a sua própria ferramenta (Codex `spawn_agent`, Antigravity `invoke_subagent`, OpenCode `subagent`, Claude `Agent`), espera a resposta e devolve **BSPA-SUB-OK**. Codex em 0,2 min, Antigravity em 0,4 min.
@@ -260,9 +268,7 @@ Depois abra uma conversa nova. O comando aparece como **`/bspa:bspa`**.
 
 Depois é só digitar **`/bspa:bspa`**, com ou sem a ideia do projeto. Quem atende é o **Opus**: ele conversa com você, confere sozinho quais IAs você tem instaladas e quanto de cota cada uma ainda tem, sugere a metodologia ideal com o porquê e uma ou duas alternativas, e começa o trabalho na que você escolher.
 
-A tela abaixo é a resposta real do plugin a um pedido de "uma dashboard de bot de IA": o que ele entendeu, a cota de cada IA, a metodologia ideal com o porquê, as outras opções e a explicação de cada modo.
-
-<p align="center"><img src="docs/testes/17-plugin-cardapio.png" alt="VS Code com o Claude Code em Opus mostrando a metodologia ideal para o projeto, as outras onze em três blocos e os modos explicados" width="100%" /></p>
+A tela dessa resposta está em [Testado de verdade](#começo--você-escreve-o-pedido-e-o-plugin-sugere-a-metodologia).
 
 O plugin também confere o projeto **toda vez que o Claude abre** numa pasta com `.bspa/`: se algo parou no meio (energia, internet, cota), ele diz o quê, por quê e o próximo passo, e avisa se alguma IA passou de 80% da cota. Em qualquer outra pasta ele fica em silêncio e não gasta nada.
 

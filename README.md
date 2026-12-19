@@ -79,6 +79,14 @@ BSPA was tested with the real AIs, on real projects, and **passed every test**. 
 
 > The screenshots show the real windows, so the text inside them is in Portuguese.
 
+### Start · You write the request and the plugin suggests the methodology
+
+You type `/bspa:bspa` and describe what you want to build, in your own words. The leader (Claude Code with Opus) reads the request, checks each AI's quota and answers with the **ideal methodology** for that project, the reason and a spend estimate. Below come the other eleven methodologies, each with its spend dot (🟢 low, 🟡 medium, 🔴 high) and one sentence on what it does, and an explanation of each mode. To go on, just answer `ok` or the number of another methodology.
+
+The screen below is the plugin's real answer to the request "a dashboard for an AI bot".
+
+<p align="center"><img src="docs/testes/17-plugin-cardapio.png" alt="VS Code with Claude Code on Opus showing the ideal methodology for the project, the other eleven in three groups and the modes explained" width="100%" /></p>
+
 ### Step 1 · Readiness: each AI calls its helper
 
 `conectar --provar --subagentes` opens one window per AI. Each one calls 1 helper with its own tool (Codex `spawn_agent`, Antigravity `invoke_subagent`, OpenCode `subagent`, Claude `Agent`), waits for the answer and returns **BSPA-SUB-OK**. Codex in 0.2 min, Antigravity in 0.4 min.
@@ -262,9 +270,7 @@ Then open a new conversation. The command shows up as **`/bspa:bspa`**.
 
 Then just type **`/bspa:bspa`**, with or without your project idea. **Opus** answers: it talks with you, checks on its own which AIs you have installed and how much quota each one has left, suggests the right methodology with the reason and one or two alternatives, and starts the work on the one you choose.
 
-The screen below is the plugin's real answer to a request for "a dashboard for an AI bot": what it understood, each AI's quota, the ideal methodology with the reason, the other options and what each mode means. The screenshot shows the real window, so the text is in Portuguese.
-
-<p align="center"><img src="docs/testes/17-plugin-cardapio.png" alt="VS Code with Claude Code on Opus showing the ideal methodology for the project, the other eleven in three groups and the modes explained" width="100%" /></p>
+The screen with that answer is in [Tested for real](#start--you-write-the-request-and-the-plugin-suggests-the-methodology).
 
 The plugin also checks the project **every time Claude opens** in a folder with `.bspa/`: if something stopped mid-task (power, internet, quota), it says what, why and the next step, and warns if any AI is past 80% of its quota. In any other folder it stays silent and spends nothing.
 
