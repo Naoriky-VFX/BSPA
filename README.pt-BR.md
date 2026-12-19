@@ -235,6 +235,20 @@ O motivo de cada sugestão e as chaves de API típicas de cada tipo estão em [`
 
 ## Tutorial passo a passo
 
+### Com o plugin do Claude Code (o mais completo)
+
+No Claude Code (2.1.275 ou mais novo), digite:
+
+```
+/plugin install bspa --marketplace Naoriky-VFX/BSPA
+```
+
+Em versões mais antigas: `/plugin marketplace add Naoriky-VFX/BSPA` e depois `/plugin install bspa@bspa`.
+
+Depois é só digitar **`/bspa`** (aparece como `/bspa:bspa`), com ou sem a ideia do projeto. Quem atende é o **Opus**: ele conversa com você, confere sozinho quais IAs você tem instaladas e quanto de cota cada uma ainda tem, sugere a metodologia ideal com o porquê e uma ou duas alternativas, e começa o trabalho na que você escolher.
+
+O plugin também confere o projeto **toda vez que o Claude abre** numa pasta com `.bspa/`: se algo parou no meio (energia, internet, cota), ele diz o quê, por quê e o próximo passo, e avisa se alguma IA passou de 80% da cota. Em qualquer outra pasta ele fica em silêncio e não gasta nada.
+
 ### Jeito 1: só com a conversa (o mais simples)
 
 1. Baixe o arquivo [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md).
@@ -304,6 +318,7 @@ python bspa.py retomar --checar --pasta .                        # ao abrir a se
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | A instrução completa. Funciona sozinha. Em inglês: [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md). |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Seletor visual, sem internet. [Abrir online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
 | [`kit/bspa.py`](kit/bspa.py) | Ferramenta de terminal: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, tarefas, retomar, dividir, lider, cotas, aguardar-cota e substituir. |
+| [`skills/bspa`](skills/bspa/SKILL.md), [`commands`](commands), [`hooks`](hooks) e [`.claude-plugin`](.claude-plugin) | O plugin do Claude Code: o `/bspa` com o Opus e a conferência de abertura de cada sessão. |
 | [`kit/LEIA-ME.md`](kit/LEIA-ME.md) | Guia rápido do kit e de todos os comandos do terminal. |
 | [`kit/NUCLEO.md`](kit/NUCLEO.md) | Regras que valem em todas as metodologias. |
 | [`kit/CATEGORIAS.md`](kit/CATEGORIAS.md) | As quatro categorias e os tetos de agentes. |

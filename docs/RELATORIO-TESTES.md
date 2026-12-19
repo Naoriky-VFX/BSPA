@@ -123,6 +123,7 @@ Pesquisa feita em 18/12/2026, com base no que cada projeto mostra publicamente. 
 | IAs de empresas diferentes no mesmo projeto | ✅ | pela API | ❌ | ✅ | ✅ |
 | Usa o plano de assinatura das IAs, sem pagar por uso | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Método escrito, que funciona até só pelo chat (12 metodologias × 4 categorias) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Econômico e autônomo ao mesmo tempo, com scripts locais fazendo o trabalho braçal sem gastar cota | ✅ | não encontrado | não encontrado | não encontrado | não encontrado |
 | Contrato de quem é cada arquivo, com trava que desfaz escrita fora da área | ✅ | ❌ | ❌ | cópia separada por IA | não informado |
 | Medidor de cota das 4 IAs com alerta em 80% e 90%, **antes** de acabar | ✅ | ❌ | ❌ | ❌ | reage ao acabar |
 | Ordem de substituição: modelo → outra IA → dividir por arquivo → pausar | ✅ | ❌ | ❌ | ❌ | próxima da fila |
@@ -130,7 +131,7 @@ Pesquisa feita em 18/12/2026, com base no que cada projeto mostra publicamente. 
 | Retomada que diz **por que** parou (energia, internet, cota, queda) | ✅ | estado salvo (LangGraph) | ❌ | ❌ | estado compartilhado |
 | Revisão final sempre do líder antes da entrega | ✅ | conforme o código | ❌ | alguns | ❌ |
 
-**Conclusão honesta.** A BSPA não é a única a juntar IAs de empresas diferentes, nem a única a trocar de IA quando a cota acaba. Na pesquisa, não encontramos outro trabalho público que junte tudo isto num **método escrito**: contrato de arquivos com trava, medição da cota antes de acabar, ordem de substituição, pausa do próprio líder com interino e retomada pelo registro. Também não encontramos outro com testes reais publicados passo a passo, como estes. Se você conhece um, abra uma issue: a comparação será corrigida.
+**Conclusão honesta.** A BSPA não é a única a juntar IAs de empresas diferentes, nem a única a trocar de IA quando a cota acaba. Na pesquisa, não encontramos outro trabalho público que junte tudo isto num **método escrito**: modo econômico e autônomo com scripts locais que poupam cota, contrato de arquivos com trava, medição da cota antes de acabar, ordem de substituição, pausa do próprio líder com interino e retomada pelo registro. Também não encontramos outro com testes reais publicados passo a passo, como estes. Se você conhece um, abra uma issue: a comparação será corrigida.
 
 ## Limites deste relatório
 

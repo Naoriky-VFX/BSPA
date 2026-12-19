@@ -127,6 +127,7 @@ Research done on December 18, 2026, based on what each project shows publicly. S
 | AIs from different companies on the same project | ✅ | through the API | ❌ | ✅ | ✅ |
 | Uses the AIs' subscription plans, no pay-per-use | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Written method that works even through chat alone (12 methodologies × 4 categories) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Economy and autonomous at the same time, with local scripts doing the grunt work without spending quota | ✅ | not found | not found | not found | not found |
 | Contract of who owns each file, with a lock that undoes writes outside the area | ✅ | ❌ | ❌ | separate copy per AI | not stated |
 | Quota meter for the 4 AIs with alerts at 80% and 90%, **before** it runs out | ✅ | ❌ | ❌ | ❌ | reacts when it runs out |
 | Replacement order: model → another AI → split by file → pause | ✅ | ❌ | ❌ | ❌ | next in line |
@@ -134,7 +135,7 @@ Research done on December 18, 2026, based on what each project shows publicly. S
 | Resume that says **why** it stopped (power, internet, quota, crash) | ✅ | saved state (LangGraph) | ❌ | ❌ | shared state |
 | Final review always by the leader before delivery | ✅ | depends on the code | ❌ | some | ❌ |
 
-**Honest conclusion.** BSPA is not the only way to bring together AIs from different companies, nor the only one that switches AI when the quota runs out. In our research we found no other public work that combines all of this in a **written method**: a file contract with a lock, measuring quota before it runs out, a replacement order, pausing the leader itself with an interim leader, and resuming from the log. We also found none with real tests published step by step, like these. If you know of one, open an issue and the comparison will be corrected.
+**Honest conclusion.** BSPA is not the only way to bring together AIs from different companies, nor the only one that switches AI when the quota runs out. In our research we found no other public work that combines all of this in a **written method**: an economy and autonomous mode with local scripts that save quota, a file contract with a lock, measuring quota before it runs out, a replacement order, pausing the leader itself with an interim leader, and resuming from the log. We also found none with real tests published step by step, like these. If you know of one, open an issue and the comparison will be corrected.
 
 ## Limits of this report
 

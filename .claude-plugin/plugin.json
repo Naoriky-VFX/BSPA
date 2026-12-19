@@ -1,0 +1,13 @@
+{
+  "name": "bspa",
+  "version": "5.1.0",
+  "description": "Metodologia BSPA / BSPA Methodology: o Opus conversa com você, sugere a metodologia ideal (01 a 12) e lidera o trabalho, sozinho ou com Codex, Antigravity e OpenCode. Retomada de emergência e cota a cada sessão.",
+  "author": {
+    "name": "Evandro Tavares (Naoriky)",
+    "url": "https://github.com/Naoriky-VFX"
+  },
+  "homepage": "https://github.com/Naoriky-VFX/BSPA",
+  "repository": "https://github.com/Naoriky-VFX/BSPA",
+  "license": "LicenseRef-BSPA-1.0",
+  "keywords": ["methodology", "multi-agent", "multi-ai", "codex", "antigravity", "opencode", "orchestration", "metodologia"]
+}

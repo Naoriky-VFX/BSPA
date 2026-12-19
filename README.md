@@ -237,6 +237,20 @@ The kit suggests a starting methodology from the project type and size. There ar
 
 ## Step-by-step tutorial
 
+### With the Claude Code plugin (the most complete)
+
+In Claude Code (2.1.275 or newer), type:
+
+```
+/plugin install bspa --marketplace Naoriky-VFX/BSPA
+```
+
+On older versions: `/plugin marketplace add Naoriky-VFX/BSPA`, then `/plugin install bspa@bspa`.
+
+Then just type **`/bspa`** (it shows up as `/bspa:bspa`), with or without your project idea. **Opus** answers: it talks with you, checks on its own which AIs you have installed and how much quota each one has left, suggests the right methodology with the reason and one or two alternatives, and starts the work on the one you choose.
+
+The plugin also checks the project **every time Claude opens** in a folder with `.bspa/`: if something stopped mid-task (power, internet, quota), it says what, why and the next step, and warns if any AI is past 80% of its quota. In any other folder it stays silent and spends nothing.
+
 ### Option 1: just the chat (easiest)
 
 1. Download [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md).
@@ -301,6 +315,7 @@ python bspa.py retomar --checar --pasta .                    # when a session op
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | The same instruction in Portuguese. |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Visual Selector, works offline. [Open it online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
 | [`kit/bspa.py`](kit/bspa.py) | Terminal tool: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, tarefas, retomar, dividir, lider, cotas, aguardar-cota and substituir. |
+| [`skills/bspa`](skills/bspa/SKILL.md), [`commands`](commands), [`hooks`](hooks) and [`.claude-plugin`](.claude-plugin) | The Claude Code plugin: `/bspa` with Opus and the startup check of every session. |
 | [`kit/README.en.md`](kit/README.en.md) | Quick guide to the kit and every terminal command. |
 | [`kit/NUCLEO.en.md`](kit/NUCLEO.en.md) | Rules shared by all methodologies. |
 | [`kit/CATEGORIAS.en.md`](kit/CATEGORIAS.en.md) | The four categories and the agent limits. |

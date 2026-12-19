@@ -1,0 +1,17 @@
+{
+  "name": "bspa",
+  "description": "Metodologia BSPA / BSPA Methodology",
+  "owner": {
+    "name": "Evandro Tavares (Naoriky)",
+    "url": "https://github.com/Naoriky-VFX"
+  },
+  "plugins": [
+    {
+      "name": "bspa",
+      "description": "O Opus conversa com você, sugere a metodologia BSPA ideal e lidera o trabalho. / Opus talks with you, suggests the right BSPA methodology and leads the work.",
+      "version": "5.1.0",
+      "source": "./",
+      "author": { "name": "Evandro Tavares (Naoriky)" }
+    }
+  ]
+}
