@@ -1165,7 +1165,15 @@ def team_run(args):
         outras = {l.get("equipe") for l in _ler_registro(pasta)
                   if l.get("sessao") != sessao and l.get("equipe") not in (None, "claude") and str(l.get("hora", "")) >= hora_inicio}
         ignorar = [contrato["areas"].get(eq) or [] for eq in outras]
-        fora = trava.mudados_fora(ignorar)
+        # O líder trabalha ao mesmo tempo na área dele (testes, contratos): mudança ali não é culpa da equipe.
+        # Fica anotada à parte, sem acusar ninguém, para o líder conferir.
+        fora = trava.mudados_fora(ignorar + [contrato["areas"].get("claude") or []])
+        do_lider = [f for f in trava.mudados_fora(ignorar) if f not in fora]
+        if do_lider:
+            _linha("cinza", "·", tr("Mudou na área do líder durante a tarefa (o líder pode ter gravado): ",
+                                    "Changed in the leader's area during the task (the leader may have written it): ") +
+                   ", ".join(do_lider[:20]))
+            registrar("area_do_lider", ", ".join(do_lider[:50]))
         if fora:
             _linha("erro", "!", "Mudou fora da área sem passar pela trava (comando de terminal?): " + ", ".join(fora[:20]))
             registrar("fora_da_area", ", ".join(fora[:50]))
@@ -2747,7 +2755,7 @@ def _modelo_lider():
     return tr(
         "# Líder BSPA: estado para retomar\n\n"
         "Atualize SEMPRE (plano, decisões, quem está com o quê, próximo passo): "
-        "`python bspa.py lider atualizar --pasta . --nota \"decisão\" --proximo \"passo\"`.\n"
+        "`python bspa.py lider atualizar --pasta . --plano \"passo 1; passo 2\" --nota \"decisão\" --proximo \"passo\"`.\n"
         "Se a cota do líder acabar, quem retoma (o líder de volta ou o interino) começa por aqui.\n\n"
         "## Plano\n- (escreva o plano em passos numerados)\n\n"
         "## Decisões\n\n"
@@ -2756,7 +2764,7 @@ def _modelo_lider():
         "Atualizado em: -\n",
         "# BSPA leader: state to resume\n\n"
         "ALWAYS keep it updated (plan, decisions, who has what, next step): "
-        "`python bspa.py lider atualizar --pasta . --nota \"decision\" --proximo \"step\"`.\n"
+        "`python bspa.py lider atualizar --pasta . --plano \"step 1; step 2\" --nota \"decision\" --proximo \"step\"`.\n"
         "If the leader's quota runs out, whoever resumes (the leader back or the acting leader) starts here.\n\n"
         "## Plano\n- (write the plan as numbered steps)\n\n"
         "## Decisões\n\n"
@@ -2801,7 +2809,7 @@ def _secao(texto, titulo, novo=None, acrescentar=None):
     return texto[:m.start(2)] + corpo + texto[m.end(2):]
 
 
-def _lider_atualizar(pasta, contrato, nota=None, proximo=None):
+def _lider_atualizar(pasta, contrato, nota=None, proximo=None, plano=None):
     arq = Path(pasta) / PASTA_BSPA / "lider.md"
     arq.parent.mkdir(parents=True, exist_ok=True)
     texto = arq.read_text(encoding="utf-8") if arq.exists() else _modelo_lider()
@@ -2810,6 +2818,11 @@ def _lider_atualizar(pasta, contrato, nota=None, proximo=None):
         texto = texto[:texto.index(AUTO_INI)] + bloco + texto[texto.index(AUTO_FIM) + len(AUTO_FIM):]
     else:
         texto = _secao(texto, "Quem está com o quê", novo=bloco)
+    if plano:
+        passos = [re.sub(r"^\s*\d+\s*[.)\-:]\s*", "", x).strip() for x in re.split(r"\s*;\s*|\n", plano)]
+        passos = [" ".join(x.split()) for x in passos if x.strip()]
+        if passos:
+            texto = _secao(texto, "Plano", novo="\n".join(f"{i}. {x}" for i, x in enumerate(passos, 1)))
     if nota:
         texto = _secao(texto, "Decisões", acrescentar=f"- [{_quando(_hora())}] {' '.join(nota.split())}")
     if proximo:
@@ -2819,7 +2832,7 @@ def _lider_atualizar(pasta, contrato, nota=None, proximo=None):
     else:
         texto = texto.rstrip() + "\n\nAtualizado em: " + _hora() + "\n"
     arq.write_text(texto, encoding="utf-8")
-    _registrar(pasta, equipe="claude", ia="Claude", evento="lider_atualizou", detalhe=(nota or proximo or "")[:200])
+    _registrar(pasta, equipe="claude", ia="Claude", evento="lider_atualizou", detalhe=(nota or proximo or plano or "")[:200])
     return arq
 
 
@@ -2841,7 +2854,7 @@ def leader_run(args):
         raise ValueError(f"pasta não encontrada: {pasta}")
     contrato = _ler_contrato(pasta)
     if args.oque == "atualizar":
-        arq = _lider_atualizar(pasta, contrato, args.nota, args.proximo)
+        arq = _lider_atualizar(pasta, contrato, args.nota, args.proximo, getattr(args, "plano", None))
         print(tr(f"Atualizado: {arq} (quem está com o quê vem do contrato, do registro e dos itens; plano e decisões são seus).",
                  f"Updated: {arq} (who has what comes from the contract, log and items; plan and decisions are yours)."))
         return 0
@@ -3720,6 +3733,7 @@ def main():
     ld.add_argument("--pasta", default=".", help="Pasta do projeto.")
     ld.add_argument("--nota", help="atualizar: decisão para a seção Decisões.")
     ld.add_argument("--proximo", help="atualizar: próximo passo.")
+    ld.add_argument("--plano", help="atualizar: o plano em passos, separados por ponto e vírgula (troca a seção Plano).")
     ld.add_argument("--volta", help="cota: quando volta (HH:MM ou 'AAAA-MM-DD HH:MM').")
     ld.add_argument("--janela", choices=["5h", "semana"], help="cota: qual janela (5 h ou semana).")
     ld.add_argument("--conta", help="cota: conta do Claude no escritório (id ou nome).")

@@ -128,6 +128,7 @@ Gasto do plano do Claude, por peso do projeto. Use as palavras, não invente por
 - Modos econômicos (AE, GE) gastam menos que A e G: menos agentes ao mesmo tempo, resumos curtos e scripts locais no trabalho braçal.
 - Única medição real até agora: um site leve na 08 em AE gastou cerca de 3% da janela de 5 horas do Claude e 2% do Codex. Cite-a quando ajudar.
 - No começo e no fim do trabalho, rode `bspa.py cotas --pasta .`, anote em `.bspa/lider.md` e diga à pessoa quanto gastou de verdade.
+- Compare sempre a **mesma barra** de cada IA no começo e no fim (5 horas com 5 horas, semana com semana). O `cotas` destaca a barra mais cheia, e ela pode trocar no meio do trabalho; os dois números ficam entre parênteses, use esses. Se a barra de 5 horas zerou no meio, diga isso em vez de fazer a conta.
 
 ## 4. Execução
 
@@ -135,6 +136,7 @@ Gasto do plano do Claude, por peso do projeto. Use as palavras, não invente por
 2. Multi-IA (07 a 12):
    - `bspa.py contrato criar --metodo NN --categoria CAT --pasta .` e ajuste as áreas de cada equipe;
    - antes de um projeto grande, `bspa.py conectar --provar --subagentes` (gasta um pouco de cota; no guiado, pergunte antes);
+   - antes de abrir as equipes, grave o plano: `bspa.py lider atualizar --pasta . --plano "passo 1; passo 2; ..."`;
    - `bspa.py lider atualizar --pasta . --nota "..." --proximo "..."` sempre que decidir algo;
    - cada equipe trabalha com `bspa.py equipe` numa janela própria, só na sua área.
 3. Durante o trabalho:
@@ -275,6 +277,7 @@ Spend from the Claude plan, by project weight. Use the words, do not invent perc
 - Economy modes (AE, GE) spend less than A and G: fewer agents at once, short summaries and local scripts for the grunt work.
 - The only real measurement so far: a light site on 08 in AE used about 3% of Claude's 5-hour window and 2% of Codex's. Quote it when it helps.
 - At the start and at the end of the work, run `bspa.py cotas --pasta .`, note it in `.bspa/lider.md` and tell the person how much was actually spent.
+- Always compare the **same bar** of each AI at the start and at the end (5 hours with 5 hours, week with week). `cotas` highlights the fullest bar, and it can switch during the work; both numbers are in parentheses, use those. If the 5-hour bar reset in the middle, say so instead of doing the math.
 
 ## 4. Running it
 
@@ -282,6 +285,7 @@ Spend from the Claude plan, by project weight. Use the words, do not invent perc
 2. Multi-AI (07 to 12):
    - `bspa.py contrato criar --metodo NN --categoria CAT --pasta .` and adjust each team's area;
    - before a large project, `bspa.py conectar --provar --subagentes` (spends a little quota; in guided mode, ask first);
+   - before opening the teams, save the plan: `bspa.py lider atualizar --pasta . --plano "step 1; step 2; ..."`;
    - `bspa.py lider atualizar --pasta . --nota "..." --proximo "..."` whenever you decide something;
    - each team works through `bspa.py equipe` in its own window, only in its own area.
 3. While working:
