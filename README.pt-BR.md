@@ -93,6 +93,10 @@ O mesmo teste na 12, com o OpenCode rodando o DeepSeek V4.1 Flash grátis: ele c
 
 O Claude escreve um **contrato** ([CONTRATO.md](demo/neonflix/CONTRATO.md)) dizendo quais arquivos são de cada equipe, e manda uma tarefa fechada para cada uma ([tarefas](demo/neonflix/tarefas)). Cada janela mostra a tarefa recebida e o modelo em uso.
 
+O líder é o Claude Code com Opus, dentro do VS Code. Esta tela é do teste feito pelo plugin (um site de receitas, metodologia 08): ele recebe a escolha "08", cria o contrato e prova a conexão com o Codex e o Antigravity antes de distribuir o trabalho.
+
+<p align="center"><img src="docs/testes/16-claude-lider-vscode.png" alt="VS Code com o Claude Code em Opus: resposta 08, Contrato criado e a prova de conexão em que Codex e Antigravity respondem BSPA-OK" width="100%" /></p>
+
 <p align="center"><img src="docs/testes/3-equipes-recebem-a-tarefa.png" alt="Janelas das equipes OpenCode e Antigravity recebendo a tarefa da metodologia 12, categoria Autônoma Econômica" width="100%" /></p>
 
 ### Passo 3 · As equipes trabalham ao mesmo tempo, com ajudantes
@@ -113,7 +117,7 @@ Cada equipe testa a sua parte, escreve o que fez em [ENTREGAS.md](demo/neonflix/
 
 O modo econômico usa scripts locais para o trabalho braçal (ler, testar, conferir), e a IA fica com o que exige raciocínio. No teste do Neonflix v1, com três IAs trabalhando, o Claude usou cerca de **3% da janela de 5 horas** e o Codex cerca de **2%**. Na 12, o OpenCode trabalhou com o DeepSeek grátis: **custo zero**.
 
-<p align="center"><img src="docs/testes/7-uso-do-plano.png" alt="Barra de uso do plano do Claude marcando 4% no limite de 5 horas" width="40%" /></p>
+<p align="center"><img src="docs/testes/7-gasto-medido.pt.png" alt="Ilustração com os números medidos: Claude 3% e Codex 2% da janela de 5 horas; Antigravity não medido; OpenCode com modelo grátis, custo zero" width="70%" /></p>
 
 ## Contrato, trava e recuperação de emergência
 
@@ -255,6 +259,10 @@ claude plugin install bspa@bspa
 Depois abra uma conversa nova. O comando aparece como **`/bspa:bspa`**.
 
 Depois é só digitar **`/bspa:bspa`**, com ou sem a ideia do projeto. Quem atende é o **Opus**: ele conversa com você, confere sozinho quais IAs você tem instaladas e quanto de cota cada uma ainda tem, sugere a metodologia ideal com o porquê e uma ou duas alternativas, e começa o trabalho na que você escolher.
+
+A tela abaixo é a resposta real do plugin a um pedido de "uma dashboard de bot de IA": o que ele entendeu, a cota de cada IA, a metodologia ideal com o porquê, as outras opções e a explicação de cada modo.
+
+<p align="center"><img src="docs/testes/17-plugin-cardapio.png" alt="VS Code com o Claude Code em Opus mostrando a metodologia ideal para o projeto, as outras onze em três blocos e os modos explicados" width="100%" /></p>
 
 O plugin também confere o projeto **toda vez que o Claude abre** numa pasta com `.bspa/`: se algo parou no meio (energia, internet, cota), ele diz o quê, por quê e o próximo passo, e avisa se alguma IA passou de 80% da cota. Em qualquer outra pasta ele fica em silêncio e não gasta nada.
 

@@ -93,6 +93,10 @@ The same test on 12, with OpenCode running the free DeepSeek V4.1 Flash: it call
 
 Claude writes a **contract** ([contract](demo/neonflix/CONTRATO.en.md)) stating which files belong to each team, and sends each team a well-defined task ([OpenCode task](demo/neonflix/tarefas/tarefa-opencode.en.md), [Antigravity task](demo/neonflix/tarefas/tarefa-antigravity.en.md)). Each window shows the task it received and the model in use.
 
+The leader is Claude Code with Opus, inside VS Code. This screen is from the test run through the plugin (a recipes site, methodology 08): it receives the choice "08", creates the contract and proves the connection with Codex and Antigravity before handing out the work.
+
+<p align="center"><img src="docs/testes/16-claude-lider-vscode.png" alt="VS Code with Claude Code on Opus: reply 08, contract created and the connection proof where Codex and Antigravity answer BSPA-OK" width="100%" /></p>
+
 <p align="center"><img src="docs/testes/3-equipes-recebem-a-tarefa.png" alt="OpenCode and Antigravity team windows receiving their methodology 12 task, Autonomous Economy category" width="100%" /></p>
 
 ### Step 3 · The teams work at the same time, with helpers
@@ -113,7 +117,7 @@ Each team tests its part, writes what it did in the [delivery report](demo/neonf
 
 Economy mode uses local scripts for the grunt work (reading, testing, checking), and the AI keeps the work that needs reasoning. In the Neonflix v1 test, with three AIs working, Claude used about **3% of its 5-hour window** and Codex about **2%**. On 12, OpenCode worked with the free DeepSeek: **zero cost**.
 
-<p align="center"><img src="docs/testes/7-uso-do-plano.png" alt="Claude plan usage bar at 4% of the 5-hour limit" width="40%" /></p>
+<p align="center"><img src="docs/testes/7-gasto-medido.en.png" alt="Illustration with the measured numbers: Claude 3% and Codex 2% of the 5-hour window; Antigravity not measured; OpenCode with a free model, zero cost" width="70%" /></p>
 
 ## Contract, lock and emergency recovery
 
@@ -257,6 +261,10 @@ claude plugin install bspa@bspa
 Then open a new conversation. The command shows up as **`/bspa:bspa`**.
 
 Then just type **`/bspa:bspa`**, with or without your project idea. **Opus** answers: it talks with you, checks on its own which AIs you have installed and how much quota each one has left, suggests the right methodology with the reason and one or two alternatives, and starts the work on the one you choose.
+
+The screen below is the plugin's real answer to a request for "a dashboard for an AI bot": what it understood, each AI's quota, the ideal methodology with the reason, the other options and what each mode means. The screenshot shows the real window, so the text is in Portuguese.
+
+<p align="center"><img src="docs/testes/17-plugin-cardapio.png" alt="VS Code with Claude Code on Opus showing the ideal methodology for the project, the other eleven in three groups and the modes explained" width="100%" /></p>
 
 The plugin also checks the project **every time Claude opens** in a folder with `.bspa/`: if something stopped mid-task (power, internet, quota), it says what, why and the next step, and warns if any AI is past 80% of its quota. In any other folder it stays silent and spends nothing.
 
