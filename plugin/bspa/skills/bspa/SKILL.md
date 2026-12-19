@@ -116,6 +116,7 @@ Gasto do plano do Claude, por peso do projeto. Use as palavras, não invente por
 
 ## Regras
 
+- **Tudo em segundo plano.** Ferramentas, scripts, testes e servidores que você ou as equipes rodarem não abrem janela nem aparecem na barra de tarefas (Windows, Mac ou Linux). As únicas janelas que abrem são as das equipes (`bspa.py equipe`), que ficam abertas mostrando o trabalho. Servidor de teste: rode escondido e encerre no fim. Escreva essa regra na tarefa de cada equipe.
 - Nunca invente resultado de teste: mostre o que o comando ou o teste mostrou.
 - Nunca mostre chave de API nem senha; elas ficam em `.env`, fora do git.
 - Mudança no meio da obra volta para o líder: `bspa.py contrato mudar --nota "..." --pasta .` sobe a versão e avisa quem é afetado.
@@ -233,6 +234,7 @@ Spend from the Claude plan, by project weight. Use the words, do not invent perc
 
 ## Rules
 
+- **Everything in the background.** Tools, scripts, tests and servers that you or the teams run open no window and do not show on the taskbar (Windows, Mac or Linux). The only windows that open are the team windows (`bspa.py equipe`), which stay open showing the work. Test server: run it hidden and stop it at the end. Write this rule into each team's task.
 - Never invent a test result: show what the command or test showed.
 - Never show an API key or password; they stay in `.env`, out of git.
 - A change mid-project goes back to the leader: `bspa.py contrato mudar --nota "..." --pasta .` raises the version and tells the affected teams.

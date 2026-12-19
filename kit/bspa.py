@@ -395,10 +395,15 @@ def suggest(args):
     return 0
 
 
+# Ferramentas e conferências rodam em segundo plano, sem abrir janela (no Windows, um programa de console chamado
+# por um processo sem console abriria uma janela preta que pisca). Só as equipes abrem janela, de propósito.
+SEM_JANELA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
 def _rodar(cmd, timeout):
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace",
-                           stdin=subprocess.DEVNULL)
+                           stdin=subprocess.DEVNULL, creationflags=SEM_JANELA)
         return p.returncode, (p.stdout or "") + (p.stderr or "")
     except (OSError, subprocess.TimeoutExpired) as exc:
         return None, str(exc)
@@ -1687,7 +1692,7 @@ def _encerrar(proc):
     if proc.poll() is not None:
         return
     if os.name == "nt":
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, creationflags=SEM_JANELA)
     else:
         import signal
         try:
@@ -1733,7 +1738,7 @@ def _provar_barreira(quer, args):
             cmd += ["--modelo", args.modelo]
         if getattr(args, "simulador", None):
             cmd += ["--simulador", args.simulador]
-            proc = subprocess.Popen(cmd, cwd=str(tmp), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            proc = subprocess.Popen(cmd, cwd=str(tmp), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=SEM_JANELA)
         else:
             proc = subprocess.Popen(cmd, cwd=str(tmp), creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
         rodando[nome] = (proc, tmp, res)

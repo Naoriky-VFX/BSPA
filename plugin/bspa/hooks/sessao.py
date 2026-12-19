@@ -16,7 +16,8 @@ EN = os.environ.get("BSPA_LANG", "").lower().startswith("en")
 def rodar(args, limite):
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
     try:
-        r = subprocess.run([sys.executable, str(KIT)] + args, capture_output=True, timeout=limite, env=env)
+        r = subprocess.run([sys.executable, str(KIT)] + args, capture_output=True, timeout=limite, env=env,
+                           stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return r.stdout.decode("utf-8", "replace").strip()
     except Exception:
         return ""
