@@ -1,4 +1,4 @@
-# Gera o PDF público da Metodologia BSPA em português e em inglês (A4 deitado, 12 páginas).
+# Gera o PDF público da Metodologia BSPA em português e em inglês (A4 deitado, 14 páginas).
 # Uso (na raiz do repositório): python fontes/gerar_pdf.py
 # Saída: docs/Metodologia_BSPA.pdf e docs/BSPA_Methodology.en.pdf
 # Usa só o que já está no repositório: regras.json, as ilustrações de assets/ e os prints de docs/testes/.
@@ -133,7 +133,9 @@ TXT = {
   "testes": [("Neonflix Vitrine v1", "08 · Autônomo Econômico", "Claude + Codex + Antigravity", "site completo entregue pelas três equipes"),
              ("Prontidão com ajudantes", "08", "Claude + Codex + Antigravity", "as três chamaram ajudante e receberam a resposta"),
              ("Prontidão com ajudantes", "12", "Claude + Antigravity + OpenCode", "as três chamaram ajudante e receberam a resposta"),
-             ("Neonflix Vitrine v2", "12 · Autônomo Econômico", "Claude + Antigravity + OpenCode", "cada equipe com 1 ajudante, tudo encaixado de primeira, 0 erros")],
+             ("Neonflix Vitrine v2", "12 · Autônomo Econômico", "Claude + Antigravity + OpenCode", "cada equipe com 1 ajudante, tudo encaixado de primeira, 0 erros"),
+             ("Neonflix v3: cota acaba no meio", "08 · Autônomo Econômico", "Claude + Codex + Antigravity", "o Antigravity assumiu só o que faltava do Codex, nada se perdeu"),
+             ("Neonflix v3.1: correções", "08 · Autônomo Econômico", "Claude + Codex + Antigravity", "as 4 correções feitas pelas equipes em ~8 min")],
   "p7_c1": "Prontidão na 08: Codex e Antigravity chamam o ajudante e devolvem BSPA-SUB-OK.",
   "p7_c2": "Prontidão na 12: o OpenCode com o DeepSeek grátis termina em 0,1 min.",
   "p8_t": "Passo a passo do teste na 12",
@@ -142,11 +144,26 @@ TXT = {
          ("docs/testes/5-equipes-escrevendo-codigo.png", "3. As equipes trabalham ao mesmo tempo; o código aparece na janela."),
          ("docs/testes/6-equipes-entregam.png", "4. Cada equipe testa, registra a entrega e encerra com código 0.")],
   "prints_nota": "",
+  "rec_t": "Contrato, trava e recuperação de emergência",
+  "rec_l": "Tudo fica na pasta .bspa/ do projeto. Se a energia, a internet ou a cota de uma IA cair, nada do que foi gravado se perde.",
+  "rec": ["Contrato em arquivo: de quem é cada pasta e arquivo; tipos comuns ficam em contratos/, que só o líder muda.",
+          "Trava de escrita: escrita fora da área da equipe é desfeita na hora e registrada.",
+          "Retomar: diz por que parou (energia, internet, cota ou queda) e o que cada equipe fez.",
+          "Cota das 4 IAs: alerta em 80% e 90%, antes de acabar. Ordem: trocar modelo, outra IA, dividir por arquivo, pausar.",
+          "Cota do líder: aviso em 85%; em 90% salva tudo e pausa; volta sozinho. Um líder interino só termina o planejado."],
+  "rec_teste": "Teste real (v3): a cota do Codex foi simulada no meio do trabalho. O kit pulou a troca de modelo (o Codex tem cota única), passou só o que faltava para o Antigravity e subiu o contrato para a versão 2. Tudo pronto em ~5 min.",
+  "rec_c": "O robô roxo (Antigravity) assume a parte do Codex no escritório dos robôs.",
+  "cor_t": "A metodologia também faz correções",
+  "cor_l": "O dono olhou a v3 e pediu 4 correções. Quem corrigiu foram as equipes, não o líder: o líder só atualizou o contrato (v3), escreveu as tarefas e conferiu. Codex em 2 min 29 s, Antigravity em 7 min 40 s.",
+  "cor_antes": "Antes: os números do Top 10 ficavam atrás dos cards.",
+  "cor_depois": "Depois: números inteiros, em neon, ao lado de cada card.",
+  "cor_trailer": "Trailers: 23 do TMDB + 12 da reserva do YouTube, tocando dentro da janela.",
+  "cor_popup": "Aviso do BSPA aos 5 minutos de página aberta.",
   "p9_t": "Economia",
   "p9_l": "O modo econômico usa scripts locais para o trabalho braçal (ler, testar, conferir), e a IA fica com o que exige raciocínio.",
   "p9_nums": [("3%", "da janela de 5 horas do Claude no teste com três IAs"), ("2%", "do Codex no mesmo teste"), ("0", "de custo para o OpenCode com o DeepSeek grátis")],
   "p10_t": "Demonstração: Neonflix",
-  "p10_l": "O site feito nos testes reais. HTML, CSS e JavaScript puro, sem framework e sem nenhuma imagem: as 40 capas são desenhadas por código.",
+  "p10_l": "O site feito nos testes reais: v1 e v2 com capas desenhadas por código; v3 com dados reais do TMDB, trailers e as correções da v3.1. HTML, CSS e JavaScript puro, sem framework.",
   "p10_link": "Ao vivo: naoriky-vfx.github.io/BSPA/demo/neonflix",
   "equipes_cab": ["Equipe na v2", "O que fez"],
   "equipes": [("Claude", "Claude (líder) + ajudante", "Estrutura, destaque com arte, janela da obra, revisão final"),
@@ -224,7 +241,9 @@ TXT = {
   "testes": [("Neonflix Showcase v1", "08 · Autonomous Economy", "Claude + Codex + Antigravity", "full site delivered by the three teams"),
              ("Readiness with helpers", "08", "Claude + Codex + Antigravity", "all three called a helper and got its answer"),
              ("Readiness with helpers", "12", "Claude + Antigravity + OpenCode", "all three called a helper and got its answer"),
-             ("Neonflix Showcase v2", "12 · Autonomous Economy", "Claude + Antigravity + OpenCode", "each team with 1 helper, everything fit on the first try, 0 errors")],
+             ("Neonflix Showcase v2", "12 · Autonomous Economy", "Claude + Antigravity + OpenCode", "each team with 1 helper, everything fit on the first try, 0 errors"),
+             ("Neonflix v3: quota runs out mid-task", "08 · Autonomous Economy", "Claude + Codex + Antigravity", "Antigravity took over only what Codex had left, nothing was lost"),
+             ("Neonflix v3.1: fixes", "08 · Autonomous Economy", "Claude + Codex + Antigravity", "all 4 fixes made by the teams in ~8 min")],
   "p7_c1": "Readiness on 08: Codex and Antigravity call their helper and return BSPA-SUB-OK.",
   "p7_c2": "Readiness on 12: OpenCode with the free DeepSeek finishes in 0.1 min.",
   "p8_t": "Step by step of the test on 12",
@@ -233,11 +252,26 @@ TXT = {
          ("docs/testes/5-equipes-escrevendo-codigo.png", "3. The teams work at the same time; the code shows up in the window."),
          ("docs/testes/6-equipes-entregam.png", "4. Each team tests, logs its delivery and finishes with exit code 0.")],
   "prints_nota": "The screenshots show the real windows, so the text inside them is in Portuguese.",
+  "rec_t": "Contract, lock and emergency recovery",
+  "rec_l": "Everything lives in the project's .bspa/ folder. If power, internet or one AI's quota goes down, nothing that was saved is lost.",
+  "rec": ["Contract in a file: who owns each folder and file; shared types live in contratos/, which only the leader changes.",
+          "Write lock: a write outside the team's area is undone right away and logged.",
+          "Resume: says why it stopped (power, internet, quota or crash) and what each team has done.",
+          "Quota for the 4 AIs: alerts at 80% and 90%, before it runs out. Order: switch model, another AI, split by file, pause.",
+          "Leader quota: warning at 85%; at 90% it saves everything and pauses; resumes on its own. An interim leader only finishes what was planned."],
+  "rec_teste": "Real test (v3): Codex's quota was simulated to run out mid-task. The kit skipped the model switch (Codex has a single quota), handed only what was left to Antigravity and raised the contract to version 2. All done in ~5 min.",
+  "rec_c": "The purple robot (Antigravity) takes over Codex's part in the robot office.",
+  "cor_t": "The methodology also handles fixes",
+  "cor_l": "The owner looked at v3 and asked for 4 fixes. The teams made them, not the leader: the leader only updated the contract (v3), wrote the tasks and checked. Codex in 2 min 29 s, Antigravity in 7 min 40 s.",
+  "cor_antes": "Before: the Top 10 numbers sat behind the cards.",
+  "cor_depois": "After: full numbers, in neon, beside each card.",
+  "cor_trailer": "Trailers: 23 from TMDB + 12 from the YouTube fallback, playing inside the window.",
+  "cor_popup": "BSPA notice after 5 minutes on the page.",
   "p9_t": "Economy",
   "p9_l": "Economy mode uses local scripts for the grunt work (reading, testing, checking), and the AI keeps the work that needs reasoning.",
   "p9_nums": [("3%", "of Claude's 5-hour window in the test with three AIs"), ("2%", "for Codex in the same test"), ("0", "cost for OpenCode with the free DeepSeek")],
   "p10_t": "Demo: Neonflix",
-  "p10_l": "The site built in the real tests. Plain HTML, CSS and JavaScript, with no framework and no image files: the 40 covers are drawn by code.",
+  "p10_l": "The site built in the real tests: v1 and v2 with covers drawn by code; v3 with real TMDB data, trailers and the v3.1 fixes. Plain HTML, CSS and JavaScript, no framework.",
   "p10_link": "Live: naoriky-vfx.github.io/BSPA/demo/neonflix",
   "equipes_cab": ["Team in v2", "What it did"],
   "equipes": [("Claude", "Claude (leader) + helper", "Structure, hero with art, title window, final review"),
@@ -350,29 +384,35 @@ def montar(T):
     testes = "".join(f'<tr><td>{e(a)}</td><td>{e(b)}</td><td>{e(c)}</td><td><span class="ok">✓</span> {e(d)}</td></tr>' for a, b, c, d in T["testes"])
     pg.append(pagina(f'<h2>{e(T["p7_t"])}</h2><p class="lead" style="margin-bottom:4mm">{e(T["p7_l"])}</p><table><tr>'
                      + "".join(f"<th>{e(x)}</th>" for x in T["testes_cab"]) + f'</tr>{testes}</table><div style="margin-top:4mm">'
-                     f'<img class="shot" src="{img("docs/testes/1-prontidao-codex-antigravity.png")}" style="height:41mm;object-fit:cover;object-position:top"><div class="leg">{e(T["p7_c1"])}</div>'
-                     f'<img class="shot" src="{img("docs/testes/2-prontidao-opencode-antigravity.png")}" style="height:41mm;object-fit:cover;object-position:top;margin-top:3mm"><div class="leg">{e(T["p7_c2"])}</div></div>'
-                     + (f'<p class="nota">{e(T["prints_nota"])}</p>' if T["prints_nota"] else ""), 7, T))
+                     f'<img class="shot" src="{img("docs/testes/1-prontidao-codex-antigravity.png")}" style="height:27mm;object-fit:cover;object-position:top"><div class="leg">{e(T["p7_c1"])}</div>'
+                     f'<img class="shot" src="{img("docs/testes/2-prontidao-opencode-antigravity.png")}" style="height:27mm;object-fit:cover;object-position:top;margin-top:3mm"><div class="leg">{e(T["p7_c2"])}</div></div>', 7, T))
     grade = "".join(f'<div><img class="shot" src="{img(a)}" style="height:66mm;object-fit:cover;object-position:top"><div class="leg">{e(b)}</div></div>' for a, b in T["p8"])
     pg.append(pagina(f'<h2>{e(T["p8_t"])}</h2><div class="g2">{grade}</div>'
                      + (f'<p class="nota" style="margin-top:2mm">{e(T["prints_nota"])}</p>' if T["prints_nota"] else ""), 8, T))
+    pg.append(pagina(f'<h2>{e(T["rec_t"])}</h2><div class="duas" style="grid-template-columns:1.1fr 1fr"><div><p class="lead">{e(T["rec_l"])}</p><ul class="lista">'
+                     + "".join(f"<li>{e(x)}</li>" for x in T["rec"]) + f'</ul><p class="nota" style="font-size:13px;color:#C9D8E6">{e(T["rec_teste"])}</p></div>'
+                     f'<div><img class="shot" src="{img("docs/testes/8-v3-escritorio.jpg")}" style="height:112mm;object-fit:cover;object-position:center"><div class="leg">{e(T["rec_c"])}</div></div></div>', 9, T))
+    def sh(a, b, h, pos="top"): return f'<div><img class="shot" src="{img(a)}" style="height:{h}mm;object-fit:cover;object-position:{pos}"><div class="leg">{e(b)}</div></div>'
+    pg.append(pagina(f'<h2>{e(T["cor_t"])}</h2><p class="lead" style="margin-bottom:4mm">{e(T["cor_l"])}</p><div class="g2" style="gap:3mm 6mm">'
+                     + sh("docs/testes/12-top10-antes.jpg", T["cor_antes"], 40) + sh("docs/testes/13-top10-depois.jpg", T["cor_depois"], 40)
+                     + sh("docs/testes/14-trailer.jpg", T["cor_trailer"], 52, "center") + sh("docs/testes/15-popup.jpg", T["cor_popup"], 52, "right bottom") + '</div>', 10, T))
     nums = "".join(f"<div><b>{a}</b><span>{e(b)}</span></div>" for a, b in T["p9_nums"])
     pg.append(pagina(f'<h2>{e(T["p9_t"])}</h2><div class="duas" style="grid-template-columns:1fr 1.25fr"><div><p class="lead">{e(T["p9_l"])}</p>'
-                     f'<div class="nums" style="grid-template-columns:1fr">{nums}</div></div><div><img class="full" src="{img(T["scripts"])}"></div></div>', 9, T))
+                     f'<div class="nums" style="grid-template-columns:1fr">{nums}</div></div><div><img class="full" src="{img(T["scripts"])}"></div></div>', 11, T))
     eq = "".join(f'<tr><td>{mini_robo(k, 1.1)}</td><td><b>{e(a)}</b></td><td>{e(b)}</td></tr>' for k, a, b in T["equipes"])
     pg.append(pagina(f'<h2>{e(T["p10_t"])}</h2><p class="lead">{e(T["p10_l"])}</p><p class="mono" style="margin:2mm 0 5mm;color:#29D7FF">{e(T["p10_link"])}</p>'
                      f'<div class="duas" style="grid-template-columns:1.6fr 1fr"><div><img class="shot" src="{img("docs/testes/neonflix-inicio.png")}" style="height:68mm;object-fit:cover;object-position:top">'
                      f'<img class="shot" src="{img("docs/testes/neonflix-catalogo.png")}" style="height:44mm;object-fit:cover;object-position:top;margin-top:4mm"></div>'
                      f'<div><table><tr><th></th>' + "".join(f"<th>{e(x)}</th>" for x in T["equipes_cab"]) + f'</tr>{eq}</table>'
-                     f'<img class="shot" src="{img("docs/testes/neonflix-celular.png")}" style="height:58mm;width:auto;margin:5mm auto 0"></div></div>', 10, T))
+                     f'<img class="shot" src="{img("docs/testes/neonflix-celular.png")}" style="height:58mm;width:auto;margin:5mm auto 0"></div></div>', 12, T))
     ops = "".join(f'<div class="op"><h3>{e(a)}</h3><p>{e(b)}</p></div>' for a, b in T["comecar"])
     pg.append(pagina(f'<h2>{e(T["p11_t"])}</h2><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5mm">{ops}</div>'
-                     f'<img class="full" src="{img(T["terminal"])}" style="margin-top:6mm"><p class="nota">{e(T["p11_req"])}</p>', 11, T))
+                     f'<img class="full" src="{img(T["terminal"])}" style="margin-top:6mm"><p class="nota">{e(T["p11_req"])}</p>', 13, T))
     pg.append(pagina(f'<div class="duas" style="grid-template-columns:1.4fr 1fr;align-items:start"><div><h2>{e(T["p12_t"])}</h2>'
                      f'<p class="mono" style="color:#29D7FF;margin-bottom:4mm">{e(T["lic_nome"])}</p><ul class="lista lic">'
                      + "".join(f"<li>{e(x)}</li>" for x in T["lic"]) + f'</ul></div><div style="padding-top:2mm"><div style="display:flex;gap:3mm;align-items:flex-end;margin-bottom:6mm">'
                      + "".join(mini_robo(k, 2.4) for k in ("Claude", "Codex", "Antigravity", "OpenCode"))
-                     + f'</div><h3>{e(T["autor_t"])}</h3><p>{e(T["autor"])}</p><p class="mono" style="margin-top:3mm;color:#29D7FF">{e(T["links"])}</p></div></div>', 12, T))
+                     + f'</div><h3>{e(T["autor_t"])}</h3><p>{e(T["autor"])}</p><p class="mono" style="margin-top:3mm;color:#29D7FF">{e(T["links"])}</p></div></div>', 14, T))
     return (f'<!doctype html><html lang="{T["lang"]}"><head><meta charset="utf-8"><title>{e(T["titulo"])}</title>'
             '<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">'
             f'<style>{CSS}</style></head><body>{"".join(pg)}</body></html>')

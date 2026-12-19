@@ -1,0 +1,143 @@
+# Relatório dos testes reais da Metodologia BSPA
+
+*[English version](TEST-REPORT.md)*
+
+Todos os testes abaixo foram feitos em 18/12/2026 com as IAs reais (Claude Code com Opus, Codex, Antigravity e OpenCode), nos planos normais de cada uma, num projeto de verdade: o **Neonflix**, um catálogo de filmes e séries no estilo das plataformas de streaming. O resultado final está no ar: **[▶ Neonflix](https://naoriky-vfx.github.io/BSPA/demo/neonflix/)**.
+
+## Resumo
+
+| # | Teste | Metodologia | IAs | Tempo | Resultado |
+|---|---|---|---|---|---|
+| 1 | Neonflix v1: site do zero | 08 · Autônomo Econômico | Claude + Codex + Antigravity | — | ✅ site completo entregue pelas três equipes |
+| 2 | Prontidão com ajudantes | 08 | Claude + Codex + Antigravity | 0,2 a 0,4 min | ✅ as três chamaram ajudante e receberam a resposta |
+| 3 | Prontidão com ajudantes | 12 | Claude + Antigravity + OpenCode | 0,1 min | ✅ as três chamaram ajudante e receberam a resposta |
+| 4 | Neonflix v2: melhoria | 12 · Autônomo Econômico | Claude + Antigravity + OpenCode | — | ✅ cada equipe com 1 ajudante, tudo encaixado de primeira, 0 erros |
+| 5 | Neonflix v3: dados reais e **cota acabando no meio** | 08 · Autônomo Econômico | Claude + Codex + Antigravity | ~5 min | ✅ o Antigravity assumiu só o que faltava do Codex, nada se perdeu |
+| 6 | Neonflix v3.1: **correções** pedidas pelo dono | 08 · Autônomo Econômico | Claude + Codex + Antigravity | ~8 min | ✅ as 4 correções funcionando; 1 defeito do kit achado e corrigido |
+
+Os testes 1 a 4 estão detalhados no [README](../README.pt-BR.md#testado-de-verdade). Este relatório traz os testes 5 e 6, as três versões do Neonflix e a comparação com o que já existe.
+
+## As três versões do Neonflix
+
+| Versão | Metodologia | O que mudou |
+|---|---|---|
+| **v1** | 08 · Claude + Codex + Antigravity | Site do zero: 40 obras com capas desenhadas por código, Top 10, busca, Minha Lista e janela da obra. HTML, CSS e JavaScript puro. |
+| **v2** | 12 · Claude + Antigravity + OpenCode | Melhoria com ajudantes: sinopses e frases de efeito, Top 10 com números em neon, busca ordenada, navegação pelo teclado, partículas. |
+| **v3 / v3.1** | 08 · Claude + Codex + Antigravity | Dados reais do TMDB (capas, fundos, notas), trailers com reserva no YouTube, título maior com partículas e aviso do BSPA aos 5 minutos. |
+
+## Teste 5 · Neonflix v3: a cota de uma IA acaba no meio do trabalho
+
+**O que foi pedido:** trocar as obras inventadas por dados reais do TMDB. O Codex ficou com os dados (script `ferramentas/buscar_tmdb.py` e `js/dados.js`) e o Antigravity com o visual (capas reais, fundo, crédito ao TMDB).
+
+**O que foi simulado:** com o Codex trabalhando, o líder rodou `bspa.py substituir --equipe codex --forcar` e o processo do Codex foi encerrado, como se a cota tivesse acabado. Uma cota acabando de verdade só aconteceria depois de horas de uso; a simulação testa a mesma reação do kit sem gastar o plano.
+
+**O que o kit fez, pela ordem de substituição da metodologia:**
+
+1. Trocar de modelo na mesma IA: pulado, porque o Codex tem uma cota só para todos os modelos.
+2. Passar para outra IA: escolheu o Antigravity, que estava com cota.
+3. Passou **só o que faltava** (o Codex já tinha terminado parte dos itens), subiu o contrato para a **versão 2** e gravou o motivo "cota" no registro.
+
+Registro do teste (`.bspa/registro.jsonl`, só eventos principais):
+
+| Hora | Equipe | Evento |
+|---|---|---|
+| 20:18:50 | codex | reservou a tarefa de dados |
+| 20:19:01 | antigravity | reservou a tarefa de visual |
+| 20:20:04 | claude | dividiu o que faltava do Codex para o Antigravity (contrato v2) |
+| 20:20:22 | codex | liberada (processo encerrado) |
+| 20:20:31 | antigravity | reservou a parte do Codex |
+| 20:23:07 | antigravity | visual feito |
+| 20:23:57 | antigravity | parte do Codex feita |
+
+Resultado: **40 obras** (20 filmes e 20 séries) com dados reais, sem erro no computador e no celular, e a chave do TMDB fora do site (fica só num arquivo `.env` local).
+
+<p align="center"><img src="testes/9-v3-equipes-dados.jpg" alt="Janelas do Antigravity e do Codex mostrando o código dos dados mudando em tempo real" width="100%" /></p>
+
+<p align="center"><img src="testes/8-v3-escritorio.jpg" alt="Escritório dos robôs: o robô roxo do Antigravity editando neon.css e o verde-água do Codex na mesa ao lado" width="60%" /></p>
+
+**Defeitos achados e corrigidos no kit:** o `retomar` mostrava a tarefa do Codex como parada mesmo depois de ela ter sido passada adiante (agora mostra "PASSADA ADIANTE"); o `substituir` gravava o motivo como "caiu" em vez de "cota".
+
+## Teste 6 · Neonflix v3.1: a metodologia também faz correções
+
+O dono olhou a v3 e pediu quatro correções. **Quem corrigiu foram as equipes, não o líder.** O líder só atualizou o contrato (versão 3), escreveu as tarefas e conferiu no fim.
+
+| Pedido do dono | Equipe | Resultado |
+|---|---|---|
+| Os números do Top 10 ficavam atrás dos cards | Antigravity | Números inteiros ao lado de cada card, no computador e no celular |
+| Colocar trailers | Codex (dados) + Antigravity (tocador) | 23 trailers do TMDB + **12 da reserva do YouTube** quando o TMDB não tinha; 5 obras sem trailer. O trailer toca dentro da janela da obra |
+| Título NEONFLIX maior, com partículas | Antigravity | Feito |
+| Aviso do BSPA aos 5 minutos de página aberta | Codex | Abre aos 5 min (aos 4 min ainda não), fecha com Esc ou no X; `?popup=agora` abre na hora |
+
+Registro do teste:
+
+| Hora | Equipe | Evento |
+|---|---|---|
+| 20:43:04 | claude | contrato v3 (correções) e `lider.md` atualizado |
+| 20:43:27 | codex | reservou trailers e aviso |
+| 20:43:31 | antigravity | reservou Top 10, tocador e título |
+| 20:45:56 | codex | feita (2 min 29 s) |
+| 20:48 – 20:49 | antigravity | 3 avisos de "barrado" (alarme falso, ver abaixo) |
+| 20:51:11 | antigravity | feita (7 min 40 s) |
+
+**Antes e depois do Top 10:**
+
+<p align="center"><img src="testes/12-top10-antes.jpg" alt="Antes: os números do Top 10 ficavam cortados atrás dos cards" width="100%" /></p>
+
+<p align="center"><img src="testes/13-top10-depois.jpg" alt="Depois: os números 1 a 5 inteiros, em neon, ao lado de cada card" width="100%" /></p>
+
+**Trailer tocando dentro da janela da obra e o aviso do BSPA:**
+
+<p align="center"><img src="testes/14-trailer.jpg" alt="Trailer oficial dublado tocando dentro da janela de Vingadores: Doutor Destino" width="49%" /> <img src="testes/15-popup.jpg" alt="Aviso do BSPA no canto da tela: Metodologia BSPA, Claude, Codex, Antigravity e OpenCode trabalhando juntos" width="49%" /></p>
+
+**As equipes trabalhando:** o Codex escrevendo o aviso (à esquerda, linhas novas em verde) e as duas janelas no fim, com o Codex encerrando com código 0.
+
+<p align="center"><img src="testes/10-v31-codex-popup.jpg" alt="Janela do Codex escrevendo js/promo.js e conferindo: 23 trailers do TMDB, 12 do YouTube, 5 sem" width="38%" /> <img src="testes/11-v31-equipes-entregam.jpg" alt="Janelas do Codex e do Antigravity: o Codex entrega e encerra com código 0, o Antigravity escreve as partículas do título" width="60%" /></p>
+
+**Defeito achado e corrigido:** a trava de escrita marcou como "barrado" três escritas do Antigravity na pasta de rascunho dele mesmo, fora do projeto. Nada foi apagado nem desfeito, mas o aviso estava errado. Agora a pasta própria de cada IA não conta, e uma escrita fora do projeto vira só um aviso no registro.
+
+**Retomada depois do teste.** O comando `bspa.py retomar` lê o registro e mostra o estado de cada equipe sem depender da memória de ninguém:
+
+```
+Contrato v3 | líder interino: codex | modo: AE
+Equipe codex
+  Tarefa dados: PASSADA ADIANTE (parada, contrato v2) · antigravity: FEITA
+  Tarefa v31-codex: FEITA
+Equipe antigravity
+  Tarefa visual: FEITA
+  Tarefa dados-antigravity: FEITA
+  Tarefa v31-antigravity: FEITA
+Limite honesto: o que está gravado em arquivo não se perde; o raciocínio que a IA não gravou se perde.
+```
+
+## Comparação com o que já existe
+
+Pesquisa feita em 18/12/2026, com base no que cada projeto mostra publicamente. Várias peças da BSPA já existem em outros lugares, e isso precisa ser dito:
+
+- **Frameworks de agentes** ([CrewAI, LangGraph, AutoGen](https://www.datacamp.com/tutorial/crewai-vs-langgraph-vs-autogen)): montam equipes de agentes em código, chamando os modelos pela API, com custo por uso. O LangGraph guarda o estado e sobrevive a reinício.
+- **Ajudantes dentro de uma IA** (subagentes do Claude Code, `spawn_agent` do Codex, `invoke_subagent` do Antigravity): ajudantes da mesma empresa, dentro da mesma ferramenta.
+- **Orquestradores de várias IAs de terminal** ([multiagents](https://github.com/zetbrush/multiagents), [Maestro](https://github.com/josstei/maestro-orchestrate), [Parallel Code](https://agentmarketcap.ai/blog/2026/04/06/open-source-multi-agent-cli-orchestration-parallel-code-claude-bridge-moonmind)): já rodam Claude Code, Codex e Gemini ou Antigravity juntos, em geral cada um numa cópia separada do projeto (git worktree).
+- **Troca de IA quando a cota acaba** ([AgentMesh](https://github.com/Luisv8181/agentmesh), [agent-orchestrator](https://github.com/willynikes2/agent-orchestrator)): quando uma IA bate no limite, a próxima da fila continua.
+
+| | BSPA | Frameworks (CrewAI etc.) | Ajudantes de uma IA | Orquestradores multi-IA | Troca por cota |
+|---|---|---|---|---|---|
+| IAs de empresas diferentes no mesmo projeto | ✅ | pela API | ❌ | ✅ | ✅ |
+| Usa o plano de assinatura das IAs, sem pagar por uso | ✅ | ❌ | ✅ | ✅ | ✅ |
+| Método escrito, que funciona até só pelo chat (12 metodologias × 4 categorias) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Contrato de quem é cada arquivo, com trava que desfaz escrita fora da área | ✅ | ❌ | ❌ | cópia separada por IA | não informado |
+| Medidor de cota das 4 IAs com alerta em 80% e 90%, **antes** de acabar | ✅ | ❌ | ❌ | ❌ | reage ao acabar |
+| Ordem de substituição: modelo → outra IA → dividir por arquivo → pausar | ✅ | ❌ | ❌ | ❌ | próxima da fila |
+| Cota do **líder**: pausa em 90%, volta sozinha e líder interino com poderes limitados | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Retomada que diz **por que** parou (energia, internet, cota, queda) | ✅ | estado salvo (LangGraph) | ❌ | ❌ | estado compartilhado |
+| Revisão final sempre do líder antes da entrega | ✅ | conforme o código | ❌ | alguns | ❌ |
+
+**Conclusão honesta.** A BSPA não é a única a juntar IAs de empresas diferentes, nem a única a trocar de IA quando a cota acaba. Na pesquisa, não encontramos outro trabalho público que junte tudo isto num **método escrito**: contrato de arquivos com trava, medição da cota antes de acabar, ordem de substituição, pausa do próprio líder com interino e retomada pelo registro. Também não encontramos outro com testes reais publicados passo a passo, como estes. Se você conhece um, abra uma issue: a comparação será corrigida.
+
+## Limites deste relatório
+
+- Os testes foram feitos pelo autor, num tipo de projeto (site), uma vez cada.
+- A cota do teste 5 foi **simulada** (comando de troca + processo encerrado), não esgotada de verdade.
+- Os tempos medidos são do registro do kit; o gasto de cota de cada IA não foi medido nos testes 5 e 6.
+- A comparação se baseia no que cada projeto mostra publicamente em 18/12/2026.
+
+---
+Metodologia BSPA · criada por Evandro Tavares (Naoriky) · [Licença Pública Livre BSPA 1.0](../LICENCA.md)

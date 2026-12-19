@@ -74,6 +74,10 @@ A BSPA foi testada com as IAs reais, em projetos reais, e **passou em todos os t
 | Prontidão com ajudantes | 08 | Claude + Codex + Antigravity | ✅ as três chamaram ajudante e receberam a resposta |
 | Prontidão com ajudantes | 12 | Claude + Antigravity + OpenCode | ✅ as três chamaram ajudante e receberam a resposta |
 | Neonflix Vitrine v2 | 12 · Autônomo Econômico | Claude + Antigravity + OpenCode | ✅ cada equipe com 1 ajudante, tudo encaixado de primeira, 0 erros |
+| Neonflix v3: dados reais e cota acabando no meio | 08 · Autônomo Econômico | Claude + Codex + Antigravity | ✅ o Antigravity assumiu só o que faltava do Codex, nada se perdeu |
+| Neonflix v3.1: correções pedidas pelo dono | 08 · Autônomo Econômico | Claude + Codex + Antigravity | ✅ as 4 correções feitas pelas equipes em ~8 min |
+
+📄 **[Relatório completo dos testes](docs/RELATORIO-TESTES.md)**: registro de cada teste, antes e depois, as três versões do Neonflix e a comparação com o que já existe.
 
 ### Passo 1 · Prontidão: cada IA chama o seu ajudante
 
@@ -111,13 +115,32 @@ O modo econômico usa scripts locais para o trabalho braçal (ler, testar, confe
 
 <p align="center"><img src="docs/testes/7-uso-do-plano.png" alt="Barra de uso do plano do Claude marcando 4% no limite de 5 horas" width="40%" /></p>
 
+## Contrato, trava e recuperação de emergência
+
+Ideias que vieram da comunidade (comentários no dev.to) e de uma queda de energia no meio dos testes. Tudo fica na pasta `.bspa/` do projeto e foi testado com as IAs reais ([relatório](docs/RELATORIO-TESTES.md)).
+
+- **Contrato em arquivo.** `contrato criar --metodo 08 --categoria AE` grava de quem é cada pasta e arquivo. Tipos e esquemas usados por mais de uma equipe ficam em `contratos/`, que só o líder muda. `contrato mudar` sobe a versão e avisa quem é afetado.
+- **Trava de escrita.** Se uma equipe edita um arquivo fora da sua área, o kit desfaz na hora e grava "barrado" no registro.
+- **Registro.** `.bspa/registro.jsonl` só recebe linhas novas: quem reservou, sinal de vida, barrado, feita, liberada e o motivo.
+- **Recuperação.** `retomar` diz por que o trabalho parou (energia, internet, cota ou queda) e o que cada equipe já fez, deixou pela metade ou nem começou. O que está gravado em arquivo não se perde.
+- **Cota de todas as IAs.** `cotas` lê a cota do Claude, do Codex e do Antigravity sem gastar nada (o OpenCode grátis só avisa quando bate o limite). Alerta em 80% e "quase no máximo" em 90%.
+- **Substituição.** Quando uma equipe chega a 90%, a ordem é: trocar de modelo, onde a cota é separada (OpenCode, grupos do Antigravity); passar para outra IA; dividir por arquivo entre as que ficaram; ou pausar. Só o que falta muda de mão.
+- **Cota do líder.** Em 85% o Claude avisa; em 90% salva tudo em `.bspa/lider.md` e pausa. `aguardar-cota` espera a cota voltar; no modo autônomo, reabre o Claude numa conversa nova e continua. Enquanto isso, um **líder interino** (Codex, por padrão) só termina o que já estava planejado, sem mudar o plano nem fazer a revisão final.
+
+```bash
+python bspa.py contrato criar --metodo 08 --categoria AE --pasta .   # contrato das equipes
+python bspa.py retomar --pasta .                                     # o que parou, por quê, e o próximo passo
+python bspa.py cotas --pasta .                                       # cota de cada IA
+python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
+```
+
 ## Demonstração: Neonflix
 
-O **Neonflix Vitrine** é o site feito nos testes reais: a v1 pela metodologia 08 (Claude, Codex e Antigravity) e a v2, melhorada pela metodologia 12 (Claude, Antigravity e OpenCode, cada um com o seu ajudante). É **HTML, CSS e JavaScript puro**, sem framework, sem biblioteca e sem nenhuma imagem: as 40 capas são desenhadas por código. **[▶ Abrir a demonstração ao vivo](https://naoriky-vfx.github.io/BSPA/demo/neonflix/)** · código completo em [`demo/neonflix`](demo/neonflix).
+O **Neonflix** é o site feito nos testes reais: a v1 pela metodologia 08 (Claude, Codex e Antigravity), a v2 melhorada pela 12 (Claude, Antigravity e OpenCode, cada um com o seu ajudante) e a v3 de novo pela 08, com dados reais do TMDB, trailers (com reserva no YouTube) e as correções da v3.1. É **HTML, CSS e JavaScript puro**, sem framework e sem biblioteca. As chaves das APIs ficam só no computador de quem gera os dados, nunca no site. **[▶ Abrir a demonstração ao vivo](https://naoriky-vfx.github.io/BSPA/demo/neonflix/)** · código completo em [`demo/neonflix`](demo/neonflix).
 
-<p align="center"><img src="docs/testes/neonflix-inicio.png" alt="Neonflix: destaque do topo com arte em neon e a fileira Top 10 hoje" width="100%" /></p>
+<p align="center"><img src="docs/testes/neonflix-inicio.png" alt="Neonflix: destaque do topo com o fundo real do filme e a fileira Top 10 hoje" width="100%" /></p>
 
-<p align="center"><img src="docs/testes/neonflix-catalogo.png" alt="Neonflix: fileira Top 10 com números grandes em neon e fileira de filmes com capas desenhadas por código" width="100%" /></p>
+<p align="center"><img src="docs/testes/neonflix-catalogo.png" alt="Neonflix: fileira Top 10 com capas reais e os números em neon ao lado de cada card" width="100%" /></p>
 
 <p align="center"><img src="docs/testes/neonflix-celular.png" alt="Neonflix no celular" width="32%" /></p>
 
@@ -126,6 +149,10 @@ O **Neonflix Vitrine** é o site feito nos testes reais: a v1 pela metodologia 0
 | Claude (líder) + ajudante | `index.html`, `base.css`, `app.js`, `destaque.js`, `janela.js` | Estrutura, destaque com arte, janela da obra, revisão final |
 | OpenCode + ajudante | `dados.js`, `catalogo.js` | 30 obras com sinopse e frase de efeito, Top 10, busca ordenada e navegação pelo teclado |
 | Antigravity + ajudante | `neon.css`, `efeitos.js` | Visual neon, capas desenhadas em SVG, partículas e animações |
+
+Na v3 e na v3.1 o Codex cuidou dos dados (script do TMDB, trailers, aviso do BSPA) e o Antigravity do visual (capas reais, Top 10, tocador do trailer, título com partículas).
+
+<sub>Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.</sub>
 
 ## As doze metodologias
 
@@ -247,6 +274,7 @@ Outros comandos úteis em projetos longos:
 python bspa.py estado CHECKPOINT.md --metodo 08 --categoria AE   # confere o registro de retomada
 python bspa.py resumo testes.log --codigo 1                      # tira de um log só os erros, avisos e o final
 python bspa.py conectar --provar                                 # prova real com cada IA (gasta um pouco de cota)
+python bspa.py retomar --checar --pasta .                        # ao abrir a sessão: algo parou no meio?
 ```
 
 > No Windows, use `py -3` se o comando `python` não abrir.
@@ -275,7 +303,7 @@ python bspa.py conectar --provar                                 # prova real co
 |---|---|
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | A instrução completa. Funciona sozinha. Em inglês: [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md). |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Seletor visual, sem internet. [Abrir online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
-| [`kit/bspa.py`](kit/bspa.py) | Ferramenta de terminal: sugerir, metodo, estado, resumo, contar, conectar, equipe e escritorio. |
+| [`kit/bspa.py`](kit/bspa.py) | Ferramenta de terminal: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, tarefas, retomar, dividir, lider, cotas, aguardar-cota e substituir. |
 | [`kit/LEIA-ME.md`](kit/LEIA-ME.md) | Guia rápido do kit e de todos os comandos do terminal. |
 | [`kit/NUCLEO.md`](kit/NUCLEO.md) | Regras que valem em todas as metodologias. |
 | [`kit/CATEGORIAS.md`](kit/CATEGORIAS.md) | As quatro categorias e os tetos de agentes. |
@@ -285,7 +313,7 @@ python bspa.py conectar --provar                                 # prova real co
 | [`kit/plugins.json`](kit/plugins.json) | 69 plugins com origem e tipo de chave, para o Claude escolher. |
 | [`kit/CHECKPOINT.modelo.md`](kit/CHECKPOINT.modelo.md) e [`kit/TAREFA.modelo.md`](kit/TAREFA.modelo.md) | Modelos para retomar projetos longos e delegar tarefas. |
 | [`docs/GUIDE.md`](docs/GUIDE.md) | Guia passo a passo em inglês, para quem vem de fora. |
-| [`docs/Metodologia_BSPA.pdf`](docs/Metodologia_BSPA.pdf) | A Metodologia BSPA em 12 páginas ilustradas: as IAs, como se conectam, os testes reais e a demonstração. Em inglês: [`BSPA_Methodology.en.pdf`](docs/BSPA_Methodology.en.pdf). |
+| [`docs/Metodologia_BSPA.pdf`](docs/Metodologia_BSPA.pdf) | A Metodologia BSPA em 14 páginas ilustradas: as IAs, como se conectam, os testes reais, as correções, a recuperação de emergência e a demonstração. Relatório dos testes: [`RELATORIO-TESTES.md`](docs/RELATORIO-TESTES.md). Em inglês: [`BSPA_Methodology.en.pdf`](docs/BSPA_Methodology.en.pdf). |
 
 ## Requisitos
 
@@ -299,7 +327,7 @@ O `bspa.py resumo` esconde o valor de senhas e chaves nos logs, mas essa proteç
 
 ## Escritório dos robôs (opcional)
 
-Nas multi-IA, cada equipe pode aparecer como um robozinho num escritório em pixel art: laranja para o líder (Claude), verde-água para o Codex, roxo para o Antigravity, azul com duas antenas para o OpenCode e cinza-azulado para os ajudantes. O `bspa.py equipe` abre o Codex, o Antigravity ou o OpenCode numa janela própria, mostra o andamento em texto claro e avisa o escritório. O `bspa.py escritorio` avisa o líder e os ajudantes do Claude.
+Nas multi-IA, cada equipe pode aparecer como um robozinho num escritório em pixel art: laranja para o líder (Claude), verde-água para o Codex, roxo para o Antigravity, azul com duas antenas para o OpenCode e cinza-azulado para os ajudantes. O `bspa.py equipe` abre o Codex, o Antigravity ou o OpenCode numa janela própria, mostra o andamento em texto claro e avisa o escritório. O `bspa.py escritorio` avisa o líder e os ajudantes do Claude. Veja o escritório do autor ao vivo, só para assistir: **[bspa.programer.site](https://bspa.programer.site)**.
 
 ## Licença
 

@@ -72,6 +72,10 @@ BSPA was tested with the real AIs, on real projects, and **passed every test**. 
 | Readiness with helpers | 08 | Claude + Codex + Antigravity | ✅ all three called a helper and got its answer |
 | Readiness with helpers | 12 | Claude + Antigravity + OpenCode | ✅ all three called a helper and got its answer |
 | Neonflix Showcase v2 | 12 · Autonomous Economy | Claude + Antigravity + OpenCode | ✅ each team with 1 helper, everything fit on the first try, 0 errors |
+| Neonflix v3: real data and quota running out mid-task | 08 · Autonomous Economy | Claude + Codex + Antigravity | ✅ Antigravity took over only what Codex had left, nothing was lost |
+| Neonflix v3.1: fixes requested by the owner | 08 · Autonomous Economy | Claude + Codex + Antigravity | ✅ all 4 fixes made by the teams in ~8 min |
+
+📄 **[Full test report](docs/TEST-REPORT.md)**: the log of each test, before and after, the three Neonflix versions and a comparison with what already exists.
 
 > The screenshots show the real windows, so the text inside them is in Portuguese.
 
@@ -111,13 +115,32 @@ Economy mode uses local scripts for the grunt work (reading, testing, checking),
 
 <p align="center"><img src="docs/testes/7-uso-do-plano.png" alt="Claude plan usage bar at 4% of the 5-hour limit" width="40%" /></p>
 
+## Contract, lock and emergency recovery
+
+Ideas that came from the community (comments on dev.to) and from a power cut in the middle of the tests. Everything lives in the project's `.bspa/` folder and was tested with the real AIs ([report](docs/TEST-REPORT.md)).
+
+- **Contract in a file.** `contrato criar --metodo 08 --categoria AE` records which folders and files belong to each team. Types and schemas shared by more than one team live in `contratos/`, which only the leader changes. `contrato mudar` raises the version and tells the affected teams.
+- **Write lock.** If a team edits a file outside its area, the kit undoes it right away and logs "blocked".
+- **Log.** `.bspa/registro.jsonl` only gets new lines: who reserved a task, signs of life, blocked, done, released and the reason.
+- **Recovery.** `retomar` says why the work stopped (power, internet, quota or crash) and what each team has done, left half done or not started. Whatever is saved to a file is never lost.
+- **Quota for every AI.** `cotas` reads the quota of Claude, Codex and Antigravity without spending anything (the free OpenCode only warns when it hits the limit). Alert at 80%, "almost maxed out" at 90%.
+- **Replacement.** When a team reaches 90%, the order is: switch model where the quota is separate (OpenCode, Antigravity groups); hand over to another AI; split by file among the teams that remain; or pause. Only what is left changes hands.
+- **Leader quota.** At 85% Claude warns; at 90% it saves everything to `.bspa/lider.md` and pauses. `aguardar-cota` waits for the quota to come back; in autonomous mode it reopens Claude in a new conversation and carries on. Meanwhile an **interim leader** (Codex by default) only finishes what was already planned, without changing the plan or running the final review.
+
+```bash
+python bspa.py contrato criar --metodo 08 --categoria AE --pasta .   # the teams' contract
+python bspa.py retomar --pasta .                                     # what stopped, why, and the next step
+python bspa.py cotas --pasta .                                       # quota of each AI
+python bspa.py substituir --equipe codex --pasta .                   # who takes over when the quota runs out
+```
+
 ## Demo: Neonflix
 
-**Neonflix Showcase** is the site built in the real tests: v1 with methodology 08 (Claude, Codex and Antigravity) and v2, improved with methodology 12 (Claude, Antigravity and OpenCode, each with its own helper). It is **plain HTML, CSS and JavaScript**, with no framework, no library and no image files: the 40 covers are drawn by code. **[▶ Open the live demo](https://naoriky-vfx.github.io/BSPA/demo/neonflix/)** · full code in [`demo/neonflix`](demo/neonflix).
+**Neonflix** is the site built in the real tests: v1 with methodology 08 (Claude, Codex and Antigravity), v2 improved with 12 (Claude, Antigravity and OpenCode, each with its own helper) and v3 again with 08, with real TMDB data, trailers (with a YouTube fallback) and the v3.1 fixes. It is **plain HTML, CSS and JavaScript**, with no framework and no library. The API keys stay only on the computer that builds the data, never on the site. **[▶ Open the live demo](https://naoriky-vfx.github.io/BSPA/demo/neonflix/)** · full code in [`demo/neonflix`](demo/neonflix).
 
-<p align="center"><img src="docs/testes/neonflix-inicio.png" alt="Neonflix: neon hero with drawn art and the Top 10 today row" width="100%" /></p>
+<p align="center"><img src="docs/testes/neonflix-inicio.png" alt="Neonflix: hero with the real movie backdrop and the Top 10 today row" width="100%" /></p>
 
-<p align="center"><img src="docs/testes/neonflix-catalogo.png" alt="Neonflix: Top 10 row with big neon numbers and a movies row with covers drawn by code" width="100%" /></p>
+<p align="center"><img src="docs/testes/neonflix-catalogo.png" alt="Neonflix: Top 10 row with real posters and the neon numbers beside each card" width="100%" /></p>
 
 <p align="center"><img src="docs/testes/neonflix-celular.png" alt="Neonflix on a phone" width="32%" /></p>
 
@@ -126,6 +149,10 @@ Economy mode uses local scripts for the grunt work (reading, testing, checking),
 | Claude (leader) + helper | `index.html`, `base.css`, `app.js`, `destaque.js`, `janela.js` | Structure, hero with art, title window, final review |
 | OpenCode + helper | `dados.js`, `catalogo.js` | 30 titles with synopsis and tagline, Top 10, sorted search and keyboard navigation |
 | Antigravity + helper | `neon.css`, `efeitos.js` | Neon look, SVG drawn covers, particles and animations |
+
+In v3 and v3.1, Codex handled the data (TMDB script, trailers, BSPA notice) and Antigravity the look (real posters, Top 10, trailer player, title with particles).
+
+<sub>This product uses the TMDB API but is not endorsed or certified by TMDB.</sub>
 
 <p align="center">
   <img src="assets/bspa-familia.en.png" alt="The twelve methodologies grouped as: one agent, one agent with audit, team, multi-AI, duo and multi-AI OC, plus the four categories" width="100%" />
@@ -239,6 +266,7 @@ python bspa.py sugerir --en                                  # list the 40 proje
 python bspa.py sugerir --projeto saas --tamanho medio --en   # suggested methodology and the 4 categories
 python bspa.py metodo 05 --categoria AE --projeto saas --en  # full instruction (here economy 05 becomes 06)
 python bspa.py conectar                                      # check whether Claude, Codex, Antigravity and OpenCode are installed
+python bspa.py retomar --checar --pasta .                    # when a session opens: did anything stop mid-task?
 ```
 
 <p align="center">
@@ -272,7 +300,7 @@ python bspa.py conectar                                      # check whether Cla
 | [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md) | The full instruction in English. Works on its own. |
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | The same instruction in Portuguese. |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Visual Selector, works offline. [Open it online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
-| [`kit/bspa.py`](kit/bspa.py) | Terminal tool: sugerir, metodo, estado, resumo, contar, conectar, equipe and escritorio. |
+| [`kit/bspa.py`](kit/bspa.py) | Terminal tool: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, tarefas, retomar, dividir, lider, cotas, aguardar-cota and substituir. |
 | [`kit/README.en.md`](kit/README.en.md) | Quick guide to the kit and every terminal command. |
 | [`kit/NUCLEO.en.md`](kit/NUCLEO.en.md) | Rules shared by all methodologies. |
 | [`kit/CATEGORIAS.en.md`](kit/CATEGORIAS.en.md) | The four categories and the agent limits. |
@@ -283,7 +311,7 @@ python bspa.py conectar                                      # check whether Cla
 | [`kit/CHECKPOINT.modelo.en.md`](kit/CHECKPOINT.modelo.en.md) and [`kit/TAREFA.modelo.en.md`](kit/TAREFA.modelo.en.md) | Templates to resume long projects and delegate tasks. |
 | [`kit/plugins.json`](kit/plugins.json) | 69 plugins with source and key type, for Claude to choose from. |
 | [`docs/GUIDE.md`](docs/GUIDE.md) | Step-by-step guide in English. |
-| [`docs/BSPA_Methodology.en.pdf`](docs/BSPA_Methodology.en.pdf) | The BSPA Methodology in 12 illustrated pages: the AIs, how they connect, the real tests and the demo. Portuguese: [`Metodologia_BSPA.pdf`](docs/Metodologia_BSPA.pdf). |
+| [`docs/BSPA_Methodology.en.pdf`](docs/BSPA_Methodology.en.pdf) | The BSPA Methodology in 14 illustrated pages: the AIs, how they connect, the real tests, fixes, emergency recovery and the demo. Test report: [`TEST-REPORT.md`](docs/TEST-REPORT.md). Portuguese: [`Metodologia_BSPA.pdf`](docs/Metodologia_BSPA.pdf). |
 
 ## Requirements
 
@@ -297,7 +325,7 @@ python bspa.py conectar                                      # check whether Cla
 
 ## Robot office (optional)
 
-In multi-AI, each team can show up as a little robot in a pixel-art office: orange for the leader (Claude), mint for Codex, purple for Antigravity, blue with two antennas for OpenCode and blue-grey for helpers. `bspa.py equipe` opens Codex, Antigravity or OpenCode in its own window, shows progress in plain text and notifies the office. `bspa.py escritorio` notifies it about the Claude leader and helpers.
+In multi-AI, each team can show up as a little robot in a pixel-art office: orange for the leader (Claude), mint for Codex, purple for Antigravity, blue with two antennas for OpenCode and blue-grey for helpers. `bspa.py equipe` opens Codex, Antigravity or OpenCode in its own window, shows progress in plain text and notifies the office. `bspa.py escritorio` notifies it about the Claude leader and helpers. Watch the author's office live, view only: **[bspa.programer.site](https://bspa.programer.site)**.
 
 ## License
 

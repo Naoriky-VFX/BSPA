@@ -1,0 +1,147 @@
+# BSPA Methodology: real test report
+
+*[Versão em português](RELATORIO-TESTES.md)*
+
+All tests below ran on December 18, 2026 with the real AIs (Claude Code with Opus, Codex, Antigravity and OpenCode), on each one's regular plan, on a real project: **Neonflix**, a movie and TV catalog in the style of streaming platforms. The final result is live: **[▶ Neonflix](https://naoriky-vfx.github.io/BSPA/demo/neonflix/)**.
+
+The screenshots show the real windows, so the text inside them is in Portuguese.
+
+## Summary
+
+| # | Test | Methodology | AIs | Time | Result |
+|---|---|---|---|---|---|
+| 1 | Neonflix v1: site from scratch | 08 · Autonomous Economy | Claude + Codex + Antigravity | — | ✅ full site delivered by the three teams |
+| 2 | Readiness with helpers | 08 | Claude + Codex + Antigravity | 0.2 to 0.4 min | ✅ all three called a helper and got its answer |
+| 3 | Readiness with helpers | 12 | Claude + Antigravity + OpenCode | 0.1 min | ✅ all three called a helper and got its answer |
+| 4 | Neonflix v2: improvement | 12 · Autonomous Economy | Claude + Antigravity + OpenCode | — | ✅ each team with 1 helper, everything fit on the first try, 0 errors |
+| 5 | Neonflix v3: real data and **quota running out mid-task** | 08 · Autonomous Economy | Claude + Codex + Antigravity | ~5 min | ✅ Antigravity took over only what Codex had left, nothing was lost |
+| 6 | Neonflix v3.1: **fixes** requested by the owner | 08 · Autonomous Economy | Claude + Codex + Antigravity | ~8 min | ✅ all 4 fixes working; 1 kit defect found and fixed |
+
+Tests 1 to 4 are detailed in the [README](../README.md#tested-for-real). This report covers tests 5 and 6, the three Neonflix versions and a comparison with what already exists.
+
+## The three Neonflix versions
+
+| Version | Methodology | What changed |
+|---|---|---|
+| **v1** | 08 · Claude + Codex + Antigravity | Site from scratch: 40 titles with covers drawn by code, Top 10, search, My List and title window. Plain HTML, CSS and JavaScript. |
+| **v2** | 12 · Claude + Antigravity + OpenCode | Improvement with helpers: synopses and taglines, Top 10 with neon numbers, sorted search, keyboard navigation, particles. |
+| **v3 / v3.1** | 08 · Claude + Codex + Antigravity | Real TMDB data (posters, backdrops, ratings), trailers with a YouTube fallback, a bigger title with particles and a BSPA notice after 5 minutes. |
+
+## Test 5 · Neonflix v3: one AI's quota runs out mid-task
+
+**The request:** replace the made-up titles with real TMDB data. Codex owned the data (the `ferramentas/buscar_tmdb.py` script and `js/dados.js`) and Antigravity owned the look (real posters, backdrop, TMDB credit).
+
+**What was simulated:** while Codex was working, the leader ran `bspa.py substituir --equipe codex --forcar` and the Codex process was ended, as if its quota had run out. A real quota running out would only happen after hours of use; the simulation tests the same kit reaction without spending the plan.
+
+**What the kit did, following the methodology's replacement order:**
+
+1. Switch to another model in the same AI: skipped, because Codex has a single quota for all models.
+2. Hand over to another AI: it picked Antigravity, which had quota left.
+3. It handed over **only what was left** (Codex had already finished some items), raised the contract to **version 2** and logged the reason "quota".
+
+Test log (`.bspa/registro.jsonl`, main events only):
+
+| Time | Team | Event |
+|---|---|---|
+| 20:18:50 | codex | reserved the data task |
+| 20:19:01 | antigravity | reserved the look task |
+| 20:20:04 | claude | split what Codex had left to Antigravity (contract v2) |
+| 20:20:22 | codex | released (process ended) |
+| 20:20:31 | antigravity | reserved the Codex part |
+| 20:23:07 | antigravity | look done |
+| 20:23:57 | antigravity | Codex part done |
+
+Result: **40 titles** (20 movies and 20 series) with real data, no errors on desktop or mobile, and the TMDB key kept out of the site (it stays in a local `.env` file).
+
+<p align="center"><img src="testes/9-v3-equipes-dados.jpg" alt="Antigravity and Codex windows showing the data code changing in real time" width="100%" /></p>
+
+<p align="center"><img src="testes/8-v3-escritorio.jpg" alt="Robot office: Antigravity's purple robot editing neon.css and Codex's teal robot at the next desk" width="60%" /></p>
+
+**Kit defects found and fixed:** `retomar` showed the Codex task as stopped even after it had been handed over (it now shows "PASSADA ADIANTE", handed over); `substituir` logged the reason as "crashed" instead of "quota".
+
+## Test 6 · Neonflix v3.1: the methodology also handles fixes
+
+The owner looked at v3 and asked for four fixes. **The teams made the fixes, not the leader.** The leader only updated the contract (version 3), wrote the tasks and checked at the end.
+
+| Owner's request | Team | Result |
+|---|---|---|
+| The Top 10 numbers sat behind the cards | Antigravity | Full numbers beside each card, on desktop and mobile |
+| Add trailers | Codex (data) + Antigravity (player) | 23 trailers from TMDB + **12 from the YouTube fallback** when TMDB had none; 5 titles without a trailer. The trailer plays inside the title window |
+| Bigger NEONFLIX title, with particles | Antigravity | Done |
+| BSPA notice after 5 minutes on the page | Codex | Opens at 5 min (not yet at 4 min), closes with Esc or the X; `?popup=agora` opens it right away |
+
+Test log:
+
+| Time | Team | Event |
+|---|---|---|
+| 20:43:04 | claude | contract v3 (fixes) and `lider.md` updated |
+| 20:43:27 | codex | reserved trailers and notice |
+| 20:43:31 | antigravity | reserved Top 10, player and title |
+| 20:45:56 | codex | done (2 min 29 s) |
+| 20:48 – 20:49 | antigravity | 3 "blocked" warnings (false alarm, see below) |
+| 20:51:11 | antigravity | done (7 min 40 s) |
+
+**Top 10 before and after:**
+
+<p align="center"><img src="testes/12-top10-antes.jpg" alt="Before: the Top 10 numbers were cut off behind the cards" width="100%" /></p>
+
+<p align="center"><img src="testes/13-top10-depois.jpg" alt="After: numbers 1 to 5 in full, in neon, beside each card" width="100%" /></p>
+
+**Trailer playing inside the title window, and the BSPA notice:**
+
+<p align="center"><img src="testes/14-trailer.jpg" alt="Official dubbed trailer playing inside the Avengers: Doomsday window" width="49%" /> <img src="testes/15-popup.jpg" alt="BSPA notice in the corner of the screen: BSPA Methodology, Claude, Codex, Antigravity and OpenCode working together" width="49%" /></p>
+
+**The teams at work:** Codex writing the notice (left, new lines in green) and both windows at the end, with Codex finishing with exit code 0.
+
+<p align="center"><img src="testes/10-v31-codex-popup.jpg" alt="Codex window writing js/promo.js and checking: 23 trailers from TMDB, 12 from YouTube, 5 without" width="38%" /> <img src="testes/11-v31-equipes-entregam.jpg" alt="Codex and Antigravity windows: Codex delivers and exits with code 0, Antigravity writes the title particles" width="60%" /></p>
+
+**Defect found and fixed:** the write lock flagged as "blocked" three Antigravity writes to its own scratch folder, outside the project. Nothing was deleted or undone, but the warning was wrong. Now each AI's own folder does not count, and a write outside the project is just a warning in the log.
+
+**Resuming after the test.** The `bspa.py retomar` command reads the log and shows each team's state without relying on anyone's memory:
+
+```
+Contrato v3 | líder interino: codex | modo: AE
+Equipe codex
+  Tarefa dados: PASSADA ADIANTE (parada, contrato v2) · antigravity: FEITA
+  Tarefa v31-codex: FEITA
+Equipe antigravity
+  Tarefa visual: FEITA
+  Tarefa dados-antigravity: FEITA
+  Tarefa v31-antigravity: FEITA
+Limite honesto: o que está gravado em arquivo não se perde; o raciocínio que a IA não gravou se perde.
+```
+
+(Contract v3, interim leader: codex. The data task was handed over and finished by Antigravity; every other task is done. Honest limit: what is saved to a file is never lost; reasoning the AI did not save is lost.)
+
+## Comparison with what already exists
+
+Research done on December 18, 2026, based on what each project shows publicly. Several BSPA pieces already exist elsewhere, and that should be said:
+
+- **Agent frameworks** ([CrewAI, LangGraph, AutoGen](https://www.datacamp.com/tutorial/crewai-vs-langgraph-vs-autogen)): build agent teams in code, calling the models through the API, paying per use. LangGraph saves its state and survives restarts.
+- **Helpers inside one AI** (Claude Code subagents, Codex `spawn_agent`, Antigravity `invoke_subagent`): helpers from the same company, inside the same tool.
+- **Orchestrators of several terminal AIs** ([multiagents](https://github.com/zetbrush/multiagents), [Maestro](https://github.com/josstei/maestro-orchestrate), [Parallel Code](https://agentmarketcap.ai/blog/2026/04/06/open-source-multi-agent-cli-orchestration-parallel-code-claude-bridge-moonmind)): already run Claude Code, Codex and Gemini or Antigravity together, usually each in its own copy of the project (git worktree).
+- **Switching AI when the quota runs out** ([AgentMesh](https://github.com/Luisv8181/agentmesh), [agent-orchestrator](https://github.com/willynikes2/agent-orchestrator)): when one AI hits its limit, the next one in line carries on.
+
+| | BSPA | Frameworks (CrewAI etc.) | Helpers of one AI | Multi-AI orchestrators | Quota failover |
+|---|---|---|---|---|---|
+| AIs from different companies on the same project | ✅ | through the API | ❌ | ✅ | ✅ |
+| Uses the AIs' subscription plans, no pay-per-use | ✅ | ❌ | ✅ | ✅ | ✅ |
+| Written method that works even through chat alone (12 methodologies × 4 categories) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Contract of who owns each file, with a lock that undoes writes outside the area | ✅ | ❌ | ❌ | separate copy per AI | not stated |
+| Quota meter for the 4 AIs with alerts at 80% and 90%, **before** it runs out | ✅ | ❌ | ❌ | ❌ | reacts when it runs out |
+| Replacement order: model → another AI → split by file → pause | ✅ | ❌ | ❌ | ❌ | next in line |
+| **Leader** quota: pauses at 90%, resumes on its own, interim leader with limited powers | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Resume that says **why** it stopped (power, internet, quota, crash) | ✅ | saved state (LangGraph) | ❌ | ❌ | shared state |
+| Final review always by the leader before delivery | ✅ | depends on the code | ❌ | some | ❌ |
+
+**Honest conclusion.** BSPA is not the only way to bring together AIs from different companies, nor the only one that switches AI when the quota runs out. In our research we found no other public work that combines all of this in a **written method**: a file contract with a lock, measuring quota before it runs out, a replacement order, pausing the leader itself with an interim leader, and resuming from the log. We also found none with real tests published step by step, like these. If you know of one, open an issue and the comparison will be corrected.
+
+## Limits of this report
+
+- The tests were run by the author, on one project type (a website), once each.
+- The quota in test 5 was **simulated** (replace command + process ended), not actually exhausted.
+- Times come from the kit's log; each AI's quota use was not measured in tests 5 and 6.
+- The comparison is based on what each project shows publicly on December 18, 2026.
+
+---
+BSPA Methodology · created by Evandro Tavares (Naoriky) · [BSPA Free Public License 1.0](../LICENSE)
