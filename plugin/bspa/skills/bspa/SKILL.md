@@ -33,19 +33,54 @@ Depois rode, sem perguntar: `bspa.py conectar` (quais IAs estão instaladas), `b
 
 ## 3. O cardápio (sempre neste formato)
 
-Mostre em uma mensagem só:
+Mostre em uma mensagem só, nesta ordem. A ideal vem **separada em cima**; a lista de baixo traz só as outras 11, **sem repetir a ideal**.
 
-1. **O que você entendeu**, em uma linha: tipo de projeto e peso.
-2. **IAs e cota**, em uma linha cada.
-3. **As 12 metodologias**, uma linha cada, com a indicada marcada com ★ e o porquê em uma linha:
-   - o que cada uma faz, em poucas palavras (01 a 12, com os nomes do kit);
-   - "falta instalar X" nas que precisam de uma IA que a pessoa não tem (07 e 08: Codex e Antigravity; 09 e 10: Antigravity; 11 e 12: Antigravity e OpenCode);
-   - "cota alta" nas que usam uma IA com 80% ou mais;
-   - a **estimativa de gasto** de cada uma para este projeto (tabela abaixo).
-4. **Os 4 modos**, uma linha cada. O indicado é **sempre o AE** (autônomo econômico: faz tudo sozinho e usa scripts locais no trabalho braçal para poupar cota), marcado com ★. Os outros ficam como opção: A (autônomo), GE (guiado econômico), G (guiado). Só indique outro se a pessoa pediu para aprovar o plano ou disse que não quer economizar.
-5. A linha final: "Responda com os dois, por exemplo: 03 AE".
+```
+O que entendi: <tipo de projeto> · peso <leve|médio|pesado|super pesado>
+IAs e cota: Claude NN% · Codex NN% · Antigravity NN% · OpenCode grátis
 
-Se a pessoa já escreveu a metodologia e o modo no pedido, pule o cardápio: confirme em uma linha e comece. Se escreveu só um dos dois, mostre só a parte que falta. Depois da resposta, **não faça mais perguntas**: comece o trabalho (nos modos guiados, a próxima parada é a aprovação do plano).
+⭐ METODOLOGIA IDEAL PARA ESTE PROJETO
+
+   NN · NOME    <bolinha> Gasto <nível>
+   <o que ela faz, em uma linha>
+   Por quê: <o motivo, em uma linha, ligado a este projeto>
+
+   Modo: AE · Autônomo econômico
+   Faz tudo sozinho e usa scripts locais no trabalho repetitivo para poupar cota.
+
+O gasto é uma estimativa: o valor não é exato, é uma margem aproximada.
+No fim eu digo quanto gastou de verdade.
+
+Se preferir outra metodologia:
+
+<bolinha> NN · NOME: <o que faz>. Gasto <nível>
+... (as outras 11, em ordem de número)
+
+Se preferir outro modo:
+
+   A  · Autônomo: faz tudo sozinho, sem a economia
+   GE · Guiado econômico: você aprova o plano antes, e eu poupo cota
+   G  · Guiado: você aprova o plano antes, sem a economia
+
+Para seguir com a ideal, responda: ok
+Para trocar, responda com os dois, por exemplo: 08 AE
+```
+
+Bolinhas (a conversa não tem cor de texto; use estes sinais):
+
+- 🟢 gasto muito baixo ou baixo
+- 🟡 gasto médio
+- 🔴 gasto alto ou muito alto, ou a metodologia usa uma IA com 80% de cota ou mais (diga qual)
+- ⚪ não dá para usar agora: falta instalar uma IA (diga qual). 07 e 08 precisam de Codex e Antigravity; 09 e 10, de Antigravity; 11 e 12, de Antigravity e OpenCode
+- ⭐ só na ideal
+
+Regras do cardápio:
+
+- A ideal nunca pode ser ⚪; evite que seja 🔴 se houver outra que resolva.
+- O modo indicado é **sempre o AE**. Só indique outro se a pessoa pediu para aprovar o plano ou disse que não quer economizar; nesse caso ele sobe para o bloco da ideal e o AE desce para a lista.
+- Se a conexão das multi-IA ainda não foi provada nesta pasta, diga isso em uma linha depois da lista.
+- Se a pessoa já escreveu a metodologia e o modo no pedido, pule o cardápio: confirme em uma linha e comece. Se escreveu só um dos dois, mostre só a parte que falta.
+- "ok" (ou "sim", "pode") = a ideal com o modo indicado. Depois da resposta, **não faça mais perguntas**: comece o trabalho (nos modos guiados, a próxima parada é a aprovação do plano).
 
 É só indicação: qualquer metodologia serve para qualquer projeto. A pessoa escolhe.
 
@@ -115,19 +150,54 @@ Then run, without asking: `bspa.py conectar` (which AIs are installed), `bspa.py
 
 ## 3. The menu (always in this format)
 
-Show in a single message:
+Show it in a single message, in this order. The ideal one comes **on its own at the top**; the list below has only the other 11, **without repeating the ideal one**.
 
-1. **What you understood**, in one line: project type and weight.
-2. **AIs and quota**, one line each.
-3. **The 12 methodologies**, one line each, with the suggested one marked ★ and the reason in one line:
-   - what each one does, in a few words (01 to 12, with the kit's names);
-   - "needs X installed" on those that require an AI the person does not have (07 and 08: Codex and Antigravity; 09 and 10: Antigravity; 11 and 12: Antigravity and OpenCode);
-   - "high quota" on those that use an AI at 80% or more;
-   - the **spend estimate** of each one for this project (table below).
-4. **The 4 modes**, one line each. The suggested one is **always AE** (autonomous economy: does everything on its own and uses local scripts for the grunt work to save quota), marked ★. The others stay as options: A (autonomous), GE (guided economy), G (guided). Suggest another only if the person asked to approve the plan or said they do not want to save quota.
-5. The final line: "Reply with both, for example: 03 AE".
+```
+What I understood: <project type> · weight <light|medium|heavy|very heavy>
+AIs and quota: Claude NN% · Codex NN% · Antigravity NN% · OpenCode free
 
-If the person already wrote the methodology and the mode in the request, skip the menu: confirm in one line and start. If they wrote only one of the two, show only the missing part. After the reply, **ask no more questions**: start the work (in guided modes, the next stop is the plan approval).
+⭐ IDEAL METHODOLOGY FOR THIS PROJECT
+
+   NN · NAME    <dot> Spend <level>
+   <what it does, in one line>
+   Why: <the reason, in one line, tied to this project>
+
+   Mode: AE · Autonomous economy
+   Does everything on its own and uses local scripts for repetitive work to save quota.
+
+The spend is an estimate: the figure is not exact, it is an approximate range.
+At the end I will tell you how much was actually spent.
+
+If you prefer another methodology:
+
+<dot> NN · NAME: <what it does>. Spend <level>
+... (the other 11, in number order)
+
+If you prefer another mode:
+
+   A  · Autonomous: does everything on its own, without the economy
+   GE · Guided economy: you approve the plan first, and I save quota
+   G  · Guided: you approve the plan first, without the economy
+
+To go with the ideal one, reply: ok
+To change, reply with both, for example: 08 AE
+```
+
+Dots (the chat has no text color; use these marks):
+
+- 🟢 very low or low spend
+- 🟡 medium spend
+- 🔴 high or very high spend, or the methodology uses an AI at 80% quota or more (say which)
+- ⚪ cannot be used now: an AI needs to be installed (say which). 07 and 08 need Codex and Antigravity; 09 and 10, Antigravity; 11 and 12, Antigravity and OpenCode
+- ⭐ only on the ideal one
+
+Menu rules:
+
+- The ideal one can never be ⚪; avoid 🔴 if another one does the job.
+- The suggested mode is **always AE**. Suggest another only if the person asked to approve the plan or said they do not want to save quota; in that case it moves up to the ideal block and AE moves down to the list.
+- If the multi-AI connection has not been proven in this folder yet, say so in one line after the list.
+- If the person already wrote the methodology and the mode in the request, skip the menu: confirm in one line and start. If they wrote only one of the two, show only the missing part.
+- "ok" (or "yes", "go") = the ideal one with the suggested mode. After the reply, **ask no more questions**: start the work (in guided modes, the next stop is the plan approval).
 
 It is only a suggestion: any methodology works for any project. The person chooses.
 
