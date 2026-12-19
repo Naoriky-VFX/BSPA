@@ -64,8 +64,8 @@ Se preferir outro modo:
    Guiado: mostra o plano e espera a sua aprovação, sem a economia de cota
 
 Para seguir com a ideal, responda: ok
-Para trocar só a metodologia, responda o número. Exemplo: 08
-Para trocar também o modo, escreva o nome completo junto. Exemplo: 08 autônomo e econômico
+Para outra metodologia, responda o número. Exemplo: 08 (continua no modo autônomo e econômico)
+Para outro modo, escreva também o nome de um dos modos da lista acima.
 ```
 
 Bolinhas (a conversa não tem cor de texto; use estes sinais):
@@ -186,8 +186,8 @@ If you prefer another mode:
    Guided: shows the plan and waits for your approval, without the quota savings
 
 To go with the ideal one, reply: ok
-To change only the methodology, reply with its number. Example: 08
-To change the mode too, write its full name along with it. Example: 08 autonomous and economy
+For another methodology, reply with its number. Example: 08 (it stays in autonomous and economy mode)
+For another mode, also write the name of one of the modes listed above.
 ```
 
 Dots (the chat has no text color; use these marks):
