@@ -93,9 +93,9 @@ The same test on 12, with OpenCode running the free DeepSeek V4.1 Flash: it call
 
 Claude writes a **contract** ([contract](demo/neonflix/CONTRATO.en.md)) stating which files belong to each team, and sends each team a well-defined task ([OpenCode task](demo/neonflix/tarefas/tarefa-opencode.en.md), [Antigravity task](demo/neonflix/tarefas/tarefa-antigravity.en.md)). Each window shows the task it received and the model in use.
 
-The leader is Claude Code with Opus, inside VS Code. This screen is from the test run through the plugin (a recipes site, methodology 08): it receives the choice "08", creates the contract and proves the connection with Codex and Antigravity before handing out the work.
+The leader is Claude Code with Opus, inside VS Code. This screen is from the test run through the plugin (a recipes site, methodology 08): tasks 1 and 2 are already reserved by Codex and Antigravity and, while the teams work, the leader writes the site test and the README.
 
-<p align="center"><img src="docs/testes/16-claude-lider-vscode.png" alt="VS Code with Claude Code on Opus: reply 08, contract created and the connection proof where Codex and Antigravity answer BSPA-OK" width="100%" /></p>
+<p align="center"><img src="docs/testes/16-claude-lider-equipes.png" alt="VS Code with Claude Code on Opus: task 1 reserved by Codex, task 2 by Antigravity, and the leader writing the test and the README while following the teams" width="100%" /></p>
 
 <p align="center"><img src="docs/testes/3-equipes-recebem-a-tarefa.png" alt="OpenCode and Antigravity team windows receiving their methodology 12 task, Autonomous Economy category" width="100%" /></p>
 
