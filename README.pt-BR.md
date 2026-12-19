@@ -318,7 +318,7 @@ python bspa.py retomar --checar --pasta .                        # ao abrir a se
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | A instrução completa. Funciona sozinha. Em inglês: [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md). |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Seletor visual, sem internet. [Abrir online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
 | [`kit/bspa.py`](kit/bspa.py) | Ferramenta de terminal: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, tarefas, retomar, dividir, lider, cotas, aguardar-cota e substituir. |
-| [`skills/bspa`](skills/bspa/SKILL.md), [`commands`](commands), [`hooks`](hooks) e [`.claude-plugin`](.claude-plugin) | O plugin do Claude Code: o `/bspa` com o Opus e a conferência de abertura de cada sessão. |
+| [`plugin/bspa`](plugin/bspa) | O plugin do Claude Code: o `/bspa` com o Opus e a conferência de abertura de cada sessão. Montado a partir do `kit` com `python fontes/montar_plugin.py`. |
 | [`kit/LEIA-ME.md`](kit/LEIA-ME.md) | Guia rápido do kit e de todos os comandos do terminal. |
 | [`kit/NUCLEO.md`](kit/NUCLEO.md) | Regras que valem em todas as metodologias. |
 | [`kit/CATEGORIAS.md`](kit/CATEGORIAS.md) | As quatro categorias e os tetos de agentes. |

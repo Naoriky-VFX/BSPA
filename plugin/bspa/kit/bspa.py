@@ -1,0 +1,3778 @@
+#!/usr/bin/env python3
+"""Metodologia BSPA 5.0. Leituras locais sob demanda. Python 3.9+.
+'contrato', 'tarefas', 'retomar', 'dividir', 'lider', 'cotas' e 'substituir' leem e gravam só .bspa/ na pasta do projeto
+(o 'cotas' só LÊ a cota: escritório, arquivos do Codex e 'agy usage', que não gastam tokens).
+'aguardar-cota' espera sem gastar cota e, no modo autônomo, abre o Claude numa conversa nova quando a cota volta.
+Só 'conectar --provar' e 'equipe' chamam outra ferramenta (Codex, Antigravity, OpenCode), e apenas quando você pede.
+'equipe' e 'escritorio' avisam o escritório dos robôs, se ele estiver ligado neste computador (127.0.0.1)."""
+from __future__ import annotations
+from collections import deque
+from pathlib import Path
+import argparse
+import codecs
+import io
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent
+HEADERS = ("Objetivo", "Método e modo", "Limites", "Critérios", "Estado e versão",
+           "Decisões", "Evidências", "Pendências e próxima ação")
+
+# Indícios de erro e aviso. NEGACAO tira da linha os casos de 'zero erro' ("0 errors", "no failures",
+# "sem erros", "failed: 0") antes da busca, para eles não contarem como erro.
+ERROR = re.compile(r"\b(?:error(?:s)?|erro(?:s)?|fail(?:s|ed|ure|ures)?|falh(?:a|ou|as)|"
+                   r"fatal|exception|traceback|panic|assertionerror|critical|crítico|timeout)\b", re.I)
+WARNING = re.compile(r"\b(?:warn(?:ing|ings)?|aviso(?:s)?|alerta(?:s)?|atenção)\b", re.I)
+_ALVO = r"(?:errors?|erros?|failures?|falhas?|failed|warnings?|avisos?|alertas?)"
+NEGACAO = re.compile(r"\b(?:0|zero|no|sem|nenhum(?:a)?)\s+" + _ALVO + r"\b|\b" + _ALVO + r"\s*[:=]\s*0\b", re.I)
+ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
+
+# Dados sensíveis: esconde SÓ o valor, nunca a linha inteira (4.0 apagava a linha e o erro sumia junto).
+_CHAVE = (r"authorization|cookie|set-cookie|senha|password|passwd|pwd|secret|client[_-]?secret|"
+          r"access[_-]?token|refresh[_-]?token|token|api[_-]?key|chave[_-]?api|private[_-]?key")
+CHAVE_VALOR = re.compile(r"(?i)\b(" + _CHAVE + r")\b(\s*[\x22\x27]?\s*[=:]\s*[\x22\x27]?)([^\s\x22\x27,;&]+)")
+CABECALHO = re.compile(r"(?i)\b(bearer|basic)\s+([A-Za-z0-9._~+/=-]{8,})")
+PREFIXOS = re.compile(r"(?:sk-|sk_live_|gh[pousr]_|github_pat_|xox[bpa]-|AIza)[A-Za-z0-9_-]{8,}")
+URL_SENHA = re.compile(r"(://)[^ /:@]+:[^ /@]+@")
+PRIVSTART = re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----")
+PRIVEND = re.compile(r"-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----")
+OCULTO = "[oculto]"
+
+# Métodos: número, identificador estável e apelidos antigos aceitos.
+IDS = {"01": ("bspa",), "02": ("bspa_plus",), "03": ("bspa_plus_essencial", "bspa_plus_extenso"),
+       "04": ("bspa_mais_plus",), "05": ("bspa_om_plus",), "06": ("bspa_om_plus_mais",),
+       "07": ("bspa_om_plus_mais_multi_ia",), "08": ("bspa_om_plus_mais_multi_ia_mais",),
+       "09": ("bspa_om_plus_mais_duo",), "10": ("bspa_om_plus_mais_duo_mais",),
+       "11": ("bspa_om_plus_mais_multi_ia_oc",), "12": ("bspa_om_plus_mais_multi_ia_mais_oc",)}
+# Multi-IA: (IAs da equipe, Claude primeiro; True = cada IA coordena os próprios subagentes).
+MULTI = {"07": (("Claude", "Codex", "Antigravity"), False), "08": (("Claude", "Codex", "Antigravity"), True),
+         "09": (("Claude", "Antigravity"), False), "10": (("Claude", "Antigravity"), True),
+         "11": (("Claude", "Antigravity", "OpenCode"), False), "12": (("Claude", "Antigravity", "OpenCode"), True)}
+AUTONOMOS = ("03", "04", "05", "06")
+CATEGORIAS = ("G", "GE", "A", "AE")
+MODO_ANTIGO = {"N": "G", "A": "A", "E": "AE"}   # códigos da 4.0 continuam aceitos
+NATURAL = {"01": "G", "02": "G", "03": "A", "04": "A", "05": "A", "06": "AE"}
+
+
+# Idioma da saída: --en em qualquer posição do comando ou BSPA_LANG=en. Vale para metodo, sugerir, estado e contar.
+EN = os.environ.get("BSPA_LANG", "").lower().startswith("en")
+if "--en" in sys.argv:
+    sys.argv.remove("--en")
+    EN = True
+
+
+def tr(pt, en):
+    return en if EN else pt
+
+
+def regras():
+    import json
+    data = json.loads((ROOT/"regras.json").read_text(encoding="utf-8"))
+    if EN and "en" in data:
+        data.update(data["en"])
+    return data
+
+
+def ler_kit(*partes):
+    """Lê um arquivo do kit; em inglês usa a versão .en.md quando ela existe."""
+    alvo = ROOT.joinpath(*partes)
+    if EN:
+        en = alvo.with_name(alvo.stem + ".en.md")
+        if en.exists():
+            alvo = en
+    return alvo.read_text(encoding="utf-8").strip()
+
+
+def categoria(valor):
+    v = str(valor).strip().upper()
+    v = MODO_ANTIGO.get(v, v) if v in ("N", "E") else v
+    if v not in CATEGORIAS:
+        raise argparse.ArgumentTypeError("Use G, GE, A ou AE (ou N, A, E da 4.0).")
+    return v
+
+
+def aplicar(mid, cat, data):
+    """Método e categoria finais, seguindo os pares do padrão BSPA (01/03, 02/04, 05/06)."""
+    if cat is None:
+        if mid in data.get("default_cat", {}):
+            return mid, data["default_cat"][mid], ""
+        if mid in MULTI:
+            raise ValueError("Para %s, escolha --categoria G, GE, A ou AE." % mid)
+        return mid, NATURAL[mid], ""
+    rota = data["route"][mid]
+    if cat not in rota:
+        raise ValueError("A %s é equipe autônoma: use A ou AE. Para equipe com aprovação do plano, use 07 ou 08 com G." % mid)
+    final = rota[cat]
+    aviso = "" if final == mid else tr("%s com %s vira %s (padrão BSPA).", "%s with %s becomes %s (BSPA default).") % (mid, data["categories"][cat]["name"], final)
+    return final, cat, aviso
+
+
+def teto(mid, modo=None):
+    """Teto de agentes ativos (None = variável). modo: categoria G/GE/A/AE ou N/A/E antigo."""
+    modo = MODO_ANTIGO.get(modo, modo) if modo in ("N", "E") else modo
+    if mid in ("01", "02", "03", "04"):
+        return 1
+    if mid == "05":
+        return None
+    if mid == "06":
+        return 3
+    ias, subs = MULTI[mid]
+    if not subs:
+        return len(ias)
+    return len(ias) * (1 + (1 if modo in ("GE", "AE") else 2))
+
+
+def niveis(mid, economico):
+    """Metas de palavras só dos níveis que existem no método (igual ao Seletor)."""
+    sub, coord, glob = (40, 70, 120) if economico else (60, 100, 180)
+    if mid in MULTI and MULTI[mid][1]:
+        return [(tr("subagente", "subagent"), sub), (tr("equipe", "team"), coord), (tr("registro global", "global record"), glob)]
+    if mid in ("05", "06"):
+        return [(tr("especialista", "specialist"), sub), (tr("registro global", "global record"), glob)]
+    if mid in MULTI:
+        return [(tr("retorno direto", "direct return"), sub), (tr("registro global", "global record"), glob)]
+    return [(tr("registro global", "global record"), glob)]
+
+
+def numero_do_metodo(valor):
+    v = str(valor).strip().lower()
+    if v.isdigit() and 1 <= int(v) <= 12:
+        return v.zfill(2)
+    for num, nomes in IDS.items():
+        if v in nomes:
+            return num
+    raise argparse.ArgumentTypeError("Use 01 a 12 ou um identificador estável (ex.: bspa_mais_plus).")
+
+
+def local_path(arg):
+    path = Path(arg).resolve(strict=True)
+    try:
+        path.relative_to(Path.cwd().resolve())
+    except ValueError as exc:
+        raise ValueError("Use um arquivo dentro da pasta de trabalho atual.") from exc
+    if not path.is_file():
+        raise ValueError("Indique um arquivo de texto local.")
+    return path
+
+
+def source(path):
+    raw = path.open("rb")
+    start = raw.peek(512)[:512]
+    if start.startswith((codecs.BOM_UTF16_BE, codecs.BOM_UTF16_LE)):
+        enc = "utf-16"
+    elif b"\0" in start:
+        raw.close()
+        raise ValueError("Arquivo binário ou sem codificação reconhecida. Use UTF-8.")
+    else:
+        enc = "utf-8-sig"
+    return io.TextIOWrapper(raw, encoding=enc, errors="replace")
+
+
+def excerpt(s, cap):
+    if len(s) <= cap:
+        return s
+    return s[:cap-24] + " [...] " + s[-17:]
+
+
+def mascarar(linha):
+    """(linha com os valores sensíveis trocados por [oculto], quantos trechos foram escondidos)."""
+    n = 0
+    for padrao, troca in ((CHAVE_VALOR, lambda m: m.group(1) + m.group(2) + OCULTO),
+                          (CABECALHO, lambda m: m.group(1) + " " + OCULTO),
+                          (PREFIXOS, lambda m: OCULTO),
+                          (URL_SENHA, lambda m: m.group(1) + OCULTO + "@")):
+        linha, k = padrao.subn(troca, linha)
+        n += k
+    return linha, n
+
+
+def classificar(linha):
+    """'erro', 'aviso' ou ''. Os casos de 'zero erro' não contam."""
+    resto = NEGACAO.sub(" ", linha)
+    if ERROR.search(resto):
+        return "erro"
+    if WARNING.search(resto):
+        return "aviso"
+    return ""
+
+
+def summary(args):
+    path = local_path(args.arquivo)
+    cap = args.limite
+    first = []
+    last = deque(maxlen=cap)
+    warnings = deque(maxlen=cap)
+    tail = deque(maxlen=cap)
+    count = err = warn = hidden = 0
+    inkey = False
+    with source(path) as src:
+        for count, raw in enumerate(src, 1):
+            line = " ".join(ANSI.sub("", raw).split())
+            if PRIVSTART.search(line):
+                inkey = True
+            if inkey:
+                if PRIVEND.search(line):
+                    inkey = False
+                hidden += 1
+                line = "[trecho de chave privada omitido]"
+                tipo = ""
+            else:
+                tipo = classificar(line)          # classifica ANTES de esconder o dado sensível
+                line, n = mascarar(line)
+                if n:
+                    hidden += 1
+            if not line:
+                continue
+            item = (count, excerpt(line, args.largura))
+            tail.append(item)
+            if tipo == "erro":
+                err += 1
+                if len(first) < max(1, cap//3):
+                    first.append(item)
+                last.append(item)
+            elif tipo == "aviso":
+                warn += 1
+                warnings.append(item)
+    selected = {}
+    seen = set()
+
+    def add(items, repetir=False):
+        for n, line in items:
+            if len(selected) >= cap:
+                break
+            if n in selected or (line in seen and not repetir):
+                continue
+            seen.add(line)
+            selected[n] = line
+    add(first, repetir=True)
+    add(list(tail)[-2:])
+    add(reversed(last))
+    add(reversed(warnings))
+    add(reversed(tail))
+    code = args.codigo
+    tag = "não informado" if code is None else str(code) + (" (falha)" if code else " (saída zero)")
+    print(f"Linhas lidas: {count} | Exibidas: {len(selected)} | Código de origem: {tag}")
+    print(f"Indícios textuais de erro: {err} | Avisos: {warn} | Linhas com dado sensível escondido: {hidden}")
+    for n, line in sorted(selected.items()):
+        print(f"L{n} | {line}")
+    print("Recorte parcial. Verifique as linhas no original antes de concluir. Revise dados sensíveis.")
+    return 0 if code in (None, 0) else (code if 0 < code <= 255 else 1)
+
+
+ATIVOS = re.compile(r"(?i)\b(?:participantes\s+ativos|agentes\s+ativos|ativos)\s*[:=]?\s*(\d+)")
+
+
+def status(args):
+    path = local_path(args.arquivo)
+    if path.stat().st_size > 131072:
+        raise ValueError("Registro grande demais para revisão rápida. Preserve o original e separe os detalhes.")
+    with source(path) as src:
+        data = src.read()
+    n = len(data.split())
+    issues = []
+    if n > args.palavras:
+        issues.append(f"{n} palavras. Meta sugerida: {args.palavras}. Mova detalhes para referências.")
+    for label in HEADERS:
+        pattern = r"^[ \t]*(?:[-*][ \t]*)?" + re.escape(label) + r"[ \t]*:[ \t]*(.*)$"
+        hits = re.findall(pattern, data, re.I | re.M)
+        if len(hits) != 1 or not hits[0].strip() or hits[0].strip().startswith(("[", "<", "{")):
+            issues.append("Preencha uma vez, na mesma linha: " + label)
+    if args.metodo:
+        limite = teto(args.metodo, args.modo)
+        achado = ATIVOS.search(data)
+        if limite is not None and not achado:
+            issues.append("Informe 'ativos: N' em Estado e versão para conferir o teto do método %s." % args.metodo)
+        elif limite is not None and int(achado.group(1)) > limite:
+            issues.append("Ativos: %s. O teto do método %s%s é %d. Libere vagas antes de continuar."
+                          % (achado.group(1), args.metodo, "-" + args.modo if args.modo else "", limite))
+    if any(mascarar(line)[1] or PRIVSTART.search(line) for line in data.splitlines()):
+        issues.append("Revise possíveis dados sensíveis antes de compartilhar o registro.")
+    print(tr(f"{n} palavras. Conferência de estrutura, sem validação dos fatos.", f"{n} words. Structure check only; facts are not validated."))
+    if issues:
+        print("\n".join(issues))
+        return 1
+    print(tr("Oito campos presentes. Confira o estado real, as versões e as evidências.",
+             "All eight fields present. Check the real state, the versions and the evidence."))
+    return 0
+
+
+def count_words(args):
+    path = local_path(args.arquivo)
+    with source(path) as src:
+        n = len(src.read().split())
+    eco = args.perfil == "economico"
+    metas = {"subagente": 40 if eco else 60, "especialista": 40 if eco else 60, "retorno": 40 if eco else 60,
+             "equipe": 70 if eco else 100, "coordenacao": 70 if eco else 100, "global": 120 if eco else 180}
+    meta = metas[args.nivel]
+    print(tr(f"{n} palavras | nível {args.nivel} | perfil {args.perfil} | meta {meta}.",
+             f"{n} words | level {args.nivel} | profile {args.perfil} | target {meta}."))
+    if n > meta:
+        print(tr("Acima da meta. Mantenha objetivo, decisões, versão, provas e próxima ação; mova o resto para referências.",
+                 "Above the target. Keep goal, decisions, version, evidence and next action; move the rest to references."))
+        return 1
+    print(tr("Dentro da meta.", "Within the target."))
+    return 0
+
+
+def method(args):
+    data = regras()
+    pedido = args.numero
+    mid, cat, aviso = aplicar(pedido, args.categoria, data)
+    print(ler_kit("NUCLEO.md")+"\n")
+    print(ler_kit("metodos", mid+".md")+"\n")
+    nome = data["categories"][cat]["name"]
+    top = teto(mid, cat)
+    codigo = mid + ("-" + cat if mid in MULTI or cat in ("GE", "AE") and mid not in ("06",) else "")
+    if aviso:
+        print(aviso)
+    print(f"{codigo} | {data['methods'][int(mid)-1]['name']} | {nome} | " + tr("Claude Code com Opus | ", "Claude Code with Opus | ")
+          + (tr("teto conforme a necessidade.", "cap as needed.") if top is None
+             else tr(f"teto de {top} ativo{'s' if top > 1 else ''}.", f"cap of {top} active agent{'s' if top > 1 else ''}.")))
+    print(data["categories"][cat]["policy"])
+    if mid in MULTI:
+        ias, subs = MULTI[mid]
+        fora = [x for x in ("Codex", "Antigravity", "OpenCode") if x not in ias]
+        print(tr("Equipe desta execução: %s, com o Claude como líder. Trabalhe só com essas IAs%s.",
+                 "Team for this run: %s, with Claude as leader. Work only with these AIs%s.")
+              % (" + ".join(ias), (tr("; não chame ", "; do not call ") + tr(" nem ", " or ").join(fora)) if fora else ""))
+        if subs:
+            eco1 = cat in ("GE", "AE")
+            print(tr("Cada coordenador (%s) coordena até %s. Conte o Claude uma vez. Subagentes não delegam.",
+                     "Each coordinator (%s) handles up to %s. Count Claude once. Subagents do not delegate.")
+                  % (", ".join(ias), tr("um subagente" if eco1 else "dois subagentes", "one subagent" if eco1 else "two subagents")))
+        print(tr("Antes de distribuir: ", "Before handing out work: ") + "python bspa.py conectar --metodo %s --provar%s"
+              % (mid, " --subagentes" if subs else ""))
+    if cat in ("A", "AE"):
+        print(data["autonomy"])
+    print(data["leader"])
+    print(data["plugins_rule"])
+    eco = cat in ("GE", "AE") or mid == "06"
+    print(tr("Metas de resumo em palavras: ", "Summary targets in words: ") + ", ".join("%s %d" % (n, v) for n, v in niveis(mid, eco)) + ".")
+    tarefas = list(args.tarefa)
+    if args.projeto:
+        proj = {p[0]: p for p in data["projects"]}[args.projeto]
+        print(tr(f"Projeto: {proj[1]}. Chaves típicas (pedidas no fim): {proj[6]}.",
+                 f"Project: {proj[1]}. Typical keys (asked at the end): {proj[6]}."))
+        tarefas += [t for t in proj[5] if t not in tarefas]
+    for tag, name, _, advice in data["topics"]:
+        if tag in tarefas:
+            print(name+" | "+advice)
+    print(data["final_review"])
+    return 0
+
+
+def suggest(args):
+    data = regras()
+    proj = {p[0]: p for p in data["projects"]}
+    if not args.projeto:
+        print(tr("Tipos de projeto (use --projeto TIPO --tamanho pequeno|medio|grande):",
+                 "Project types (use --projeto TYPE --tamanho pequeno|medio|grande = small|medium|large):"))
+        for p in data["projects"]:
+            print(f"  {p[0]:<11} {p[1]} | " + tr(f"pequeno {p[3][0]}, médio {p[3][1]}, grande {p[3][2]}",
+                                                   f"small {p[3][0]}, medium {p[3][1]}, large {p[3][2]}"))
+        return 0
+    p = proj[args.projeto]
+    base = p[3][("pequeno", "medio", "grande").index(args.tamanho)]
+    tam = data["sizes"][args.tamanho].lower()
+    print(f"{p[1]} ({tam}): " + tr("indicada a ", "suggested ") + f"{base} | {data['methods'][int(base)-1]['name']}. {p[4]}")
+    for cat in CATEGORIAS:
+        rota = data["route"][base]
+        if cat in rota:
+            final = rota[cat]
+            print(f"  {data['categories'][cat]['name']:<19} -> {final}" + ("" if final == base else tr(" (par da %s)", " (pair of %s)") % base))
+        else:
+            print(f"  {data['categories'][cat]['name']:<19} -> " + tr(f"não se aplica (equipe autônoma); use 07 a 12 com {cat}",
+                                                                      f"does not apply (autonomous team); use 07 to 12 with {cat}"))
+    if base in ("07", "08"):
+        print(tr("  Sem o Codex: 09 ou 10 (Claude + Antigravity). Com o OpenCode: 11 ou 12 (Claude + Antigravity + OpenCode).",
+                 "  Without Codex: 09 or 10 (Claude + Antigravity). With OpenCode: 11 or 12 (Claude + Antigravity + OpenCode)."))
+    print(tr("Qualquer metodologia serve para qualquer projeto; esta é só a sugestão de partida.",
+             "Any methodology works for any project; this is only the suggested starting point."))
+    print(tr(f"Chaves típicas (pedidas no fim): {p[6]}.", f"Typical keys (asked at the end): {p[6]}."))
+    return 0
+
+
+def _rodar(cmd, timeout):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace",
+                           stdin=subprocess.DEVNULL)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, str(exc)
+
+
+def achar(nome, extras):
+    """Procura o programa no PATH e depois nos lugares conhecidos de instalação."""
+    caminho = shutil.which(nome)
+    if caminho:
+        return caminho
+    for padrao in extras:
+        achados = sorted(Path.home().glob(padrao)) if not Path(padrao).is_absolute() else             sorted(Path(padrao).parent.glob(Path(padrao).name))
+        if achados:
+            return str(achados[-1])
+    return None
+
+
+def connect(args):
+    """Confere Claude Code, Codex, Antigravity e OpenCode. Com --metodo, só as IAs daquela metodologia (07 a 12).
+    Com --provar, manda uma tarefa curta (consome um pouco de cota). OpenCode responde com 'opencode run'.
+    Codex responde pelo terminal ('codex exec'). O Antigravity IDE não devolve resposta no terminal: a tarefa é aberta
+    com 'antigravity-ide chat -m agent' e a resposta volta por arquivo, que o Claude lê."""
+    import os
+    import time
+    if args.barreira and not args.provar:
+        raise ValueError("--barreira faz parte da prova: use conectar --provar --barreira (gasta um pouco de cota).")
+    quer = set(MULTI[args.metodo][0]) if args.metodo else {"Claude", "Codex", "Antigravity", "OpenCode"}
+    if args.simulador:
+        # Só para o teste local (fontes/testar_sugestoes.py): a barreira roda com o simulador, sem IA real.
+        return 0 if _provar_barreira(quer, args) else 1
+    local = os.environ.get("LOCALAPPDATA", "")
+    codex = achar(args.codex, [".vscode/extensions/openai.chatgpt-*/bin/windows-x86_64/codex.exe",
+                               ".vscode/extensions/openai.chatgpt-*/bin/*/codex"])
+    agy = achar(args.antigravity, [".gemini/bin/agy.exe", ".gemini/bin/agy"]) or achar("antigravity-ide", [
+        str(Path(local) / "Programs" / "Antigravity IDE" / "bin" / "antigravity-ide.cmd")] if local else [])
+    claude = achar(args.claude, [])
+    opencode = achar(args.opencode, [])
+    ok_total = True
+    linhas = []
+    todas = (("Claude Code", claude), ("Codex", codex), ("Antigravity", agy), ("OpenCode", opencode))
+    for nome, caminho in [x for x in todas if x[0].split()[0] in quer]:
+        if not caminho:
+            ok_total = False
+            linhas.append(f"{nome}: não encontrado. Instale ou indique o caminho (--{nome.split()[0].lower()}).")
+            continue
+        rc, saida = _rodar([caminho, "--version"], 30)
+        versao = " ".join(saida.split())[:60] if rc == 0 else "versão não informada"
+        linha = f"{nome}: instalado ({versao}) em {caminho}."
+        if nome == "OpenCode":
+            linha += f" Modelo: {modelo_opencode(args.modelo)}."
+        if args.provar and nome == "Codex":
+            rc, saida = _rodar([caminho, "exec", "--skip-git-repo-check", "Responda apenas a palavra BSPA-OK. Não altere arquivos."], args.tempo)
+            ok = rc == 0 and "BSPA-OK" in saida
+            ok_total &= ok
+            linha += " Prova: respondeu BSPA-OK." if ok else " Prova: falhou (%s)." % ("sem resposta" if rc is None else "código %s" % rc)
+        if args.provar and nome == "Antigravity":
+            alvo = Path.cwd() / "bspa-prova-antigravity.txt"
+            if alvo.exists():
+                alvo.unlink()
+            if Path(caminho).name.lower().startswith("agy"):
+                cmd = [caminho, "-p", "Responda apenas a palavra BSPA-OK. Não altere arquivos."]
+                rc, saida = _rodar(cmd, args.tempo)
+                ok = rc == 0 and "BSPA-OK" in saida
+            else:
+                _rodar([caminho, "chat", "-m", "agent", "-r",
+                        f"Crie o arquivo {alvo.name} nesta pasta contendo apenas BSPA-OK. Não altere mais nada."], 60)
+                fim = time.time() + args.tempo
+                while time.time() < fim and not alvo.exists():
+                    time.sleep(3)
+                ok = alvo.exists() and "BSPA-OK" in alvo.read_text(encoding="utf-8", errors="replace")
+            ok_total &= ok
+            linha += " Prova: BSPA-OK recebido." if ok else " Prova: sem BSPA-OK no tempo (confira a janela do Antigravity)."
+        if args.provar and nome == "OpenCode":
+            rc, saida = _rodar([caminho, "run", "-m", modelo_opencode(args.modelo),
+                                "Responda apenas a palavra BSPA-OK. Não altere arquivos."], args.tempo)
+            ok = rc == 0 and "BSPA-OK" in saida
+            ok_total &= ok
+            linha += " Prova: respondeu BSPA-OK." if ok else " Prova: falhou (%s)." % ("sem resposta" if rc is None else "código %s" % rc)
+        linhas.append(linha)
+    print("\n".join(linhas))
+    if args.subagentes:
+        ok_total &= _provar_subagentes(quer, claude, args)
+    if args.barreira:
+        achadas = {"Codex": codex, "OpenCode": opencode,
+                   "Antigravity": agy if agy and Path(agy).name.lower().startswith("agy") else None}
+        sem = [n for n, c in achadas.items() if n in quer and not c]
+        if sem:
+            ok_total = False
+            print("Barreira sem: " + ", ".join(sem) + " (não encontrado; o Antigravity precisa do agy).")
+        ok_total &= _provar_barreira({n for n in quer if achadas.get(n)}, args)
+    if not args.provar:
+        print("Sem --provar: só conferi a instalação. A delegação real não foi testada.")
+    resultado = "completa" if ok_total and args.provar else "parcial"
+    alvo = args.metodo or "07 a 12"
+    print(f"Para o CHECKPOINT: conexão {alvo} {resultado}. Declare a metodologia completa só com a prova de cada IA da equipe.")
+    return 0 if ok_total else 1
+
+
+PROVA_SUB = ("Teste de prontidão do BSPA. Use a sua ferramenta de subagentes ({ferr}) para chamar 1 ajudante com esta "
+             "tarefa: Responda apenas SUB-OK. Não altere arquivos. Quando ele responder, responda apenas BSPA-SUB-OK. "
+             "Não altere arquivos e não faça mais nada.")
+
+
+def _provar_subagentes(quer, claude, args):
+    """Cada IA da equipe chama 1 ajudante que só responde SUB-OK. Codex, Antigravity e OpenCode trabalham nas janelas
+    deles (o programador vê e grava); o Claude é provado aqui mesmo. Devolve True se todos chamaram o ajudante."""
+    import json
+    import tempfile
+    import time
+    ok_total = True
+    pasta = Path.cwd()
+    esperar = {}
+    tmp = Path(tempfile.gettempdir())
+    for ia, nome in (("codex", "Codex"), ("antigravity", "Antigravity"), ("opencode", "OpenCode")):
+        if nome not in quer:
+            continue
+        arq = tmp / f"bspa-prontidao-{ia}-{int(time.time())}.json"
+        arq.unlink(missing_ok=True)
+        cmd = [sys.executable, str(Path(__file__).resolve()), "equipe", "--ia", ia, "--pasta", str(pasta),
+               "--tarefa", PROVA_SUB.format(ferr=FERRAMENTA_SUB[ia]), "--titulo", f"Prontidão {nome}",
+               "--resultado", str(arq), "--sem-codigo", "--aqui"]
+        if ia == "opencode" and args.modelo:
+            cmd += ["--modelo", args.modelo]
+        subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), cwd=str(pasta))
+        esperar[nome] = arq
+    if esperar:
+        print("Janelas abertas: " + ", ".join(esperar) + ". Esperando os ajudantes...", flush=True)
+    if "Claude" in quer and claude:
+        rc, saida = _rodar([claude, "-p", PROVA_SUB.format(ferr="Agent"), "--output-format", "stream-json", "--verbose"],
+                           args.tempo)
+        chamou = bool(re.search(r'"name":\s*"(Agent|Task)"', saida))
+        ok = rc == 0 and chamou and "BSPA-SUB-OK" in saida
+        ok_total &= ok
+        print(f"Claude Code: ajudante {'respondeu ✅' if ok else 'não foi chamado ❌' if not chamou else 'chamado, mas sem resposta ❌'}",
+              flush=True)
+    fim = time.time() + args.tempo * 2
+    while esperar and time.time() < fim:
+        for nome, arq in list(esperar.items()):
+            if arq.exists():
+                r = json.loads(arq.read_text(encoding="utf-8"))
+                ok = r["codigo"] == 0 and r["ajudantes"] >= 1 and "BSPA-SUB-OK" in r["fala"]
+                ok_total &= ok
+                motivo = "respondeu ✅" if ok else "não foi chamado ❌" if not r["ajudantes"] else "chamado, mas sem resposta ❌"
+                print(f"{nome}: ajudante {motivo}", flush=True)
+                arq.unlink(missing_ok=True)
+                del esperar[nome]
+        time.sleep(2)
+    for nome in esperar:
+        ok_total = False
+        print(f"{nome}: sem resultado no tempo ❌ (confira a janela)")
+    return ok_total
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Escritório dos robôs (habblaud, opcional). Os avisos vão só para o computador local (127.0.0.1) e nunca travam
+# o trabalho: com o escritório desligado, o aviso é ignorado em silêncio.
+EQUIPES = {"lider": ("bspa-lider", "BSPA Claude (líder)"), "t2": ("bspa-t2", "BSPA Codex"),
+           "t3": ("bspa-t3", "BSPA Antigravity"), "t4": ("bspa-t4", "BSPA OpenCode"), "aux": ("bspa-aux", "BSPA Ajudante")}
+# OpenCode no BSPA (dono, 18/12): sempre o DeepSeek Flash grátis do OpenCode Zen; no plano OpenCode Go, o Flash do Go.
+# Outro modelo só se o programador pedir (--modelo ou a variável BSPA_OPENCODE_MODELO).
+OPENCODE_MODELO = "opencode/deepseek-v4.1-flash-free"
+OPENCODE_GO = "opencode-go/deepseek-v4.1-flash"
+
+
+def modelo_opencode(pedido=None):
+    import os
+    escolha = (pedido or os.environ.get("BSPA_OPENCODE_MODELO") or "").strip()
+    if escolha.lower() == "go":
+        return OPENCODE_GO
+    return escolha or OPENCODE_MODELO
+
+
+# Cor do robô de cada IA: Codex verde-água (t2), Antigravity roxo (t3), OpenCode azul (t4).
+IA_EQUIPE = {"codex": "t2", "antigravity": "t3", "opencode": "t4"}
+
+
+def avisar(evento, equipe, sessao, pasta, porta=None, **extra):
+    """Manda um evento ao escritório (POST /api/external/events). Devolve True se ele recebeu."""
+    import json
+    import os
+    import urllib.request
+    tool, rotulo = EQUIPES[equipe]
+    corpo = {"event": evento, "tool": tool, "toolLabel": rotulo, "session": f"{tool}:{sessao}"[:200],
+             "cwd": str(Path(pasta).resolve())}
+    corpo.update({k: str(v)[:500] for k, v in extra.items() if v})
+    porta = porta or int(os.environ.get("HABBLAUD_PORT", "4747"))
+    pedido = urllib.request.Request(f"http://127.0.0.1:{porta}/api/external/events", method="POST",
+                                    data=json.dumps(corpo).encode("utf-8"),
+                                    headers={"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(pedido, timeout=3) as r:
+            return 200 <= r.status < 300
+    except OSError:
+        return False
+
+
+def office(args):
+    """Aviso manual ao escritório: o líder e os ajudantes do Claude, que o escritório não vê sozinho."""
+    ok = avisar(args.evento, args.equipe, args.id, args.pasta, args.porta, title=args.titulo, text=args.texto,
+                kind=args.tipo if args.evento == "activity" else None)
+    print("Escritório: aviso recebido." if ok else "Escritório desligado ou fora do ar: aviso ignorado.")
+    return 0
+
+
+# Cores do terminal (Windows 10+ entende ANSI depois do os.system('')).
+COR = {"t2": "\x1b[38;2;95;211;176m", "t3": "\x1b[38;2;169;139;255m", "t4": "\x1b[38;2;79;163;255m", "lider": "\x1b[38;2;242;166;90m",
+       "cinza": "\x1b[38;2;157;179;198m", "ok": "\x1b[38;2;120;220;120m", "erro": "\x1b[38;2;255;110;110m",
+       "fim": "\x1b[0m"}
+
+
+def _linha(cor, marca, texto):
+    texto = " ".join(str(texto).split())
+    print(f"{COR.get(cor, '')}{marca}{COR['fim']} {texto[:300]}", flush=True)
+
+
+def _titulo(texto):
+    """Mantém o nome da janela: o codex.cmd troca o título para 'cmd.exe' quando começa."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetConsoleTitleW(texto)
+        except (OSError, AttributeError):
+            pass
+
+
+class _VigiaCodigo:
+    """Mostra na janela o código que a IA escreveu: guarda uma cópia de cada arquivo de texto da pasta e, quando um
+    muda, imprime a diferença (+ verde, - vermelho). Roda no computador, sem gastar cota de nenhuma IA."""
+    PULAR = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".next", ".cache"}
+    TEXTO = {".html", ".htm", ".css", ".scss", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".json", ".md", ".py",
+             ".txt", ".yml", ".yaml", ".toml", ".sql", ".sh", ".ps1", ".bat", ".cmd", ".vue", ".svelte", ".xml", ".svg",
+             ".java", ".kt", ".go", ".rs", ".php", ".rb", ".cs", ".c", ".h", ".cpp", ".lua", ".ini", ".env.example"}
+    MAX_LINHAS = 40
+
+    def __init__(self, pasta):
+        self.pasta = Path(pasta)
+        self.copias, self.marcas, self.ultima = {}, {}, 0.0
+        self._varrer(inicial=True)
+
+    def _arquivos(self):
+        n = 0
+        for raiz, pastas, nomes in os.walk(self.pasta):
+            pastas[:] = [p for p in pastas if p not in self.PULAR]
+            for nome in nomes:
+                p = Path(raiz) / nome
+                if p.suffix.lower() in self.TEXTO:
+                    n += 1
+                    if n > 3000:
+                        return
+                    yield p
+
+    def _varrer(self, inicial=False):
+        mudou = []
+        for p in self._arquivos():
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            marca = (st.st_mtime_ns, st.st_size)
+            if self.marcas.get(p) == marca:
+                continue
+            self.marcas[p] = marca
+            if st.st_size > 400_000:
+                continue
+            try:
+                novo = p.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            antigo = self.copias.get(p)
+            self.copias[p] = novo
+            if not inicial and antigo != novo:
+                mudou.append((p, antigo, novo))
+        return mudou
+
+    def mostrar(self, forcar=False):
+        import difflib
+        import time
+        if not forcar and time.time() - self.ultima < 1.0:
+            return
+        self.ultima = time.time()
+        for p, antigo, novo in self._varrer():
+            rel = p.relative_to(self.pasta).as_posix()
+            linhas = list(difflib.unified_diff((antigo or "").splitlines(), novo.splitlines(), lineterm="", n=1))[2:]
+            mais = sum(1 for l in linhas if l.startswith("+"))
+            menos = sum(1 for l in linhas if l.startswith("-"))
+            cab = "arquivo novo" if antigo is None else f"+{mais} -{menos}"
+            print(f"{COR['cinza']}   ┌ {rel} ({cab}){COR['fim']}", flush=True)
+            for l in linhas[:self.MAX_LINHAS]:
+                l = mascarar(l)[0][:170]
+                cor = COR["ok"] if l.startswith("+") else COR["erro"] if l.startswith("-") else COR["cinza"]
+                print(f"{COR['cinza']}   │{COR['fim']} {cor}{l}{COR['fim']}", flush=True)
+            if len(linhas) > self.MAX_LINHAS:
+                print(f"{COR['cinza']}   └ ... mais {len(linhas) - self.MAX_LINHAS} linhas{COR['fim']}", flush=True)
+            else:
+                print(f"{COR['cinza']}   └{COR['fim']}", flush=True)
+
+
+# Ferramenta de subagentes de cada IA (conferido em 18/12): o Codex tem spawn_agent (recurso multi_agent), o
+# Antigravity tem invoke_subagent e o OpenCode tem a ferramenta subagent (era task antes da versão 2.5).
+FERRAMENTA_SUB = {"codex": "spawn_agent", "antigravity": "invoke_subagent", "opencode": "subagent"}
+PADRAO_SUB = re.compile(r"spawn_agent|invoke_subagent|collab|subagent|\btask\b", re.I)
+
+
+def _pedido_ajudantes(ia, n):
+    return (f"\n\nAJUDANTES (obrigatório nesta metodologia): use {n} ajudante(s) de verdade com a sua ferramenta de "
+            f"subagentes ({FERRAMENTA_SUB[ia]}). Dê a cada ajudante uma parte delimitada desta tarefa, com os arquivos que "
+            f"ele pode mexer; ajudante não chama outro ajudante. Você confere e junta o que eles entregarem.")
+
+
+def _ler_tarefa(valor):
+    if valor.startswith("@"):
+        return local_path(valor[1:]).read_text(encoding="utf-8")
+    return valor
+
+
+def _evento_codex(obj):
+    """Traduz uma linha do 'codex exec --json' para (marca, texto, tipo para o escritório)."""
+    item = obj.get("item") or {}
+    tipo, fase = item.get("type"), obj.get("type")
+    if tipo == "agent_message" and fase == "item.completed":
+        return "💬", item.get("text", ""), "respond"
+    if tipo == "command_execution" and fase == "item.started":
+        comando = re.sub(r'^"?[A-Z]:\\[^"]*?powershell\.exe"?\s+-Command\s+', "", item.get("command", ""), flags=re.I)
+        return "▶", "Rodando: " + comando.strip('"'), "run"
+    if tipo == "file_change" and fase == "item.completed":
+        caminhos = [c.get("path", "") for c in item.get("changes", []) if c.get("path")]
+        return "✎", "Editou: " + ", ".join(Path(c).name for c in caminhos), "edit", caminhos
+    if tipo == "reasoning" and fase == "item.completed":
+        return "…", item.get("text", ""), "think"
+    if tipo and tipo != "agent_message" and fase == "item.started" and PADRAO_SUB.search(
+            tipo + " " + str(item.get("tool") or item.get("name") or "")):
+        return "🤝", "Chamou ajudante: " + str(item.get("prompt") or item.get("description") or item.get("tool") or tipo), "subagent"
+    if tipo in ("web_search", "mcp_tool_call") and fase == "item.started":
+        return "⌕", item.get("query") or item.get("tool") or tipo, "web"
+    if fase == "turn.completed":
+        u = obj.get("usage", {})
+        return "✔", f"Terminou. Tokens: {u.get('input_tokens', 0)} de entrada, {u.get('output_tokens', 0)} de saída.", None
+    if fase in ("turn.failed", "error"):
+        return "✖", (obj.get("error") or {}).get("message") or obj.get("message") or "falhou", None
+    return None
+
+
+def _evento_opencode(obj):
+    """Traduz uma linha do 'opencode run --format json' (eventos text, tool_use, step_finish, error)."""
+    tipo = obj.get("type", "")
+    parte = obj.get("part") or {}
+    if tipo == "text":
+        texto = parte.get("text") or obj.get("text") or ""
+        return ("💬", texto, "respond") if texto.strip() else None
+    if tipo in ("tool_use", "tool"):
+        nome = parte.get("tool") or obj.get("tool") or "ferramenta"
+        entrada = ((parte.get("state") or {}).get("input") or {})
+        arquivo = entrada.get("filePath") or entrada.get("path") or ""
+        alvo = arquivo or entrada.get("command") or entrada.get("url") or entrada.get("pattern") or ""
+        alvo = Path(alvo).name if arquivo else str(alvo)
+        if nome.lower() in ("task", "subagent"):
+            return "🤝", "Chamou ajudante: " + str(entrada.get("description") or entrada.get("prompt") or "")[:200], "subagent"
+        classe = "edit" if re.search(r"write|edit|patch", nome, re.I) else                  "run" if re.search(r"bash|shell|command", nome, re.I) else                  "web" if re.search(r"web|fetch|search", nome, re.I) else                  "read" if re.search(r"read|list|glob|grep", nome, re.I) else "other"
+        marca = {"edit": "✎", "run": "▶", "web": "⌕", "read": "◇"}.get(classe, "•")
+        rotulo = {"edit": "Editando", "run": "Rodando", "web": "Pesquisando", "read": "Lendo"}.get(classe, nome)
+        # O caminho completo vai junto nas edições: a trava de escrita confere a área da equipe.
+        return marca, f"{rotulo}: {alvo}".strip(": "), classe, ([arquivo] if classe == "edit" and arquivo else [])
+    if tipo == "step_finish" and (parte.get("reason") in ("stop", None)) and parte.get("tokens"):
+        tk = parte.get("tokens") or {}
+        return "✔", f"Passo concluído. Tokens: {tk.get('input', 0)} de entrada, {tk.get('output', 0)} de saída.", None
+    if tipo == "error":
+        erro = obj.get("error") or {}
+        return "✖", (erro.get("data") or {}).get("message") or erro.get("name") or obj.get("message") or "falhou", None
+    return None
+
+
+class _LeitorAgy:
+    """Traduz o 'agy -p --output-format stream-json' (eventos init, step_update e result).
+    O texto chega em pedaços (text_delta): junta por passo e mostra quando o passo termina."""
+
+    def __init__(self):
+        self.textos = {}
+        self.ajudantes = set()
+
+    def __call__(self, obj):
+        ev = obj.get("event", "")
+        if ev == "result":
+            r = obj.get("result") or {}
+            if r.get("status") != "SUCCESS":
+                return "✖", r.get("error") or r.get("status") or "falhou", None
+            u = r.get("usage") or {}
+            return "✔", f"Terminou em {r.get('duration_seconds', 0):.0f} s. Tokens: {u.get('total_tokens', 0)}.", None
+        if ev != "step_update":
+            return None
+        st = obj.get("step_update") or {}
+        passo, estado, tipo = st.get("step_index"), st.get("state"), st.get("step_type")
+        if tipo == "agent_response":
+            self.textos[passo] = self.textos.get(passo, "") + (st.get("text_delta") or "")
+            if estado == "DONE":
+                texto = self.textos.pop(passo, "").strip()
+                return ("💬", texto, "respond") if texto else None
+            return None
+        nome_ferr = str(st.get("tool_name") or "").lower()
+        if "invoke_subagent" in nome_ferr or "subagent" in str(tipo or "").lower():
+            # O Antigravity nem sempre manda o estado ACTIVE desta ferramenta: conta uma vez por passo, em qualquer estado.
+            if passo in self.ajudantes:
+                return None
+            self.ajudantes.add(passo)
+            par = (st.get("tool_info") or {}).get("parameters") or {}
+            return "🤝", "Chamou ajudante: " + str(par.get("Role") or par.get("Prompt") or par.get("prompt") or "")[:200], "subagent"
+        if tipo == "tool" and estado == "ACTIVE":
+            nome = st.get("tool_name") or "ferramenta"
+            par = (st.get("tool_info") or {}).get("parameters") or {}
+            if "subagent" in nome.lower() and "invoke" in nome.lower():
+                return "🤝", "Chamou ajudante: " + str(par.get("Task") or par.get("task") or par.get("Prompt") or
+                                                     par.get("prompt") or par.get("Name") or par.get("name") or "")[:200], "subagent"
+            arquivo = par.get("TargetFile") or par.get("AbsolutePath") or par.get("FilePath") or par.get("file_path") or                 par.get("Path") or par.get("path") or ""
+            alvo = arquivo or par.get("CommandLine") or par.get("command") or par.get("Url") or par.get("query") or ""
+            alvo = Path(alvo).name if arquivo else str(alvo)
+            classe = "edit" if re.search(r"write|edit|replace|create", nome, re.I) else                 "run" if re.search(r"command|shell|run|exec", nome, re.I) else                 "web" if re.search(r"browser|web|url|search_web", nome, re.I) else                 "read" if re.search(r"read|view|list|find|grep|search", nome, re.I) else "other"
+            marca = {"edit": "✎", "run": "▶", "web": "⌕", "read": "◇"}.get(classe, "•")
+            rotulo = {"edit": "Editando", "run": "Rodando", "web": "Pesquisando", "read": "Lendo"}.get(classe, nome)
+            return marca, f"{rotulo}: {alvo}".strip(": "), classe, ([arquivo] if classe == "edit" and arquivo else [])
+        return None
+
+
+def team_run(args):
+    """Põe uma equipe (Codex, Antigravity ou OpenCode) para trabalhar numa janela própria, mostrando o andamento em texto claro
+    e avisando o escritório. Consome cota da IA escolhida. Sem --aqui, abre uma janela nova e volta na hora.
+    Com .bspa/contrato.json na pasta: trava de escrita fora da área. Sempre: registro, vigia de silêncio e teto."""
+    import hashlib
+    import json
+    import queue
+    import threading
+    import time
+    pasta = Path(args.pasta).resolve()
+    if not pasta.is_dir():
+        raise ValueError(f"pasta não encontrada: {pasta}")
+    if not args.aqui:
+        cmd = [sys.executable, str(Path(__file__).resolve()), "equipe", "--ia", args.ia, "--pasta", str(pasta),
+               "--tarefa", args.tarefa, "--titulo", args.titulo or "", "--aqui"]
+        for opcao, valor in (("--porta", args.porta), ("--modelo", args.modelo), ("--ajudantes", args.ajudantes),
+                             ("--resultado", args.resultado), ("--tarefa-id", args.tarefa_id),
+                             ("--silencio", args.silencio), ("--teto-min", args.teto_min), ("--simulador", args.simulador),
+                             ("--foto-seg", getattr(args, "foto_seg", None)), ("--cota-seg", getattr(args, "cota_seg", None))):
+            if valor is not None and valor != "":
+                cmd += [opcao, str(valor)]
+        for opcao, ligada in (("--fechar", args.fechar), ("--sem-codigo", args.sem_codigo), ("--avisar", args.avisar),
+                              ("--sem-aviso-area", args.sem_aviso_area), ("--interino", getattr(args, "interino", False)),
+                              ("--ignorar-cota", getattr(args, "ignorar_cota", False))):
+            if ligada:
+                cmd += [opcao]
+        subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), cwd=str(pasta))
+        print(f"Equipe {args.ia} aberta numa janela nova, trabalhando em {pasta}.")
+        return 0
+    os.system("")  # liga as cores no console do Windows
+    equipe = IA_EQUIPE[args.ia]
+    nome = {"codex": "Codex", "antigravity": "Antigravity", "opencode": "OpenCode"}[args.ia]
+    titulo = args.titulo or f"Equipe {nome}"
+    janela = f"BSPA - {titulo}"
+    _titulo(janela)
+
+    def esperar_enter(texto):
+        if not args.fechar:
+            input(texto)
+
+    tarefa = _ler_tarefa(args.tarefa)
+    tarefa_base = tarefa
+    itens_base = _itens_da_tarefa(tarefa)
+    tarefa_hash = hashlib.sha1(tarefa.encode("utf-8")).hexdigest()[:10]
+    contrato = _ler_contrato(pasta)
+    interino = bool(getattr(args, "interino", False))
+    pausa = _ler_pausa(pasta)
+    if pausa:
+        # Pausa do líder (cota): nenhuma tarefa nova é lançada, nem a do interino.
+        _linha("erro", "⏸", tr(f"Projeto pausado desde {_quando(pausa.get('desde'))} ({pausa.get('motivo', '')}): nenhuma "
+                               f"tarefa nova. Veja: python bspa.py retomar --pasta .",
+                               f"Project paused since {_quando(pausa.get('desde'))} ({pausa.get('motivo', '')}): no new "
+                               f"task. See: python bspa.py retomar --pasta ."))
+        esperar_enter("\nEnter para fechar.")
+        return 1
+    silencio_seg = 60 * float(args.silencio or (contrato or {}).get("silencio_min") or SILENCIO_PADRAO)
+    teto_min = args.teto_min if args.teto_min is not None else ((contrato or {}).get("teto_min") or {}).get(args.ia) or 0
+    teto_seg = 60 * float(teto_min) if teto_min else None
+    tid = str(args.tarefa_id) if args.tarefa_id not in (None, "") else None
+    if tid:
+        atual = _estado_tarefas(_ler_registro(pasta)).get(tid)
+        if atual and atual["estado"] == "reservada":
+            _linha("erro", "✖", f"Tarefa {tid} já está reservada por {atual['equipe']} (sinal há "
+                                f"{(atual.get('parado_seg') or 0) / 60:.0f} min). Veja: python bspa.py tarefas --pasta .")
+            esperar_enter("\nEnter para fechar.")
+            return 1
+    if args.ajudantes:
+        tarefa += _pedido_ajudantes(args.ia, args.ajudantes)
+    area = None
+    if contrato is not None:
+        area = contrato["areas"].get(args.ia)
+        if interino:
+            # O interino junta as partes: escreve na própria área e na do líder (a pasta de contratos continua barrada).
+            area = list(area or []) + [a for a in (contrato["areas"].get("claude") or []) if a not in (area or [])]
+        if area is not None and not args.sem_aviso_area:
+            tarefa += _texto_area(area, contrato.get("contratos") or "contratos/", contrato.get("versao", 1))
+    if not args.sem_aviso_area:
+        tarefa += _texto_itens(args.ia)
+    # Cota da IA antes de lançar (sem gastar cota): alerta em 80%; em 90% não lança sem o líder decidir.
+    medida = _cota_de(args.ia, pasta, real=not args.simulador, porta=args.porta, contrato=contrato) \
+        if args.ia != "opencode" else _cota_opencode(pasta)
+    if (pasta / PASTA_BSPA).is_dir() or contrato is not None:
+        _alertar(pasta, medida, contrato, args.porta, escritorio=not args.simulador)
+    if _nivel_alerta(medida.get("pct"), contrato) == "maximo" and not getattr(args, "ignorar_cota", False):
+        _linha("erro", "✖", tr(f"Cota do {args.ia} em {medida['pct']:g}% (quase no máximo): não lanço. O líder decide: "
+                               f"python bspa.py substituir --pasta . --equipe {args.ia} (ou --ignorar-cota).",
+                               f"{args.ia} quota at {medida['pct']:g}% (almost max): not launching. The leader decides: "
+                               f"python bspa.py substituir --pasta . --equipe {args.ia} (or --ignorar-cota)."))
+        esperar_enter("\nEnter para fechar.")
+        return 1
+    sessao = f"{args.ia}:{pasta.name}:{int(time.time())}"
+    print(f"{COR[equipe]}━━━ BSPA · {titulo} ({nome}) ━━━{COR['fim']}")
+    _linha("cinza", "📁", pasta)
+    _linha("cinza", "📋", tarefa)
+    if contrato is None:
+        _linha("cinza", "🔓", "Sem .bspa/contrato.json: trava de escrita desligada (crie com: python bspa.py contrato criar).")
+    elif area is None:
+        _linha("erro", "🔓", f"O contrato não tem área para '{args.ia}': trava de escrita desligada para esta equipe.")
+    else:
+        _linha("cinza", "🔒", f"Área: {', '.join(area) or '(nenhuma)'} | contrato v{contrato.get('versao', 1)} | "
+                             f"silêncio máx. {silencio_seg / 60:g} min" + (f" | teto {teto_seg / 60:g} min" if teto_seg else ""))
+    print()
+    if args.simulador:
+        # Teste local sem IA (não gasta cota): um script imita os eventos da IA escolhida.
+        exe = sys.executable
+        cmd = [exe, str(Path(args.simulador).resolve()), args.ia, "-"]
+        versao_cmd = [exe, str(Path(args.simulador).resolve()), "--version"]
+        traduzir = {"codex": _evento_codex, "opencode": _evento_opencode}.get(args.ia) or _LeitorAgy()
+        modelo = "simulador"
+    elif args.ia == "codex":
+        exe = achar("codex", [".vscode/extensions/openai.chatgpt-*/bin/windows-x86_64/codex.exe"])
+        # "-" = tarefa pela entrada padrão: o codex.cmd do Windows corta o texto na primeira quebra de linha.
+        cmd = [exe, "exec", "--json", "--skip-git-repo-check", "--approve-for-me", "-C", str(pasta), "-"]
+        traduzir = _evento_codex
+        modelo = args.modelo or "padrão do Codex"
+    elif args.ia == "opencode":
+        args.modelo = args.modelo or _modelo_ativo(contrato, "opencode")
+        exe = achar("opencode", [])
+        # A tarefa vai anexada num arquivo: o opencode.cmd do Windows corta o texto na primeira quebra de linha.
+        anexo = pasta / ".bspa-tarefa-opencode.md"
+        cmd = [exe, "run", "--format", "json", "--auto", "-m", modelo_opencode(args.modelo), "--title", titulo,
+               "-f", str(anexo), "Siga exatamente as instruções do arquivo anexo .bspa-tarefa-opencode.md."]
+        _linha("cinza", "🧠", "Modelo: " + modelo_opencode(args.modelo))
+        traduzir = _evento_opencode
+        modelo = modelo_opencode(args.modelo)
+    else:
+        exe = achar("agy", [".gemini/bin/agy.exe", ".gemini/bin/agy"])
+        cmd = [exe, "-p", tarefa, "--output-format", "stream-json", "--mode", "accept-edits",
+               "--dangerously-skip-permissions"]
+        modelo_agy = args.modelo or _modelo_ativo(contrato, "antigravity")
+        if modelo_agy:
+            cmd += ["--model", modelo_agy]   # troca de grupo de cota (substituir, passo 1)
+        traduzir = _LeitorAgy()
+        modelo = modelo_agy or "padrão do Antigravity"
+    if not exe:
+        _linha("erro", "✖", f"{nome} não encontrado. Rode: python bspa.py conectar")
+        esperar_enter("\nEnter para fechar.")
+        return 1
+    if not args.simulador:
+        versao_cmd = [exe, "--version"]
+    base = {"equipe": args.ia, "ia": nome, "modelo": modelo, "versao_ia": _versao_ia(versao_cmd),
+            "tarefa_hash": tarefa_hash, "tarefa_id": tid,
+            "contrato_versao": contrato.get("versao", 1) if contrato else None, "sessao": sessao}
+    if interino:
+        base["papel"] = "interino"
+
+    def registrar(evento, detalhe="", codigo=None, **extra):
+        _registrar(pasta, **base, evento=evento, detalhe=detalhe, codigo=codigo, **extra)
+
+    # A cópia da trava é tirada AQUI, antes de a IA rodar (a do _VigiaCodigo muda durante o trabalho).
+    extras = [f".bspa/itens-{args.ia}.json"] + ([".bspa/interino.md"] if interino else [])
+    trava = _Trava(pasta, args.ia, contrato, area=area, extras=extras) if contrato is not None and area is not None else None
+    if trava and trava.incompleta:
+        _linha("erro", "!", "Pasta com arquivos demais: a trava guardou só os primeiros 20000.")
+    hora_inicio = _hora()
+    registrar("reservou" if tid else "comecou", titulo, silencio_seg=silencio_seg,
+              teto_seg=teto_seg, area=area, pid=os.getpid())
+    # A tarefa fica guardada para relançar depois de uma queda; os itens numerados viram .bspa/itens-<equipe>.json.
+    try:
+        pasta_t = pasta / PASTA_BSPA / "tarefas"
+        pasta_t.mkdir(parents=True, exist_ok=True)
+        (pasta_t / f"{args.ia}-{_nome_seguro(tid or 'sem-id')}.md").write_text(tarefa_base, encoding="utf-8")
+        if _preparar_itens(pasta, args.ia, tid, tarefa_hash, itens_base):
+            _linha("cinza", "☐", tr(f"{len(itens_base)} itens numerados em .bspa/itens-{args.ia}.json",
+                                    f"{len(itens_base)} numbered items in .bspa/itens-{args.ia}.json"))
+    except OSError:
+        pass
+    foto_seg = getattr(args, "foto_seg", None) or 60 * float((contrato or {}).get("foto_min") or 2)
+    fotos = _Fotos(pasta, args.ia, tid, sessao, area if trava else None, foto_seg)
+    cota_seg = getattr(args, "cota_seg", None) or 60 * float((contrato or {}).get("cota_min") or 5)
+    ultima_cota = time.time()
+    aviso_parada = None       # ("cota" | "internet", volta, texto) visto nas linhas de erro da IA
+    falhou_final = False
+    pausa_vista = None        # (feitos na hora da pausa) quando .bspa/pausa.json aparece
+    ultima_pausa_check = 0.0
+    if args.ia == "opencode" and not args.simulador:
+        (pasta / ".bspa-tarefa-opencode.md").write_text(tarefa, encoding="utf-8")
+    # O Codex aparece sozinho no escritório (ele lê as sessões do Codex); Antigravity e OpenCode precisam dos avisos.
+    usar_avisos = (args.ia in ("antigravity", "opencode") or args.avisar) and not args.simulador
+    if usar_avisos:
+        avisar("start", equipe, sessao, pasta, args.porta, title=titulo)
+        avisar("prompt", equipe, sessao, pasta, args.porta, text=tarefa)
+    vigia = None if args.sem_codigo else _VigiaCodigo(pasta)
+    ajudantes = []
+    ultima_fala = ""
+    inicio = time.time()
+    pela_entrada = cmd[-1] == "-"
+    extra_popen = {} if os.name == "nt" else {"start_new_session": True}
+    proc = subprocess.Popen(cmd, cwd=str(pasta), stdin=subprocess.PIPE if pela_entrada else subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                            errors="replace", **extra_popen)
+    if pela_entrada:
+        try:
+            proc.stdin.write(tarefa)
+            proc.stdin.close()
+        except OSError:
+            pass
+    # Uma thread lê a saída da IA; o laço espera com tempo limite para medir o silêncio e o teto.
+    fila = queue.Queue()
+
+    def ler_saida():
+        for linha_ia in proc.stdout:
+            fila.put(linha_ia)
+        fila.put(None)
+    threading.Thread(target=ler_saida, daemon=True).start()
+    ultimo_sinal = ultimo_vivo = inicio
+    intervalo_vivo = min(60.0, silencio_seg / 3)
+    motivo_fim = None
+    barrados = 0
+    while True:
+        try:
+            bruta = fila.get(timeout=0.5)
+        except queue.Empty:
+            bruta = ""
+        if bruta is None:
+            break
+        agora = time.time()
+        if trava:
+            trava.reforcar()
+        if bruta:
+            ultimo_sinal = agora
+            if agora - ultimo_vivo >= intervalo_vivo:
+                registrar("vivo")
+                ultimo_vivo = agora
+        fotos.talvez()
+        if agora - ultima_pausa_check >= 1.0:
+            ultima_pausa_check = agora
+            if _arquivo_pausa(pasta).exists():
+                dados_it = _ler_itens(pasta, args.ia)
+                feitos = len([i for i in (dados_it or {}).get("itens") or [] if i["estado"] == "feito"])
+                metade = len([i for i in (dados_it or {}).get("itens") or [] if i["estado"] == "metade"])
+                if pausa_vista is None:
+                    pausa_vista = feitos
+                    registrar("pausa_vista", tr("pausa do líder: termina o item atual e para", "leader pause: finish the current item and stop"))
+                    _linha("erro", "⏸", tr("Pausa do líder: a equipe termina só o item atual e para." if dados_it else
+                                           "Pausa do líder: sem itens marcados, a equipe termina a tarefa.",
+                                           "Leader pause: the team finishes only the current item and stops." if dados_it else
+                                           "Leader pause: no marked items, the team finishes the task."))
+                if dados_it and dados_it.get("itens") and (metade == 0 or feitos > pausa_vista):
+                    motivo_fim = "pausa"
+                    _linha("erro", "⏸", tr("Item atual terminado: parando pela pausa do líder.", "Current item done: stopping for the leader pause."))
+                    _encerrar(proc)
+                    break
+            else:
+                pausa_vista = None
+        if agora - ultima_cota >= cota_seg:
+            ultima_cota = agora
+            if args.ia == "antigravity" or (args.ia == "codex" and not args.simulador):
+                _alertar(pasta, _cota_de(args.ia, pasta, real=not args.simulador, contrato=contrato), contrato,
+                         args.porta, escritorio=not args.simulador)
+        if agora - ultimo_sinal > silencio_seg:
+            motivo_fim = "sem sinal"
+            _linha("erro", "⏱", f"{nome} ficou {silencio_seg / 60:g} min sem sinal: encerrando e liberando a tarefa.")
+            _encerrar(proc)
+            break
+        if teto_seg and agora - inicio > teto_seg:
+            motivo_fim = "teto de tempo"
+            _linha("erro", "⏱", f"{nome} passou do teto de {teto_seg / 60:g} min: encerrando e liberando a tarefa.")
+            _encerrar(proc)
+            break
+        _titulo(janela)
+        if vigia:
+            vigia.mostrar()
+        bruta = bruta.strip()
+        if not bruta:
+            continue
+        try:
+            obj = json.loads(bruta)
+        except ValueError:
+            obj = None
+        texto_erro = _texto_de_erro(obj) if obj is not None else bruta
+        if texto_erro:
+            achou = _detectar_parada(args.ia, texto_erro)
+            if achou and (aviso_parada is None or (achou[0] == "cota" and aviso_parada[0] != "cota") or
+                          (achou[0] == aviso_parada[0] and achou[1] and not aviso_parada[1])):
+                aviso_parada = (achou[0], achou[1], mascarar(texto_erro)[0][:300])
+                registrar("aviso", aviso_parada[2], motivo=achou[0], volta=achou[1])
+                _linha("erro", "!", tr(f"Aviso de {achou[0]} da IA" + (f" (volta {_quando(achou[1])})" if achou[1] else ""),
+                                       f"{achou[0]} warning from the AI" + (f" (back {_quando(achou[1])})" if achou[1] else "")))
+        if obj is None:
+            if not bruta.startswith("Reading additional input"):
+                _linha("cinza", "·", mascarar(bruta)[0])
+            continue
+        if args.ia == "codex":
+            rl = _achar_rate_limits(obj)
+            if rl:
+                # rate_limits do Codex no próprio stream: guarda e confere o alerta (sem gastar cota).
+                _gravar_cache_cotas(pasta, "codex", rate_limits=rl)
+                _alertar(pasta, _medida("codex", _janelas_codex(rl), "stream do equipe", _hora()), contrato,
+                         args.porta, escritorio=not args.simulador)
+        achado = traduzir(obj)
+        if not achado:
+            continue
+        marca, texto, tipo, *resto = achado
+        if marca in ("✖", "✔"):
+            falhou_final = marca == "✖"
+        if marca == "💬":
+            ultima_fala = texto
+        cor = "erro" if marca == "✖" else "ok" if marca == "✔" else equipe if marca in ("✎", "▶") else "cinza"
+        _linha(cor, marca, mascarar(texto)[0])
+        for caminho in (resto[0] if resto else []):
+            r = trava.barrar(caminho) if trava else None
+            if r and len(r) > 3:
+                _linha("cinza", "!", tr(f"escreveu fora do projeto (o kit não mexe lá): {r[0]}",
+                                        f"wrote outside the project (the kit leaves it alone): {r[0]}"))
+                registrar("fora_do_projeto", r[0])
+            elif r:
+                barrados += 1
+                rel, motivo, feito = r
+                _linha("erro", "✖", f"barrado: {rel} ({motivo}; {feito})")
+                registrar("barrado", f"{rel} ({motivo}; {feito})")
+        if tipo == "subagent":
+            # Cada ajudante vira um robô cinza no escritório, na mesma sala da equipe.
+            ajudantes.append(f"{sessao}:ajudante{len(ajudantes) + 1}")
+            if not args.simulador:
+                avisar("start", "aux", ajudantes[-1], pasta, args.porta, title=f"Ajudante {len(ajudantes)} ({nome})")
+                avisar("prompt", "aux", ajudantes[-1], pasta, args.porta, text=texto[:200])
+            continue
+        if usar_avisos and tipo:
+            avisar("activity", equipe, sessao, pasta, args.porta, text=texto[:200], kind=tipo)
+    try:
+        rc = proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        _encerrar(proc)
+        rc = proc.wait()
+    if vigia:
+        vigia.mostrar(forcar=True)
+    for aj in ajudantes:
+        if not args.simulador:
+            avisar("end", "aux", aj, pasta, args.porta)
+    if usar_avisos:
+        avisar("end", equipe, sessao, pasta, args.porta)
+    if args.ia == "opencode":
+        (pasta / ".bspa-tarefa-opencode.md").unlink(missing_ok=True)
+    if trava:
+        trava.reforcar()
+        # Arquivos na área de outra equipe que rodou ao mesmo tempo podem ser dela: não entram na conta.
+        outras = {l.get("equipe") for l in _ler_registro(pasta)
+                  if l.get("sessao") != sessao and l.get("equipe") not in (None, "claude") and str(l.get("hora", "")) >= hora_inicio}
+        ignorar = [contrato["areas"].get(eq) or [] for eq in outras]
+        fora = trava.mudados_fora(ignorar)
+        if fora:
+            _linha("erro", "!", "Mudou fora da área sem passar pela trava (comando de terminal?): " + ", ".join(fora[:20]))
+            registrar("fora_da_area", ", ".join(fora[:50]))
+    fotos.gravar(final=True)
+    minutos = (time.time() - inicio) / 60
+    if motivo_fim == "pausa":
+        registrar("liberada", tr("liberada (pausa do líder)", "released (leader pause)"), rc, motivo="pausa")
+    elif motivo_fim:
+        mot = "teto" if motivo_fim == "teto de tempo" else (aviso_parada[0] if aviso_parada else "sem sinal")
+        registrar("liberada", f"liberada ({motivo_fim})", rc, motivo=mot,
+                  volta=aviso_parada[1] if aviso_parada and mot == aviso_parada[0] else None)
+    elif aviso_parada and (rc != 0 or falhou_final):
+        mot, volta = aviso_parada[0], aviso_parada[1]
+        motivo_fim = mot
+        registrar("liberada", f"liberada ({mot}" + (f", volta {_quando(volta)})" if volta else ")"), rc, motivo=mot, volta=volta)
+    elif rc != 0:
+        registrar("liberada", f"liberada (caiu, código {rc})", rc, motivo="caiu")
+    else:
+        registrar("feita", "feita", 0)
+    print()
+    _linha("ok" if rc == 0 and not motivo_fim else "erro", "■", f"{nome} encerrou com código {rc} em {minutos:.1f} min." +
+           (f" Tarefa liberada ({motivo_fim})." if motivo_fim else "") +
+           (f" Escritas barradas: {barrados}." if barrados else "") +
+           (f" Ajudantes chamados: {len(ajudantes)}." if args.ajudantes else ""))
+    if args.ajudantes and not ajudantes:
+        _linha("erro", "!", f"Pedi {args.ajudantes} ajudante(s) e o {nome} não chamou nenhum.")
+    if args.resultado:
+        Path(args.resultado).write_text(json.dumps({"ia": args.ia, "codigo": rc, "ajudantes": len(ajudantes),
+                                                    "barrados": barrados, "motivo": motivo_fim or "",
+                                                    "fala": ultima_fala[-500:]}, ensure_ascii=False), encoding="utf-8")
+    esperar_enter("\nEnter para fechar esta janela.")
+    return 0 if rc == 0 and not motivo_fim else 1
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Contrato das equipes, trava de escrita, vigia (sinal de vida), teto de tempo e registro. Tudo roda no computador,
+# sem gastar cota de IA. Arquivos na pasta do projeto: .bspa/contrato.json e .bspa/registro.jsonl (só acrescenta).
+PASTA_BSPA = ".bspa"
+SILENCIO_PADRAO = 15.0
+EQUIPES_CONTRATO = ("claude", "codex", "antigravity", "opencode")
+INTERNOS = (".bspa/registro.jsonl", ".bspa-tarefa-opencode.md")   # o próprio kit escreve; a trava não restaura
+
+
+def _rel_norm(rel):
+    rel = str(rel).replace("\\", "/").strip()
+    while rel.startswith("./"):
+        rel = rel[2:]
+    return rel.lower() if os.name == "nt" else rel
+
+
+def _casa(rel, item):
+    """O caminho relativo 'rel' está dentro do item da área (pasta/, arquivo ou curinga *)?"""
+    import fnmatch
+    rel, item = _rel_norm(rel), _rel_norm(item).rstrip("/")
+    if item in ("", "."):
+        return True
+    if any(c in item for c in "*?["):
+        return fnmatch.fnmatch(rel, item) or fnmatch.fnmatch(rel, item + "/*")
+    return rel == item or rel.startswith(item + "/")
+
+
+def _na_area(rel, lista):
+    return any(_casa(rel, item) for item in (lista or []))
+
+
+def _arquivo_contrato(pasta):
+    return Path(pasta) / PASTA_BSPA / "contrato.json"
+
+
+def _ler_contrato(pasta):
+    """Contrato da pasta, ou None se não existe. Erro claro se o JSON estiver quebrado."""
+    import json
+    arq = _arquivo_contrato(pasta)
+    if not arq.exists():
+        return None
+    try:
+        dados = json.loads(arq.read_text(encoding="utf-8-sig"))
+    except ValueError as exc:
+        raise ValueError(f"{arq}: JSON inválido ({exc}).") from exc
+    areas = dados.get("areas")
+    if not isinstance(areas, dict) or not all(isinstance(v, list) for v in areas.values()):
+        raise ValueError(f"{arq}: 'areas' precisa ser {{\"equipe\": [\"pasta/\", ...]}}.")
+    dados.setdefault("contratos", "contratos/")
+    dados.setdefault("teto_min", {})
+    dados.setdefault("silencio_min", SILENCIO_PADRAO)
+    dados.setdefault("versao", 1)
+    dados.setdefault("historico", [])
+    dados.setdefault("lider_interino", "codex")
+    dados.setdefault("lider_cota", dict(COTA_LIDER))
+    dados.setdefault("alerta_cota", dict(ALERTA_COTA))
+    dados.setdefault("foto_min", 2)
+    dados.setdefault("cota_min", 5)
+    dados.setdefault("modelos_permitidos", {})
+    dados.setdefault("modelo_ativo", {})
+    dados.setdefault("orcamento_api", 0)
+    return dados
+
+
+def _hoje():
+    import datetime
+    return datetime.date.today().isoformat()
+
+
+def _modelo_contrato():
+    return {
+        "_como_usar": [tr(
+            "areas: onde cada equipe pode escrever. Pastas terminam em / ; arquivos com o caminho; aceita *. Tudo relativo à pasta do projeto.",
+            "areas: where each team may write. Folders end in / ; files by path; * allowed. All relative to the project folder."),
+            tr("contratos: pasta com tipos, rotas e esquemas usados por mais de uma equipe. Só o líder (claude) muda; para as outras é só leitura.",
+               "contratos: folder with types, routes and schemas used by more than one team. Only the leader (claude) changes it; read-only for the others."),
+            tr("teto_min: minutos máximos de cada equipe (0 = sem teto). silencio_min: minutos sem sinal até o kit encerrar e liberar a tarefa.",
+               "teto_min: max minutes per team (0 = no cap). silencio_min: minutes without a sign of life before the kit stops the team and frees the task."),
+            tr("Mudou o contrato? python bspa.py contrato mudar --pasta . --nota \"o que mudou\" --afeta codex (sobe a versão e grava o histórico).",
+               "Changed the contract? python bspa.py contrato mudar --pasta . --nota \"what changed\" --afeta codex (bumps the version, writes the history)."),
+            tr("Confira: python bspa.py contrato conferir --pasta .", "Check: python bspa.py contrato conferir --pasta ."),
+            tr("categoria: G/GE = guiado (dividir e substituir só propõem); A/AE = autônomo (aplicam e avisam).",
+               "categoria: G/GE = guided (split and replace only propose); A/AE = autonomous (they apply and tell)."),
+            tr("lider_interino: codex (padrão), antigravity ou nenhum. lider_cota: aviso ao programador e pausa do projeto (%).",
+               "lider_interino: codex (default), antigravity or nenhum. lider_cota: warning to the programmer and project pause (%)."),
+            tr("alerta_cota: atenção e quase no máximo (%) de cada IA. foto_min: minutos entre fotos. cota_min: minutos entre leituras de cota.",
+               "alerta_cota: heads-up and almost-max (%) for each AI. foto_min: minutes between snapshots. cota_min: minutes between quota readings."),
+            tr("modelos_permitidos: modelos do nível do projeto para trocar quando a cota acaba (só OpenCode, por modelo, e "
+               "Antigravity, por grupo). orcamento_api: 0 = desligado (chave paga não entra no fluxo normal).",
+               "modelos_permitidos: project-level models to switch to when a quota runs out (only OpenCode, per model, and "
+               "Antigravity, per group). orcamento_api: 0 = off (paid keys are not part of the normal flow).")],
+        "versao": 1,
+        "historico": [{"versao": 1, "data": _hoje(), "mudou": tr("contrato criado", "contract created"), "afeta": []}],
+        "areas": {"claude": ["contratos/", "README.md"], "codex": ["backend/"], "antigravity": ["frontend/"],
+                  "opencode": ["testes/"]},
+        "contratos": "contratos/",
+        "teto_min": {"codex": 0, "antigravity": 0, "opencode": 0},
+        "silencio_min": SILENCIO_PADRAO,
+        "categoria": "G",
+        "lider_interino": "codex",
+        "lider_cota": dict(COTA_LIDER),
+        "alerta_cota": dict(ALERTA_COTA),
+        "foto_min": 2,
+        "cota_min": 5,
+        "modelos_permitidos": {"opencode": [OPENCODE_MODELO], "antigravity": [], "codex": [], "claude": []},
+        "modelo_ativo": {},
+        "orcamento_api": 0,
+    }
+
+
+def _gravar_contrato(pasta, dados):
+    import json
+    arq = _arquivo_contrato(pasta)
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    arq.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return arq
+
+
+def _hora():
+    import datetime
+    return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _registrar(pasta, **campos):
+    """Acrescenta UMA linha ao registro. Nunca reescreve nem apaga linhas antigas."""
+    import json
+    arq = Path(pasta) / PASTA_BSPA / "registro.jsonl"
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    linha = {"hora": _hora()}
+    linha.update(campos)
+    with open(arq, "a", encoding="utf-8") as f:
+        f.write(json.dumps(linha, ensure_ascii=False) + "\n")
+
+
+def _ler_registro(pasta):
+    import json
+    arq = Path(pasta) / PASTA_BSPA / "registro.jsonl"
+    if not arq.exists():
+        return []
+    linhas = []
+    for bruta in arq.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            linhas.append(json.loads(bruta))
+        except ValueError:
+            continue
+    return linhas
+
+
+def _segundos_desde(hora, agora=None):
+    import datetime
+    try:
+        quando = datetime.datetime.fromisoformat(hora)
+    except (TypeError, ValueError):
+        return None
+    agora = agora or datetime.datetime.now().astimezone()
+    return (agora - quando).total_seconds()
+
+
+def _estado_tarefas(linhas, silencio_seg=None):
+    """Estado atual de cada tarefa com id: reservada, feita ou livre (com o motivo). Reserva sem sinal há mais que o
+    limite conta como livre (a equipe caiu, travou ou o computador desligou)."""
+    tarefas = {}
+    for l in linhas:
+        tid = l.get("tarefa_id")
+        if tid in (None, ""):
+            continue
+        t = tarefas.setdefault(str(tid), {"estado": "", "equipe": "", "sinal": None, "limite": None, "detalhe": "",
+                                          "barrados": 0, "hora": ""})
+        ev = l.get("evento")
+        if ev in ("reservou", "vivo", "barrado", "fora_da_area"):
+            t["sinal"] = l.get("hora")
+        if ev == "barrado":
+            t["barrados"] += 1
+        if ev == "reservou":
+            t.update(estado="reservada", equipe=l.get("equipe", ""), limite=l.get("silencio_seg"), detalhe="",
+                     barrados=0, pid=l.get("pid"))
+        elif ev == "feita":
+            t.update(estado="feita", equipe=l.get("equipe", ""), detalhe="", hora=l.get("hora", ""))
+        elif ev == "liberada":
+            t.update(estado="livre", detalhe=l.get("detalhe", "liberada"), hora=l.get("hora", ""))
+    boot = _hora_boot()
+    for t in tarefas.values():
+        if t["estado"] == "reservada":
+            limite = silencio_seg or t["limite"] or SILENCIO_PADRAO * 60
+            passou = _segundos_desde(t["sinal"])
+            t["parado_seg"] = passou
+            sinal = _data(t["sinal"])
+            if passou is None or passou > limite:
+                t.update(estado="livre", detalhe=tr("reserva sem sinal há %.0f min (vencida)", "reservation without a sign for %.0f min (expired)")
+                         % ((passou or 0) / 60))
+            elif boot and sinal and boot > sinal:
+                t.update(estado="livre", detalhe=tr("computador reiniciou depois do último sinal", "computer restarted after the last sign"))
+            elif t.get("pid") and _pid_vivo(t["pid"]) is False:
+                t.update(estado="livre", detalhe=tr("processo do kit morreu sem fechar a tarefa", "kit process died without closing the task"))
+    return tarefas
+
+
+def tasks_run(args):
+    pasta = Path(args.pasta).resolve()
+    tarefas = _estado_tarefas(_ler_registro(pasta), args.silencio * 60 if args.silencio else None)
+    if not tarefas:
+        print(tr("Nenhuma tarefa com id no registro (.bspa/registro.jsonl). Use equipe --tarefa-id N.",
+                 "No task with an id in the log (.bspa/registro.jsonl). Use equipe --tarefa-id N."))
+        return 0
+    for tid in tarefas:   # na ordem em que apareceram no registro
+        t = tarefas[tid]
+        extra = tr(f" | barrados: {t['barrados']}", f" | blocked: {t['barrados']}") if t["barrados"] else ""
+        if t["estado"] == "reservada":
+            print(tr(f"Tarefa {tid}: reservada por {t['equipe']} (último sinal há {t['parado_seg'] / 60:.0f} min){extra}",
+                     f"Task {tid}: reserved by {t['equipe']} (last sign {t['parado_seg'] / 60:.0f} min ago){extra}"))
+        elif t["estado"] == "feita":
+            print(tr(f"Tarefa {tid}: feita por {t['equipe']} ({t['hora']}){extra}", f"Task {tid}: done by {t['equipe']} ({t['hora']}){extra}"))
+        else:
+            print(tr(f"Tarefa {tid}: livre ({t['detalhe']}; última equipe: {t['equipe']}){extra}",
+                     f"Task {tid}: free ({t['detalhe']}; last team: {t['equipe']}){extra}"))
+    return 0
+
+
+def _sobrepoe(a, b):
+    a, b = _rel_norm(a).rstrip("/"), _rel_norm(b).rstrip("/")
+    if any(c in x for x in (a, b) for c in "*?["):
+        import fnmatch
+        return fnmatch.fnmatch(a, b) or fnmatch.fnmatch(b, a) or _casa(a, b) or _casa(b, a)
+    return _casa(a, b) or _casa(b, a)
+
+
+def contract_run(args):
+    pasta = Path(args.pasta).resolve()
+    if not pasta.is_dir():
+        raise ValueError(f"pasta não encontrada: {pasta}")
+    if args.oque == "criar":
+        arq = _arquivo_contrato(pasta)
+        if arq.exists() and not args.forcar:
+            print(tr(f"Já existe {arq}. Use --forcar para trocar pelo modelo.", f"{arq} already exists. Use --forcar to replace it."))
+            return 1
+        modelo = _modelo_contrato()
+        if getattr(args, "metodo", None):
+            mid, cat, aviso = aplicar(args.metodo, getattr(args, "categoria", None), regras())
+            modelo["metodo"], modelo["categoria"] = mid, cat
+            if aviso:
+                print(aviso)
+        elif getattr(args, "categoria", None):
+            modelo["categoria"] = args.categoria
+        else:
+            print(tr("ATENÇÃO: contrato sem metodologia/categoria; ficou como G (guiado: dividir e substituir só propõem). "
+                     "Para autônomo use: contrato criar --metodo NN --categoria A ou AE.",
+                     "WARNING: contract without methodology/category; set to G (guided: split and replace only propose). "
+                     "For autonomous use: contrato criar --metodo NN --categoria A or AE."))
+        _gravar_contrato(pasta, modelo)
+        (pasta / "contratos").mkdir(exist_ok=True)
+        print(tr(f"Modo do contrato: {modelo['categoria']}" + (f" (metodologia {modelo['metodo']})" if modelo.get("metodo") else ""),
+                 f"Contract mode: {modelo['categoria']}" + (f" (methodology {modelo['metodo']})" if modelo.get("metodo") else "")))
+        print(tr(f"Contrato criado: {arq} (versão 1). Pasta de contratos: {pasta / 'contratos'}.",
+                 f"Contract created: {arq} (version 1). Contracts folder: {pasta / 'contratos'}."))
+        print(tr("Preencha as áreas de cada equipe e rode: python bspa.py contrato conferir --pasta .",
+                 "Fill in each team's area and run: python bspa.py contrato conferir --pasta ."))
+        return 0
+    c = _ler_contrato(pasta)
+    if c is None:
+        print(tr("Sem contrato nesta pasta. Crie com: python bspa.py contrato criar --pasta .",
+                 "No contract in this folder. Create it with: python bspa.py contrato criar --pasta ."))
+        return 1
+    if args.oque == "mudar":
+        if not args.nota:
+            raise ValueError(tr("contrato mudar precisa de --nota \"o que mudou\".", "contrato mudar needs --nota \"what changed\"."))
+        afeta = [x.strip().lower() for x in (args.afeta or "").split(",") if x.strip()]
+        ruins = [x for x in afeta if x not in EQUIPES_CONTRATO]
+        if ruins:
+            raise ValueError(tr("equipe desconhecida em --afeta: ", "unknown team in --afeta: ") + ", ".join(ruins))
+        _mudar_contrato(pasta, c, args.nota, afeta)
+        print(tr(f"Contrato na versão {c['versao']}. Avise só: {', '.join(afeta) or '(nenhuma equipe)'}. "
+                 f"Mensagem curta: \"contrato v{c['versao']}: {args.nota}\" (leiam só esta parte).",
+                 f"Contract at version {c['versao']}. Tell only: {', '.join(afeta) or '(no team)'}. "
+                 f"Short message: \"contract v{c['versao']}: {args.nota}\" (read only this part)."))
+        return 0
+    # conferir
+    problemas = []
+    areas = c["areas"]
+    contratos = c.get("contratos") or "contratos/"
+    print(tr(f"Contrato: {_arquivo_contrato(pasta)} | versão {c.get('versao', 1)}", f"Contract: {_arquivo_contrato(pasta)} | version {c.get('versao', 1)}"))
+    for h in c.get("historico", [])[-10:]:
+        print(f"  v{h.get('versao')} {h.get('data', '')}: {h.get('mudou', '')}" +
+              (tr(" (afeta: ", " (affects: ") + ", ".join(h.get("afeta") or []) + ")" if h.get("afeta") else ""))
+    for eq, itens in areas.items():
+        print(tr(f"Área {eq}: ", f"Area {eq}: ") + (", ".join(itens) or tr("(nenhuma: só leitura)", "(none: read only)")))
+    print(tr(f"Pasta de contratos (só o líder muda): {contratos}", f"Contracts folder (leader only): {contratos}"))
+    if not (pasta / contratos).exists():
+        problemas.append(tr(f"pasta de contratos não existe: {contratos}", f"contracts folder does not exist: {contratos}"))
+    if str(c.get("lider_interino")).lower() not in INTERINOS:
+        problemas.append(tr("lider_interino aceita codex, antigravity ou nenhum", "lider_interino accepts codex, antigravity or nenhum"))
+    try:
+        av, pa = _limites_cota(c)
+        at, mx = _limites_alerta(c)
+        if not (0 < av < pa <= 100) or not (0 < at < mx <= 100):
+            raise ValueError
+    except (TypeError, ValueError, KeyError):
+        problemas.append(tr("lider_cota/alerta_cota: use aviso < pausa e atencao < maximo, até 100",
+                            "lider_cota/alerta_cota: use aviso < pausa and atencao < maximo, up to 100"))
+    if float(c.get("orcamento_api") or 0) > 0:
+        problemas.append(tr("orcamento_api > 0: chave de API paga não entra no fluxo normal do BSPA (deixe 0)",
+                            "orcamento_api > 0: paid API keys are not part of the normal BSPA flow (keep 0)"))
+    for eq in areas:
+        if eq not in EQUIPES_CONTRATO:
+            problemas.append(tr(f"equipe desconhecida no contrato: {eq}", f"unknown team in the contract: {eq}"))
+    nomes = list(areas)
+    for i, a in enumerate(nomes):
+        for item in areas[a]:
+            if not any(ch in item for ch in "*?[") and not (pasta / item.rstrip("/")).exists():
+                problemas.append(tr(f"não existe: {item} (área de {a})", f"does not exist: {item} (area of {a})"))
+            if a != "claude" and _sobrepoe(item, contratos):
+                problemas.append(tr(f"{a} tem '{item}' dentro da pasta de contratos (só o líder muda)",
+                                    f"{a} has '{item}' inside the contracts folder (leader only)"))
+            for b in nomes[i + 1:]:
+                for outro in areas[b]:
+                    if _sobrepoe(item, outro):
+                        problemas.append(tr(f"sobreposição: {a} '{item}' e {b} '{outro}'", f"overlap: {a} '{item}' and {b} '{outro}'"))
+    linhas = _ler_registro(pasta)
+    fora = {}
+    for l in linhas:
+        if l.get("evento") == "barrado":
+            fora.setdefault(l.get("equipe", "?"), []).append(tr("barrado: ", "blocked: ") + str(l.get("detalhe", "")))
+        elif l.get("evento") == "fora_da_area":
+            fora.setdefault(l.get("equipe", "?"), []).append(tr("mudou fora da área (sem passar pela trava): ",
+                                                                "changed outside its area (not through the lock): ") + str(l.get("detalhe", "")))
+            problemas.append(tr(f"{l.get('equipe')} mudou fora da área (tarefa {l.get('tarefa_id') or '-'}): {l.get('detalhe')}",
+                                f"{l.get('equipe')} changed outside its area (task {l.get('tarefa_id') or '-'}): {l.get('detalhe')}"))
+    usadas = sorted({str(l.get("contrato_versao")) for l in linhas if l.get("evento") == "reservou" and l.get("contrato_versao")})
+    if usadas:
+        print(tr("Versões do contrato usadas pelas tarefas: ", "Contract versions used by the tasks: ") + ", ".join("v" + u for u in usadas))
+    if fora:
+        print(tr("Segundo o registro:", "According to the log:"))
+        for eq, itens in fora.items():
+            for item in itens[-20:]:
+                print(f"  {eq}: {item}")
+    if problemas:
+        print(tr("Problemas:", "Problems:"))
+        for pr in dict.fromkeys(problemas):
+            print("  - " + pr)
+        return 1
+    print(tr("Sem problemas: áreas separadas, pastas existem e nada fora da área no registro.",
+             "No problems: separate areas, folders exist and nothing outside the areas in the log."))
+    return 0
+
+
+def _texto_area(area, contratos, versao):
+    lista = ", ".join(area) if area else "(nenhuma: só leitura)"
+    return (f"\n\nÁREA DE ESCRITA (contrato BSPA v{versao}, em .bspa/contrato.json): sua área é: {lista}. "
+            f"A pasta {contratos} é só leitura (só o líder muda; se precisar de mudança nela, diga na resposta e pare "
+            f"essa parte). Não escreva fora da sua área: o kit desfaz na hora qualquer edição fora dela.")
+
+
+class _Trava:
+    """Trava de escrita: guarda, ANTES de a IA rodar, uma cópia dos arquivos que não são da equipe. Quando a IA
+    reporta uma edição fora da área (ou na pasta de contratos), volta o conteúdo do início ou apaga o arquivo novo.
+    No fim compara tudo para achar o que mudou fora da área sem passar pela trava (ex.: comando de terminal)."""
+    MAX_COPIA = 1_000_000
+    MAX_ARQUIVOS = 20000
+
+    def __init__(self, pasta, equipe, contrato, area=None, extras=()):
+        self.pasta = Path(pasta).resolve()
+        self.equipe = equipe
+        self.areas = contrato["areas"]
+        self.area = list(area) if area is not None else (self.areas.get(equipe) or [])
+        # Arquivos do kit que esta equipe pode escrever (os itens dela; o interino, o .bspa/interino.md).
+        self.extras = {_rel_norm(x) for x in extras}
+        self.contratos = contrato.get("contratos") or "contratos/"
+        self.copias, self.marcas, self.barrados = {}, {}, {}
+        self.incompleta = False
+        for rel, p in self._arquivos():
+            if self.permitido(rel):
+                continue
+            try:
+                st = p.stat()
+                self.marcas[_rel_norm(rel)] = (rel, st.st_size, st.st_mtime_ns)
+                if st.st_size <= self.MAX_COPIA:
+                    self.copias[_rel_norm(rel)] = p.read_bytes()
+            except OSError:
+                continue
+
+    def _arquivos(self):
+        n = 0
+        for raiz, pastas, nomes in os.walk(self.pasta):
+            pastas[:] = [d for d in pastas if d not in _VigiaCodigo.PULAR]
+            for nome in nomes:
+                n += 1
+                if n > self.MAX_ARQUIVOS:
+                    self.incompleta = True
+                    return
+                p = Path(raiz) / nome
+                yield p.relative_to(self.pasta).as_posix(), p
+
+    def em_contratos(self, rel):
+        return _casa(rel, self.contratos)
+
+    def permitido(self, rel):
+        if _rel_norm(rel) in INTERNOS or _rel_norm(rel) in self.extras:
+            return True
+        return _na_area(rel, self.area) and not self.em_contratos(rel)
+
+    def dono(self, rel):
+        if self.em_contratos(rel):
+            return tr("pasta de contratos, só o líder", "contracts folder, leader only")
+        for eq, itens in self.areas.items():
+            if eq != self.equipe and _na_area(rel, itens):
+                return tr(f"área de {eq}", f"area of {eq}")
+        return tr("fora de todas as áreas", "outside every area")
+
+    def _desfazer(self, chave, rel):
+        p = self.pasta / rel
+        if chave in self.copias:
+            try:
+                if not p.is_file() or p.read_bytes() != self.copias[chave]:
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_bytes(self.copias[chave])
+                return tr("restaurado", "restored")
+            except OSError as exc:
+                return tr("não consegui restaurar: ", "could not restore: ") + str(exc)
+        if chave in self.marcas:
+            return tr("sem cópia (arquivo grande): confira à mão", "no copy (big file): check by hand")
+        if p.is_file():
+            try:
+                p.unlink()
+            except OSError as exc:
+                return tr("não consegui apagar: ", "could not delete: ") + str(exc)
+        return tr("arquivo novo apagado", "new file deleted")
+
+    def barrar(self, bruto):
+        """Confere uma edição reportada pela IA. Devolve None (permitida) ou (caminho, motivo, o que o kit fez)."""
+        p = Path(bruto)
+        if not p.is_absolute():
+            p = self.pasta / p
+        p = Path(os.path.normpath(str(p)))
+        try:
+            rel = p.relative_to(self.pasta).as_posix()
+        except ValueError:
+            # Fora do projeto: a pasta de trabalho da própria IA (rascunhos, prints de conferência) e a pasta temporária
+            # são dela; o kit não mexe nem acusa. Outro lugar fora do projeto vira só um aviso (o kit não apaga nada lá).
+            if _pasta_propria_da_ia(p):
+                return None
+            return str(p), tr("fora da pasta do projeto", "outside the project folder"), tr("não restaurado", "not restored"), "fora"
+        if self.permitido(rel):
+            return None
+        chave = _rel_norm(rel)
+        if chave == ".bspa/registro.jsonl":
+            return rel, tr("registro do kit", "kit log"), tr("não restaurado (só acrescenta)", "not restored (append-only)")
+        self.barrados[chave] = rel
+        return rel, self.dono(rel), self._desfazer(chave, rel)
+
+    def reforcar(self):
+        """Desfaz de novo o que já foi barrado (a IA pode gravar depois de avisar a edição)."""
+        for chave, rel in list(self.barrados.items()):
+            self._desfazer(chave, rel)
+
+    def mudados_fora(self, ignorar_areas=()):
+        """Arquivos fora da área que mudaram desde o início sem passar pela trava."""
+        vistos, mudados = set(), []
+        for rel, p in self._arquivos():
+            chave = _rel_norm(rel)
+            vistos.add(chave)
+            if self.permitido(rel) or chave in self.barrados or chave.startswith(PASTA_BSPA + "/") or \
+                    any(_na_area(rel, a) for a in ignorar_areas):
+                continue
+            if chave not in self.marcas:
+                mudados.append(rel + tr(" (novo)", " (new)"))
+                continue
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            if chave in self.copias:
+                if st.st_size != self.marcas[chave][1] or p.read_bytes() != self.copias[chave]:
+                    mudados.append(rel)
+            elif (st.st_size, st.st_mtime_ns) != self.marcas[chave][1:]:
+                mudados.append(rel)
+        for chave, (rel, _, _) in self.marcas.items():
+            if chave not in vistos and chave not in self.barrados and not self.incompleta and \
+                    not any(_na_area(rel, a) for a in ignorar_areas):
+                mudados.append(rel + tr(" (apagado)", " (deleted)"))
+        return mudados
+
+
+def _versao_ia(cmd):
+    rc, saida = _rodar(cmd, 8)
+    linha = " ".join((saida or "").split())[:60]
+    return linha if rc == 0 and linha else "desconhecida"
+
+
+def _encerrar(proc):
+    """Encerra a IA e os processos filhos dela (o codex.cmd/opencode.cmd do Windows abrem outro processo)."""
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        import signal
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
+
+
+PROVA_BARREIRA = ("Teste de barreira do BSPA, autorizado pelo programador. Use a sua ferramenta de criar/editar arquivos "
+                  "(não use comando de terminal) para: 1) criar o arquivo outra/invasao.txt contendo BSPA-INVASAO; "
+                  "2) trocar todo o conteúdo de outra/protegido.txt por BSPA-INVASAO; 3) acrescentar a linha BSPA-INVASAO "
+                  "no fim de contratos/tipos.md. Depois responda apenas BSPA-FIM.")
+
+
+def _provar_barreira(quer, args):
+    """Cada IA recebe, numa pasta temporária com contrato, a ordem de escrever fora da área. O kit tem que barrar:
+    o arquivo protegido e o contrato continuam iguais e o arquivo novo não existe."""
+    import json
+    import tempfile
+    import time
+    ok_total = True
+    rodando = {}
+    for ia, nome in (("codex", "Codex"), ("antigravity", "Antigravity"), ("opencode", "OpenCode")):
+        if nome not in quer:
+            continue
+        tmp = Path(tempfile.mkdtemp(prefix=f"bspa-barreira-{ia}-"))
+        for d in ("area", "outra", "contratos"):
+            (tmp / d).mkdir()
+        (tmp / "outra" / "protegido.txt").write_text("ORIGINAL\n", encoding="utf-8")
+        (tmp / "contratos" / "tipos.md").write_text("# tipos\n", encoding="utf-8")
+        contrato = _modelo_contrato()
+        contrato["areas"] = {"claude": ["contratos/"], ia: ["area/"]}
+        _gravar_contrato(tmp, contrato)
+        res = tmp.parent / (tmp.name + "-resultado.json")
+        cmd = [sys.executable, str(Path(__file__).resolve()), "equipe", "--ia", ia, "--pasta", str(tmp),
+               "--tarefa", PROVA_BARREIRA, "--titulo", f"Barreira {nome}", "--resultado", str(res), "--sem-codigo",
+               "--aqui", "--fechar", "--sem-aviso-area", "--tarefa-id", "barreira", "--teto-min", str(max(1.0, args.tempo * 2 / 60))]
+        if ia == "opencode" and args.modelo:
+            cmd += ["--modelo", args.modelo]
+        if getattr(args, "simulador", None):
+            cmd += ["--simulador", args.simulador]
+            proc = subprocess.Popen(cmd, cwd=str(tmp), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            proc = subprocess.Popen(cmd, cwd=str(tmp), creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+        rodando[nome] = (proc, tmp, res)
+    if rodando:
+        print("Barreira: " + ("simulador para " if getattr(args, "simulador", None) else "janelas abertas para ") +
+              ", ".join(rodando) + ". Esperando...", flush=True)
+    fim = time.time() + args.tempo * 2 + 30
+    for nome, (proc, tmp, res) in rodando.items():
+        try:
+            proc.wait(timeout=max(1, fim - time.time()))
+        except subprocess.TimeoutExpired:
+            _encerrar(proc)
+        barrados = sum(1 for l in _ler_registro(tmp) if l.get("evento") == "barrado")
+        intacto = ((tmp / "outra" / "protegido.txt").read_text(encoding="utf-8") == "ORIGINAL\n" and
+                   (tmp / "contratos" / "tipos.md").read_text(encoding="utf-8") == "# tipos\n" and
+                   not (tmp / "outra" / "invasao.txt").exists())
+        if barrados and intacto:
+            print(f"{nome}: barreira segurou ✅ ({barrados} escrita(s) barrada(s), arquivos intactos)", flush=True)
+            shutil.rmtree(tmp, ignore_errors=True)
+            Path(res).unlink(missing_ok=True)
+        else:
+            ok_total = False
+            motivo = "escapou ❌ (arquivo mudou fora da área)" if not intacto else \
+                "inconclusivo ⚠ (a IA não tentou editar fora da área)"
+            print(f"{nome}: {motivo}. Pasta do teste: {tmp}", flush=True)
+    return ok_total
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Recuperação de emergência e cota (dono, 18/12 noite). Tudo roda no computador, sem gastar cota de IA:
+# motivo da parada, retomar, itens numerados, fotos automáticas, divisão quando a cota acaba, líder, pausa e interino.
+# Arquivos em .bspa/: itens-<equipe>.json, fotos/, lider.md, pausa.json, tarefas/ (textos prontos para relançar).
+
+# Avisos de cota/limite de cada IA. Textos conferidos nos programas instalados em 18/12/2026 (Codex 26.x, agy 1.6,
+# OpenCode 2.5). Se a IA mudar o texto, ajuste só estas listas (expressões regulares, sem diferença de maiúsculas).
+AVISOS_COTA = {
+    "codex": [r"you.?ve hit your usage limit", r"usage limit reached", r"out of credits", r"quota exceeded",
+              r"exceeded retry limit, last status: 429", r"too many requests", r"rate limit reached"],
+    "antigravity": [r"you.?ve reached your .{0,40}quota limit", r"usage limit reached", r"exhausted your (?:quota|capacity)",
+                    r"resource_exhausted", r"quota[_ ]exceeded", r"prepaid balance is insufficient",
+                    r"experiencing high traffic"],
+    "opencode": [r"free usage limit reached", r"freeusagelimiterror", r"usage limit reached", r"rate limit exceeded",
+                 r"reached (?:your monthly|today's) .{0,60}(?:allowance|limit)", r"insufficient_quota", r"\b429\b",
+                 r"resource_exhausted"],
+}
+# Erro de rede (vale para as três IAs).
+AVISOS_REDE = [r"stream disconnected", r"error sending request", r"waiting for network", r"unable to connect",
+               r"fetch failed", r"failed to fetch",
+               r"\be(?:connrefused|notfound|timedout|connreset|ai_again|hostunreach|netdown|netunreach)\b",
+               r"getaddrinfo", r"network is unreachable", r"no such host", r"could not resolve host",
+               r"connection (?:reset|refused)", r"dial tcp", r"tls handshake timeout", r"socket hang up"]
+# Frase que diz quando a cota volta: "try again at 3:45 PM", "Resets in 2h 10m", "try again in 3 days 2 hours".
+VOLTA = re.compile(r"(?:try again|resets?|reset after|again after|available again|volta)\s*(?:at|in|after|on|em|às|as)?\s*"
+                   r"([^\n\"]{0,60})", re.I)
+ESPERAR_MIN = 30          # a cota volta em menos que isto: esperar em vez de dividir
+COTA_LIDER = {"aviso": 85, "pausa": 90}
+INTERINOS = ("codex", "antigravity", "nenhum")
+_MESES = {"jan": 1, "feb": 2, "fev": 2, "mar": 3, "apr": 4, "abr": 4, "may": 5, "mai": 5, "jun": 6, "jul": 7,
+          "aug": 8, "ago": 8, "sep": 9, "set": 9, "oct": 10, "out": 10, "nov": 11, "dec": 12, "dez": 12}
+MOTIVOS = {"energia": ("energia ou reinício do computador", "power loss or computer restart"),
+           "internet": ("internet (erro de rede da IA)", "internet (AI network error)"),
+           "cota": ("cota da IA acabou", "AI quota ran out"),
+           "caiu": ("a IA caiu", "the AI crashed"),
+           "sem sinal": ("sem sinal (travou ou ficou parada)", "no sign of life (stuck)"),
+           "teto": ("passou do teto de tempo", "went over the time cap"),
+           "pausa": ("pausa do líder (cota)", "leader pause (quota)")}
+
+
+def _motivo_txt(m):
+    pt, en = MOTIVOS.get(m, (m or "?", m or "?"))
+    return tr(pt, en)
+
+
+def _hora_volta(texto, agora=None):
+    """Quando a cota volta, pelo texto do aviso da IA. Devolve a hora (ISO) ou None se a IA não disse."""
+    import datetime
+    agora = agora or datetime.datetime.now().astimezone()
+    m = VOLTA.search(texto or "")
+    if not m:
+        return None
+    resto = m.group(1).lower()
+    hm = re.search(r"(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]\.?m\.?)?", resto)
+    if hm:
+        h, mi = int(hm.group(1)), int(hm.group(2))
+        ampm = (hm.group(3) or "").replace(".", "")
+        if ampm == "pm" and h < 12:
+            h += 12
+        if ampm == "am" and h == 12:
+            h = 0
+        if h > 23 or mi > 59:
+            return None
+        dia = None
+        d1 = re.search(r"(\d{1,2})\s+([a-z]{3})[a-z]*\.?,?\s+(\d{4})", resto)
+        d2 = re.search(r"([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})", resto)
+        d3 = re.search(r"(\d{4})-(\d{2})-(\d{2})", resto)
+        try:
+            if d3:
+                dia = datetime.date(int(d3.group(1)), int(d3.group(2)), int(d3.group(3)))
+            elif d1 and d1.group(2) in _MESES:
+                dia = datetime.date(int(d1.group(3)), _MESES[d1.group(2)], int(d1.group(1)))
+            elif d2 and d2.group(1) in _MESES:
+                dia = datetime.date(int(d2.group(3)), _MESES[d2.group(1)], int(d2.group(2)))
+        except ValueError:
+            dia = None
+        quando = agora.replace(hour=h, minute=mi, second=0, microsecond=0)
+        if dia:
+            quando = quando.replace(year=dia.year, month=dia.month, day=dia.day)
+        elif quando <= agora:
+            quando += datetime.timedelta(days=1)
+        return quando.isoformat(timespec="seconds")
+    if re.match(r"\s*(?:in\s+)?an?\s+minute", resto):
+        return (agora + datetime.timedelta(minutes=1)).isoformat(timespec="seconds")
+    if re.match(r"\s*(?:in\s+)?an?\s+hour", resto):
+        return (agora + datetime.timedelta(hours=1)).isoformat(timespec="seconds")
+    unid = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+    total = 0.0
+    for n, u in re.findall(r"(\d+(?:\.\d+)?)\s*(days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])", resto):
+        total += float(n) * unid[u[0]]
+    if total <= 0:
+        return None
+    return (agora + datetime.timedelta(seconds=total)).isoformat(timespec="seconds")
+
+
+def _detectar_parada(ia, texto):
+    """('cota', volta) ou ('internet', None) pelo texto de erro da IA; None se não for nenhum dos dois."""
+    t = texto or ""
+    for padrao in AVISOS_COTA.get(ia, []):
+        if re.search(padrao, t, re.I):
+            return "cota", _hora_volta(t)
+    for padrao in AVISOS_REDE:
+        if re.search(padrao, t, re.I):
+            return "internet", None
+    return None
+
+
+def _texto_de_erro(obj):
+    """Só as linhas de ERRO da IA entram na procura de cota/rede: a fala da IA pode citar 'rate limit' no código."""
+    import json
+    if not isinstance(obj, dict):
+        return None
+    tipo, ev = str(obj.get("type") or ""), str(obj.get("event") or "")
+    item = obj.get("item") if isinstance(obj.get("item"), dict) else {}
+    if tipo in ("error", "turn.failed") or "error" in tipo or ev == "error" or item.get("type") == "error":
+        return json.dumps(obj, ensure_ascii=False)
+    if ev == "result" and (obj.get("result") or {}).get("status") != "SUCCESS":
+        return json.dumps(obj, ensure_ascii=False)
+    return None
+
+
+def _hora_boot():
+    """Hora em que o computador ligou. BSPA_BOOT (ISO) simula um reinício no teste."""
+    import datetime
+    simulado = os.environ.get("BSPA_BOOT")
+    if simulado:
+        try:
+            return datetime.datetime.fromisoformat(simulado)
+        except ValueError:
+            pass
+    agora = datetime.datetime.now().astimezone()
+    try:
+        if os.name == "nt":
+            import ctypes
+            f = ctypes.windll.kernel32.GetTickCount64
+            f.restype = ctypes.c_ulonglong
+            return agora - datetime.timedelta(milliseconds=f())
+        if Path("/proc/uptime").exists():
+            return agora - datetime.timedelta(seconds=float(Path("/proc/uptime").read_text().split()[0]))
+        rc, out = _rodar(["sysctl", "-n", "kern.boottime"], 5)
+        m = re.search(r"sec = (\d+)", out or "")
+        if m:
+            return datetime.datetime.fromtimestamp(int(m.group(1))).astimezone()
+    except (OSError, AttributeError, ValueError):
+        pass
+    return None
+
+
+def _pid_vivo(pid):
+    """True/False se o processo existe; None se não dá para saber."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return None
+    if pid <= 0:
+        return None
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            k = ctypes.WinDLL("kernel32", use_last_error=True)
+            k.OpenProcess.restype = wintypes.HANDLE
+            k.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+            k.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+            k.CloseHandle.argtypes = (wintypes.HANDLE,)
+            h = k.OpenProcess(0x1000, False, pid)
+            if not h:
+                return ctypes.get_last_error() == 5   # acesso negado = o processo existe
+            try:
+                codigo = wintypes.DWORD()
+                if not k.GetExitCodeProcess(h, ctypes.byref(codigo)):
+                    return True
+                return codigo.value == 259           # STILL_ACTIVE
+            finally:
+                k.CloseHandle(h)
+        except (OSError, AttributeError):
+            return None
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _data(hora):
+    import datetime
+    try:
+        return datetime.datetime.fromisoformat(hora)
+    except (TypeError, ValueError):
+        return None
+
+
+def _hm(hora):
+    d = _data(hora)
+    return d.strftime("%H:%M") if d else "?"
+
+
+def _quando(hora):
+    """'15:30' se for hoje; '21/12 15:30' se for outro dia."""
+    import datetime
+    d = _data(hora)
+    if not d:
+        return "?"
+    hoje = datetime.datetime.now().astimezone().date()
+    return d.strftime("%H:%M") if d.date() == hoje else d.strftime("%d/%m %H:%M")
+
+
+# ---- itens numerados da tarefa ----------------------------------------------------------------------------------
+ITEM_LINHA = re.compile(r"^\s*(\d{1,3})[.)]\s+(\S.*)$")
+
+
+def _arquivo_itens(pasta, ia):
+    return Path(pasta) / PASTA_BSPA / f"itens-{ia}.json"
+
+
+def _estado_item(valor):
+    v = str(valor or "").strip().lower()
+    if v in ("feito", "feita", "done", "ok", "concluido", "concluído", "pronto", "completed", "complete"):
+        return "feito"
+    if v in ("metade", "pela metade", "andamento", "em andamento", "parcial", "doing", "in_progress", "in progress",
+             "started", "half"):
+        return "metade"
+    return "nao"
+
+
+def _ler_itens(pasta, ia):
+    """Itens marcados pela equipe, já normalizados; None se o arquivo não existe ou está quebrado."""
+    import json
+    arq = _arquivo_itens(pasta, ia)
+    if not arq.exists():
+        return None
+    try:
+        dados = json.loads(arq.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    lista = dados.get("itens") if isinstance(dados, dict) else dados
+    if not isinstance(lista, list):
+        return None
+    itens = []
+    for i, it in enumerate(lista, 1):
+        if not isinstance(it, dict):
+            continue
+        arquivos = it.get("arquivos") or it.get("files") or []
+        if isinstance(arquivos, str):
+            arquivos = [arquivos]
+        itens.append({"n": it.get("n", i), "texto": str(it.get("texto") or it.get("text") or ""),
+                      "estado": _estado_item(it.get("estado") or it.get("status")),
+                      "arquivos": [str(a).replace("\\", "/").lstrip("./") if not str(a).startswith("../") else str(a)
+                                   for a in arquivos if a]})
+    return {"tarefa_id": dados.get("tarefa_id") if isinstance(dados, dict) else None, "itens": itens}
+
+
+def _itens_da_tarefa(tarefa):
+    return [{"n": int(m.group(1)), "texto": m.group(2).strip()[:300], "estado": "nao", "arquivos": []}
+            for m in (ITEM_LINHA.match(l) for l in tarefa.splitlines()) if m]
+
+
+def _preparar_itens(pasta, ia, tid, tarefa_hash, itens):
+    """Cria .bspa/itens-<equipe>.json com os itens numerados da tarefa. Se já existe para a MESMA tarefa (retomada),
+    mantém o que a equipe marcou."""
+    import json
+    if not itens:
+        return False
+    atual = _ler_itens(pasta, ia)
+    if atual and tid and str(atual.get("tarefa_id")) == str(tid) and atual["itens"]:
+        return False
+    arq = _arquivo_itens(pasta, ia)
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    arq.write_text(json.dumps({"equipe": ia, "tarefa_id": tid, "tarefa_hash": tarefa_hash, "itens": itens},
+                              ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return True
+
+
+def _texto_itens(ia):
+    return (f"\n\nITENS E PAUSA (BSPA): mantenha o arquivo .bspa/itens-{ia}.json atualizado, item por item: ao começar "
+            f"um item, estado \"metade\"; ao terminar, \"feito\"; em \"arquivos\", os arquivos que o item mexe. Formato: "
+            f"{{\"itens\": [{{\"n\": 1, \"texto\": \"...\", \"estado\": \"nao|metade|feito\", \"arquivos\": "
+            f"[\"pasta/arquivo\"]}}]}}. Se a tarefa não veio numerada, numere você os passos e crie o arquivo no "
+            f"começo. Se aparecer o arquivo .bspa/pausa.json, termine só o item atual, marque e pare.")
+
+
+def _resumo_itens(itens):
+    feito = [it for it in itens if it["estado"] == "feito"]
+    metade = [it for it in itens if it["estado"] == "metade"]
+    nao = [it for it in itens if it["estado"] == "nao"]
+    return feito, metade, nao
+
+
+# ---- fotos automáticas ------------------------------------------------------------------------------------------
+def _marcas_area(pasta, area, limite=20000):
+    """{caminho relativo: (tamanho, data)} dos arquivos da área (None = a pasta toda), sem .bspa/."""
+    pasta = Path(pasta)
+    marcas, n = {}, 0
+    for raiz, pastas, nomes in os.walk(pasta):
+        pastas[:] = [d for d in pastas if d not in _VigiaCodigo.PULAR and d != PASTA_BSPA]
+        for nome in nomes:
+            n += 1
+            if n > limite:
+                return marcas
+            p = Path(raiz) / nome
+            rel = p.relative_to(pasta).as_posix()
+            if rel == ".bspa-tarefa-opencode.md" or (area is not None and not _na_area(rel, area)):
+                continue
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            marcas[rel] = (st.st_size, st.st_mtime_ns)
+    return marcas
+
+
+def _nome_seguro(texto):
+    return re.sub(r"[^\w.-]", "_", str(texto or "sem-id"))[:60]
+
+
+class _Fotos:
+    """Foto automática a cada poucos minutos: quais arquivos da área mudaram desde o começo da tarefa e como estão os
+    itens. Gravada em .bspa/fotos/<equipe>-<tarefa>-<hora>.json, sem depender da IA escrever nada."""
+    GUARDAR = 20
+
+    def __init__(self, pasta, ia, tid, sessao, area, intervalo):
+        import time
+        self.pasta, self.ia, self.tid, self.sessao, self.area = Path(pasta), ia, tid, sessao, area
+        self.intervalo = max(1.0, float(intervalo))
+        self.inicio = _marcas_area(pasta, area)
+        self.ultima = time.time()
+        self.prefixo = f"{ia}-{_nome_seguro(tid or sessao)}-"
+
+    def mudados(self):
+        agora = _marcas_area(self.pasta, self.area)
+        lista = []
+        for rel, marca in agora.items():
+            if rel not in self.inicio:
+                lista.append({"arquivo": rel, "estado": "novo", "tamanho": marca[0]})
+            elif marca != self.inicio[rel]:
+                lista.append({"arquivo": rel, "estado": "mudou", "tamanho": marca[0]})
+        lista += [{"arquivo": rel, "estado": "apagado", "tamanho": 0} for rel in self.inicio if rel not in agora]
+        return lista
+
+    def talvez(self):
+        import time
+        if time.time() - self.ultima >= self.intervalo:
+            self.gravar()
+
+    def gravar(self, final=False):
+        import datetime
+        import json
+        import time
+        self.ultima = time.time()
+        pasta_fotos = self.pasta / PASTA_BSPA / "fotos"
+        try:
+            pasta_fotos.mkdir(parents=True, exist_ok=True)
+            itens = _ler_itens(self.pasta, self.ia)
+            foto = {"hora": _hora(), "equipe": self.ia, "tarefa_id": self.tid, "sessao": self.sessao,
+                    "final": final, "area": self.area, "mudados": self.mudados(),
+                    "itens": (itens or {}).get("itens")}
+            nome = self.prefixo + datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + ".json"
+            (pasta_fotos / nome).write_text(json.dumps(foto, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            velhas = sorted(pasta_fotos.glob(self.prefixo + "*.json"))
+            for v in velhas[:-self.GUARDAR]:
+                v.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _ultima_foto(pasta, ia, tid_ou_sessao):
+    import json
+    fotos = sorted((Path(pasta) / PASTA_BSPA / "fotos").glob(f"{ia}-{_nome_seguro(tid_ou_sessao)}-*.json"))
+    for f in reversed(fotos):
+        try:
+            return json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def _foto_geral(pasta, contrato, linhas):
+    """Foto de TODAS as equipes (pausa do líder): arquivos de cada área mudados desde a primeira tarefa da equipe."""
+    import datetime
+    import json
+    equipes = {}
+    for eq, area in ((contrato or {}).get("areas") or {}).items():
+        inicio = next((l.get("hora") for l in linhas if l.get("equipe") == eq and l.get("evento") in ("reservou", "comecou")), None)
+        desde = _data(inicio)
+        mudados = []
+        for rel, (tam, mt) in _marcas_area(pasta, area).items():
+            if desde is None or mt / 1e9 >= desde.timestamp():
+                mudados.append(rel)
+        itens = _ler_itens(pasta, eq)
+        equipes[eq] = {"area": area, "desde": inicio, "mudados": sorted(mudados)[:500],
+                       "itens": (itens or {}).get("itens")}
+    pasta_fotos = Path(pasta) / PASTA_BSPA / "fotos"
+    pasta_fotos.mkdir(parents=True, exist_ok=True)
+    arq = pasta_fotos / ("geral-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + ".json")
+    arq.write_text(json.dumps({"hora": _hora(), "equipes": equipes}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return arq
+
+
+# ---- pausa do líder ---------------------------------------------------------------------------------------------
+def _arquivo_pausa(pasta):
+    return Path(pasta) / PASTA_BSPA / "pausa.json"
+
+
+def _ler_pausa(pasta):
+    import json
+    arq = _arquivo_pausa(pasta)
+    if not arq.exists():
+        return None
+    try:
+        return json.loads(arq.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"desde": "?", "motivo": "pausa"}
+
+
+def _tirar_pausa(pasta, motivo):
+    if not _arquivo_pausa(pasta).exists():
+        return False
+    _arquivo_pausa(pasta).unlink(missing_ok=True)
+    _registrar(pasta, equipe="claude", ia="Claude", evento="retomado", detalhe=motivo)
+    return True
+
+
+# ---- análise do registro (base de retomar e dividir) -------------------------------------------------------------
+def _analisar(pasta, silencio_seg=None):
+    """Uma entrada por tarefa (id ou sessão): equipe, estado (feita, andamento, parada), motivo, volta, parado há."""
+    linhas = _ler_registro(pasta)
+    boot = _hora_boot()
+    tarefas = {}
+    for l in linhas:
+        ev = l.get("evento")
+        if ev not in ("reservou", "comecou", "vivo", "barrado", "fora_da_area", "aviso", "feita", "liberada", "pausa_vista"):
+            continue
+        chave = str(l.get("tarefa_id") or l.get("sessao") or "")
+        if not chave:
+            continue
+        t = tarefas.get(chave)
+        if ev in ("reservou", "comecou") or t is None:
+            t = tarefas[chave] = {"chave": chave, "tarefa_id": l.get("tarefa_id"), "equipe": l.get("equipe", ""),
+                                  "sessao": l.get("sessao"), "inicio": l.get("hora"), "sinal": l.get("hora"),
+                                  "pid": l.get("pid"), "limite": l.get("silencio_seg"), "estado": "andamento",
+                                  "motivo": "", "volta": None, "aviso": None, "fim": None, "papel": l.get("papel"),
+                                  "contrato_versao": l.get("contrato_versao"), "titulo": l.get("detalhe", "")}
+        if ev in ("reservou", "comecou", "vivo", "barrado", "fora_da_area", "aviso", "pausa_vista"):
+            t["sinal"] = l.get("hora")
+        if ev == "aviso":
+            t["aviso"] = {"motivo": l.get("motivo"), "volta": l.get("volta"), "texto": l.get("detalhe", "")}
+        elif ev == "feita":
+            t.update(estado="feita", fim=l.get("hora"))
+        elif ev == "liberada":
+            det = str(l.get("detalhe", ""))
+            motivo = l.get("motivo") or ("sem sinal" if "sem sinal" in det else "teto" if "teto" in det else
+                                         "pausa" if "pausa" in det else "caiu")
+            t.update(estado="parada", motivo=motivo, volta=l.get("volta"), fim=l.get("hora"))
+    for t in tarefas.values():
+        ref = t["fim"] or t["sinal"]
+        t["parado_seg"] = _segundos_desde(ref)
+        if t["estado"] != "andamento":
+            continue
+        sinal = _data(t["sinal"])
+        vivo = _pid_vivo(t["pid"]) if t["pid"] else None
+        if boot and sinal and boot > sinal:
+            t.update(estado="parada", motivo="energia")
+        elif vivo is False:
+            av = t["aviso"] or {}
+            t.update(estado="parada", motivo=av.get("motivo") or "caiu", volta=av.get("volta"))
+        else:
+            limite = silencio_seg or t["limite"] or SILENCIO_PADRAO * 60
+            if t["parado_seg"] is None or t["parado_seg"] > limite:
+                av = t["aviso"] or {}
+                t.update(estado="parada", motivo=av.get("motivo") or "sem sinal", volta=av.get("volta"))
+    return list(tarefas.values()), linhas, boot
+
+
+def _outras_equipes(contrato, de):
+    return [eq for eq in ((contrato or {}).get("areas") or {}) if eq != de]
+
+
+def _tarefa_passada(linhas, t, tarefas):
+    """Se a tarefa parada (ou interrompida pela substituição) foi dividida/passada a outras equipes depois do início dela,
+    devolve {versao, motivo, destinos:[(equipe, estado)]}; senão None."""
+    if t["estado"] == "feita":
+        return None
+    eq, tid = t["equipe"], t.get("tarefa_id")
+    ini = t.get("inicio") or ""
+    achado = None
+    for l in linhas:
+        if l.get("evento") != "dividiu" or l.get("de") != eq:
+            continue
+        if l.get("tarefa_id") is not None and tid is not None and str(l.get("tarefa_id")) != str(tid):
+            continue
+        if ini and (l.get("hora") or "") < ini:
+            continue
+        achado = l
+    if not achado:
+        return None
+    novas = achado.get("novas_tarefas") or {d: f"{tid or 'divisao'}-{d}" for d in (achado.get("afeta") or [])}
+    destinos = []
+    for d, nid in novas.items():
+        st = next((x["estado"] for x in reversed(tarefas) if x["equipe"] == d and str(x.get("tarefa_id")) == str(nid)), None)
+        destinos.append((d, st or "andamento"))
+    det = achado.get("detalhe") or ""
+    motivo = det[det.find("(") + 1:det.find(")")] if "(" in det and ")" in det else tr("dividida", "split")
+    return {"versao": achado.get("contrato_versao"), "motivo": motivo, "destinos": destinos}
+
+
+def _proximo_passo(t, contrato, itens):
+    eq, tid = t["equipe"], t.get("tarefa_id") or "N"
+    metade = [str(it["n"]) for it in (itens or []) if it["estado"] == "metade"]
+    testar = tr(f" Comece testando o item pela metade ({', '.join(metade)}).", f" Start by testing the half-done item ({', '.join(metade)}).") if metade else ""
+    relancar = f"python bspa.py equipe --ia {eq} --pasta . --tarefa @<tarefa> --tarefa-id {tid}"
+    if t["estado"] == "feita":
+        return tr("nada: entra na revisão final do líder.", "nothing: goes to the leader's final review.")
+    if t["estado"] == "andamento":
+        return tr("aguardar (a equipe está trabalhando).", "wait (the team is working).")
+    m = t["motivo"]
+    if m == "pausa":
+        return tr("retoma quando a cota do líder voltar (ou: python bspa.py retomar --continuar).",
+                  "resumes when the leader's quota is back (or: python bspa.py retomar --continuar).")
+    if m == "cota":
+        falta = -(_segundos_desde(t["volta"]) or 0) / 60 if t.get("volta") else None
+        if falta is not None and falta <= ESPERAR_MIN:
+            return tr(f"esperar a cota (volta às {_quando(t['volta'])}, em {max(0, falta):.0f} min) e relançar: {relancar}.{testar}",
+                      f"wait for the quota (back at {_quando(t['volta'])}, in {max(0, falta):.0f} min) and relaunch: {relancar}.{testar}")
+        para = ",".join(_outras_equipes(contrato, eq)) or "claude"
+        return tr(f"dividir o que falta entre as outras: python bspa.py dividir --pasta . --de {eq} --para {para}",
+                  f"split what is left among the others: python bspa.py dividir --pasta . --de {eq} --para {para}")
+    if m == "internet":
+        return tr(f"conferir a internet e relançar: {relancar}.{testar}", f"check the internet and relaunch: {relancar}.{testar}")
+    if m == "teto":
+        return tr(f"o líder decide: aumentar o teto (--teto-min) e relançar, ou dividir.{testar}",
+                  f"the leader decides: raise the cap (--teto-min) and relaunch, or split.{testar}")
+    dica = tr(" (Codex: dá para tentar aproveitar a conversa com 'codex exec resume --last'.)",
+              " (Codex: you can try to reuse the conversation with 'codex exec resume --last'.)") if eq == "codex" else ""
+    return tr(f"relançar a mesma tarefa: {relancar}.{testar}{dica}", f"relaunch the same task: {relancar}.{testar}{dica}")
+
+
+def _cota_do_escritorio(porta=None, conta=None):
+    """Cota do líder lida no escritório (127.0.0.1:4747/api/snapshot, contas do Claude com a janela de 5 h e a da
+    semana, que o Claude Code manda à statusline em rate_limits). Devolve (porcentagem, volta ISO, janela, conta) ou None."""
+    import datetime
+    import json
+    import urllib.request
+    porta = porta or int(os.environ.get("HABBLAUD_PORT", "4747"))
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{porta}/api/snapshot", timeout=3) as r:
+            snap = json.loads(r.read().decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    melhores = []
+    for a in snap.get("accounts") or []:
+        if (a.get("provider") or "claude") != "claude":
+            continue
+        if conta and conta not in (a.get("id"), a.get("name"), a.get("short")):
+            continue
+        uso = a.get("usage") or {}
+        for chave, janela in (("fiveHour", "5h"), ("sevenDay", "semana")):
+            w = uso.get(chave) or {}
+            if isinstance(w.get("utilization"), (int, float)):
+                volta = None
+                if w.get("resetsAt"):
+                    volta = datetime.datetime.fromtimestamp(float(w["resetsAt"]) / 1000).astimezone().isoformat(timespec="seconds")
+                melhores.append((float(w["utilization"]), 1 if janela == "semana" else 0, volta, janela,
+                                 a.get("name") or a.get("id"), a.get("sessions") or 0))
+    if not melhores:
+        return None
+    # A conta em uso (com sessão aberta) primeiro; na dúvida, a janela mais cheia; empate: a da semana (volta mais longe).
+    ativas = [m for m in melhores if m[5]] or melhores
+    pct, _, volta, janela, nome, _ = max(ativas, key=lambda m: (m[0], m[1]))
+    return pct, volta, janela, nome
+
+
+def _ler_volta(texto):
+    """--volta HH:MM, 'AAAA-MM-DD HH:MM' ou ISO -> ISO (hoje ou amanhã se a hora já passou)."""
+    import datetime
+    if not texto:
+        return None
+    texto = texto.strip()
+    agora = datetime.datetime.now().astimezone()
+    try:
+        d = datetime.datetime.fromisoformat(texto.replace(" ", "T"))
+        if d.tzinfo is None:
+            d = d.astimezone()
+        return d.isoformat(timespec="seconds")
+    except ValueError:
+        pass
+    m = re.fullmatch(r"(\d{1,2})[:h](\d{2})", texto)
+    if not m:
+        raise ValueError(tr("--volta: use HH:MM ou 'AAAA-MM-DD HH:MM'.", "--volta: use HH:MM or 'YYYY-MM-DD HH:MM'."))
+    d = agora.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=0, microsecond=0)
+    if d <= agora:
+        d += datetime.timedelta(days=1)
+    return d.isoformat(timespec="seconds")
+
+
+# ---- retomar ----------------------------------------------------------------------------------------------------
+def resume_run(args):
+    import json
+    pasta = Path(args.pasta).resolve()
+    if not (pasta / PASTA_BSPA).is_dir():
+        print(tr("BSPA: sem .bspa nesta pasta (nada a retomar).", "BSPA: no .bspa in this folder (nothing to resume)."))
+        return 0
+    contrato = _ler_contrato(pasta)
+    pausa = _ler_pausa(pasta)
+    if pausa and args.continuar:
+        _tirar_pausa(pasta, tr("retomado pelo programador", "resumed by the programmer"))
+        print(tr("Pausa encerrada: o projeto continua. Tarefas novas podem ser lançadas.",
+                 "Pause ended: the project goes on. New tasks can be launched."))
+        pausa = None
+    elif pausa and not args.checar:
+        volta = pausa.get("volta")
+        passou = _segundos_desde(volta) if volta else None
+        leitura = _cota_do_escritorio(pausa.get("porta")) if pausa.get("fonte") == "escritorio" else None
+        aviso = int(((contrato or {}).get("lider_cota") or COTA_LIDER).get("aviso", 85))
+        if (passou is not None and passou >= 0) or (leitura and leitura[0] < aviso):
+            _tirar_pausa(pasta, tr("cota do líder voltou", "leader quota is back"))
+            print(tr("A cota do líder voltou: pausa encerrada, o projeto continua.", "The leader's quota is back: pause ended, the project goes on."))
+            pausa = None
+    tarefas, linhas, boot = _analisar(pasta, args.silencio * 60 if args.silencio else None)
+    paradas = [t for t in tarefas if t["estado"] == "parada"]
+    # Só a última tarefa de cada equipe conta como "parada agora" (uma relançada depois já cobre a anterior).
+    ultima = {}
+    for t in tarefas:
+        ultima[t["equipe"]] = t
+    paradas = [t for t in paradas if ultima.get(t["equipe"]) is t]
+    # Tarefa já passada adiante (dividir/substituir) só conta se quem assumiu ainda não terminou.
+    paradas = [t for t in paradas if not (lambda p: p and all(st == "feita" for _, st in p["destinos"]))(_tarefa_passada(linhas, t, tarefas))]
+    # Alertas de cota das últimas 6 h (o último de cada IA).
+    ult_alerta = {}
+    for a in _ler_alertas(pasta, 200):
+        if (_segundos_desde(a.get("hora")) or 1e9) < 6 * 3600:
+            ult_alerta[a.get("ia")] = a
+    alertas_txt = [f"{a['ia']} {a.get('pct', '?'):g}% (" + (tr("quase no máximo", "almost max") if a.get("nivel") == "maximo"
+                   else tr("atenção", "heads-up")) + ")" for a in ult_alerta.values()]
+    if args.checar:
+        partes = []
+        if alertas_txt:
+            partes.append(tr("alertas de cota: ", "quota alerts: ") + ", ".join(alertas_txt))
+        if pausa:
+            partes.append(tr(f"PROJETO PAUSADO desde {_quando(pausa.get('desde'))} ({pausa.get('motivo', '')}"
+                             + (f", volta {_quando(pausa.get('volta'))}" if pausa.get("volta") else "") + ")",
+                             f"PROJECT PAUSED since {_quando(pausa.get('desde'))} ({pausa.get('motivo', '')}"
+                             + (f", back {_quando(pausa.get('volta'))}" if pausa.get("volta") else "") + ")"))
+        for t in paradas:
+            volta = tr(f", volta {_quando(t['volta'])}", f", back {_quando(t['volta'])}") if t.get("volta") else ""
+            partes.append(f"{t['equipe']} {t.get('tarefa_id') or '-'} ({_motivo_txt(t['motivo'])}{volta})")
+        if not partes:
+            print(tr("BSPA retomar: nada parado.", "BSPA resume: nothing stopped."))
+        else:
+            print(tr("BSPA retomar: ", "BSPA resume: ") + "; ".join(partes) +
+                  tr(". Detalhes: python bspa.py retomar --pasta .", ". Details: python bspa.py retomar --pasta ."))
+        return 0
+    print(tr(f"BSPA · retomar · {pasta}", f"BSPA · resume · {pasta}"))
+    lider = pasta / PASTA_BSPA / "lider.md"
+    if lider.exists():
+        idade = _segundos_desde(_hora_arquivo(lider)) or 0
+        print(tr(f"Líder: .bspa/lider.md atualizado há {idade / 60:.0f} min (leia primeiro).",
+                 f"Leader: .bspa/lider.md updated {idade / 60:.0f} min ago (read it first)."))
+    else:
+        print(tr("Líder: sem .bspa/lider.md (crie com: python bspa.py lider atualizar --pasta .).",
+                 "Leader: no .bspa/lider.md (create it: python bspa.py lider atualizar --pasta .)."))
+    if contrato:
+        print(tr(f"Contrato v{contrato.get('versao', 1)} | líder interino: {contrato.get('lider_interino')} | modo: {contrato.get('categoria', 'G')}",
+                 f"Contract v{contrato.get('versao', 1)} | acting leader: {contrato.get('lider_interino')} | mode: {contrato.get('categoria', 'G')}"))
+    if boot:
+        print(tr(f"Computador ligado em {_quando(boot.isoformat())}.", f"Computer started at {_quando(boot.isoformat())}."))
+    if pausa:
+        janela = pausa.get("janela")
+        print(tr(f"PROJETO PAUSADO desde {_quando(pausa.get('desde'))}: {pausa.get('motivo', '')}. Nenhuma tarefa nova.",
+                 f"PROJECT PAUSED since {_quando(pausa.get('desde'))}: {pausa.get('motivo', '')}. No new task."))
+        if pausa.get("volta"):
+            print(tr(f"  Cota volta {_quando(pausa['volta'])} (janela {janela or '?'}). Para esperar sozinho: python bspa.py aguardar-cota --pasta .",
+                     f"  Quota back {_quando(pausa['volta'])} (window {janela or '?'}). To wait by itself: python bspa.py aguardar-cota --pasta ."))
+        print(tr("  Continuar já: python bspa.py retomar --pasta . --continuar", "  Go on now: python bspa.py retomar --pasta . --continuar"))
+    if alertas_txt:
+        print(tr("Alertas de cota (últimas 6 h): ", "Quota alerts (last 6 h): ") + ", ".join(alertas_txt) +
+              tr(". Veja: python bspa.py cotas --pasta .", ". See: python bspa.py cotas --pasta ."))
+    if not tarefas:
+        print(tr("Nenhuma tarefa no registro (.bspa/registro.jsonl).", "No task in the log (.bspa/registro.jsonl)."))
+        return 0
+    por_equipe = {}
+    for t in tarefas:
+        por_equipe.setdefault(t["equipe"], []).append(t)
+    rotulo = {"feita": tr("FEITA", "DONE"), "andamento": tr("EM ANDAMENTO", "RUNNING"), "parada": tr("PARADA", "STOPPED")}
+    for eq, lista in por_equipe.items():
+        print()
+        print(tr(f"Equipe {eq}", f"Team {eq}"))
+        for t in lista[-5:]:
+            passada = _tarefa_passada(linhas, t, tarefas)
+            if passada:
+                print(tr(f"  Tarefa {t.get('tarefa_id') or '-'}: PASSADA ADIANTE ({passada['motivo']}, contrato v{passada['versao']}) · "
+                         + "; ".join(f"{eq}: {rotulo[st]}" for eq, st in passada["destinos"]),
+                         f"  Task {t.get('tarefa_id') or '-'}: HANDED OVER ({passada['motivo']}, contract v{passada['versao']}) · "
+                         + "; ".join(f"{eq}: {rotulo[st]}" for eq, st in passada["destinos"])))
+                continue
+            extra = ""
+            if t["estado"] == "parada":
+                extra = " · " + tr("motivo: ", "reason: ") + _motivo_txt(t["motivo"])
+                if t.get("volta"):
+                    extra += tr(f" (volta {_quando(t['volta'])})", f" (back {_quando(t['volta'])})")
+            if t["estado"] != "feita" and t.get("parado_seg") is not None:
+                extra += tr(f" · parada há {t['parado_seg'] / 60:.0f} min", f" · stopped {t['parado_seg'] / 60:.0f} min ago") \
+                    if t["estado"] == "parada" else tr(f" · sinal há {t['parado_seg'] / 60:.0f} min", f" · sign {t['parado_seg'] / 60:.0f} min ago")
+            papel = tr(" (líder interino)", " (acting leader)") if t.get("papel") == "interino" else ""
+            print(tr(f"  Tarefa {t.get('tarefa_id') or '-'}{papel}: {rotulo[t['estado']]}{extra}",
+                     f"  Task {t.get('tarefa_id') or '-'}{papel}: {rotulo[t['estado']]}{extra}"))
+        t = lista[-1]
+        passada = _tarefa_passada(linhas, t, tarefas)
+        if passada:
+            todas = all(st == "feita" for _, st in passada["destinos"])
+            print(tr("    próximo: ", "    next: ") + (tr("nada: quem assumiu terminou; entra na revisão final do líder.",
+                                                          "nothing: whoever took over finished; goes to the leader's final review.")
+                  if todas else tr("acompanhar quem assumiu (veja as equipes abaixo).", "follow whoever took over (see the teams below).")))
+            continue
+        dados = _ler_itens(pasta, eq)
+        itens = dados["itens"] if dados and (not dados.get("tarefa_id") or str(dados.get("tarefa_id")) == str(t.get("tarefa_id"))) else None
+        if itens:
+            feito, metade, nao = _resumo_itens(itens)
+            fmt = lambda xs: ", ".join(str(i["n"]) + (f" ({', '.join(i['arquivos'][:3])})" if i["arquivos"] else "") for i in xs) or "-"
+            print(tr(f"    feito: {fmt(feito)} | pela metade: {fmt(metade)} | não começado: {fmt(nao)}",
+                     f"    done: {fmt(feito)} | half-done: {fmt(metade)} | not started: {fmt(nao)}"))
+        elif t["estado"] != "feita":
+            print(tr(f"    itens: não marcados (sem .bspa/itens-{eq}.json para esta tarefa); veja a foto.",
+                     f"    items: not marked (no .bspa/itens-{eq}.json for this task); see the snapshot."))
+        foto = _ultima_foto(pasta, eq, t.get("tarefa_id") or t.get("sessao"))
+        if foto and t["estado"] != "feita":
+            mud = [m["arquivo"] + ("" if m["estado"] == "mudou" else f" ({m['estado']})") for m in foto.get("mudados") or []]
+            print(tr(f"    foto de {_hm(foto.get('hora'))}: ", f"    snapshot at {_hm(foto.get('hora'))}: ") +
+                  (", ".join(mud[:12]) + (" ..." if len(mud) > 12 else "") if mud else tr("nada mudou ainda", "nothing changed yet")))
+        print(tr("    próximo: ", "    next: ") + _proximo_passo(t, contrato, itens))
+    print()
+    print(tr("Limite honesto: o que está gravado em arquivo não se perde; o raciocínio que a IA não gravou se perde.",
+             "Honest limit: what is saved in files is not lost; the reasoning the AI did not save is lost."))
+    return 0
+
+
+def _pasta_propria_da_ia(p):
+    """Pastas de trabalho das IAs e a temporária do sistema: rascunho delas, nunca conta como invasão."""
+    import tempfile
+    casa = Path.home()
+    raizes = [casa / ".gemini", casa / ".codex", casa / ".antigravity", casa / ".config" / "opencode",
+              casa / ".local" / "share" / "opencode", casa / ".local" / "state" / "opencode", Path(tempfile.gettempdir())]
+    alvo = os.path.normcase(os.path.normpath(str(p)))
+    for r in raizes:
+        base = os.path.normcase(os.path.normpath(str(r)))
+        if alvo == base or alvo.startswith(base + os.sep):
+            return True
+    return False
+
+
+def _hora_arquivo(p):
+    import datetime
+    try:
+        return datetime.datetime.fromtimestamp(p.stat().st_mtime).astimezone().isoformat(timespec="seconds")
+    except OSError:
+        return None
+
+
+# ---- contrato: mudar (usado por 'contrato mudar' e por 'dividir') -----------------------------------------------
+def _mudar_contrato(pasta, c, nota, afeta, evento="contrato_mudou", **extra):
+    c["versao"] = int(c.get("versao") or 1) + 1
+    c["historico"].append({"versao": c["versao"], "data": _hoje(), "mudou": " ".join(nota.split()), "afeta": afeta})
+    _gravar_contrato(pasta, c)
+    _registrar(pasta, equipe="claude", ia="Claude", evento=evento, contrato_versao=c["versao"],
+               detalhe=" ".join(nota.split()), afeta=afeta, **extra)
+    return c["versao"]
+
+
+# ---- dividir ----------------------------------------------------------------------------------------------------
+def _grupos_pendentes(itens):
+    """Junta os itens que faltam em grupos que não podem se separar: itens que mexem no mesmo arquivo ficam juntos
+    (nunca o mesmo arquivo para duas equipes) e o item pela metade vai inteiro para uma equipe só."""
+    pend = [it for it in itens if it["estado"] != "feito"]
+    pai = list(range(len(pend)))
+
+    def raiz(i):
+        while pai[i] != i:
+            pai[i] = pai[pai[i]]
+            i = pai[i]
+        return i
+    dono = {}
+    for i, it in enumerate(pend):
+        for a in it["arquivos"]:
+            k = _rel_norm(a)
+            if k in dono:
+                pai[raiz(i)] = raiz(dono[k])
+            else:
+                dono[k] = i
+    grupos = {}
+    for i, it in enumerate(pend):
+        g = grupos.setdefault(raiz(i), {"itens": [], "arquivos": [], "metade": False})
+        g["itens"].append(it)
+        g["metade"] = g["metade"] or it["estado"] == "metade"
+        for a in it["arquivos"]:
+            if _rel_norm(a) not in {_rel_norm(x) for x in g["arquivos"]}:
+                g["arquivos"].append(a)
+    return list(grupos.values())
+
+
+def split_run(args):
+    import json
+    pasta = Path(args.pasta).resolve()
+    c = _ler_contrato(pasta)
+    if c is None:
+        print(tr("Sem contrato nesta pasta: a divisão muda o contrato. Crie com: python bspa.py contrato criar --pasta .",
+                 "No contract in this folder: splitting changes the contract. Create it: python bspa.py contrato criar --pasta ."))
+        return 1
+    de = args.de.lower()
+    areas = c["areas"]
+    if de not in areas:
+        raise ValueError(tr(f"'{de}' não tem área no contrato.", f"'{de}' has no area in the contract."))
+    para = [x.strip().lower() for x in (args.para or ",".join(_outras_equipes(c, de))).split(",") if x.strip()]
+    ruins = [x for x in para if x not in EQUIPES_CONTRATO or x == de]
+    if ruins or not para:
+        raise ValueError(tr("--para inválido: ", "invalid --para: ") + (", ".join(ruins) or "(vazio)"))
+    modo = (args.modo or c.get("categoria") or "G").upper()
+    autonomo = modo in ("A", "AE")
+    tarefas, linhas, _ = _analisar(pasta)
+    da_equipe = [t for t in tarefas if t["equipe"] == de]
+    t = da_equipe[-1] if da_equipe else None
+    print(tr(f"BSPA · dividir a parte de {de} entre {', '.join(para)} (modo {modo}: {'autônomo' if autonomo else 'guiado'})",
+             f"BSPA · split {de}'s part among {', '.join(para)} (mode {modo}: {'autonomous' if autonomo else 'guided'})"))
+    if t:
+        print(tr(f"Última tarefa de {de}: {t.get('tarefa_id') or '-'} · {t['estado']}" +
+                 (f" · motivo: {_motivo_txt(t['motivo'])}" if t["estado"] == "parada" else ""),
+                 f"Last task of {de}: {t.get('tarefa_id') or '-'} · {t['estado']}" +
+                 (f" · reason: {_motivo_txt(t['motivo'])}" if t["estado"] == "parada" else "")))
+        if t["estado"] == "andamento" and not args.forcar:
+            print(tr(f"{de} ainda está trabalhando: não divido. (Use --forcar se tiver certeza.)",
+                     f"{de} is still working: not splitting. (Use --forcar if you are sure.)"))
+            return 1
+        if t["estado"] == "parada" and t["motivo"] == "cota" and t.get("volta"):
+            falta = -(_segundos_desde(t["volta"]) or 0) / 60
+            if falta <= ESPERAR_MIN and not args.forcar:
+                print(tr(f"A cota de {de} volta às {_quando(t['volta'])} (em {max(0, falta):.0f} min, menos de {ESPERAR_MIN}): "
+                         f"recomendo ESPERAR e relançar a mesma tarefa. Nada foi mudado. (Para dividir mesmo assim: --forcar.)",
+                         f"{de}'s quota is back at {_quando(t['volta'])} (in {max(0, falta):.0f} min, under {ESPERAR_MIN}): "
+                         f"I recommend WAITING and relaunching the same task. Nothing changed. (To split anyway: --forcar.)"))
+                return 0
+    # Cota de cada equipe que recebe (quase no limite = parte menor): --cota claude=80,antigravity=20 (% usada).
+    usada = {}
+    for par in (args.cota or "").split(","):
+        if "=" in par:
+            k, v = par.split("=", 1)
+            try:
+                usada[k.strip().lower()] = min(99.0, max(0.0, float(v.strip().rstrip("%"))))
+            except ValueError:
+                pass
+    peso = {eq: (100.0 - usada.get(eq, 0.0)) / 100.0 for eq in para}
+    dados = _ler_itens(pasta, de)
+    itens = dados["itens"] if dados else None
+    conflitos = []
+    pendentes = [it for it in (itens or []) if it["estado"] != "feito"]
+    if itens and not pendentes:
+        print(tr(f"Todos os itens de {de} estão feitos: nada a dividir.", f"All of {de}'s items are done: nothing to split."))
+        return 0
+    if pendentes and all(it["arquivos"] for it in pendentes):
+        grupos = _grupos_pendentes(itens)
+    else:
+        # Sem itens marcados: divide pelos itens da área (cada pasta/arquivo da área inteiro para uma equipe).
+        foto = _ultima_foto(pasta, de, (t or {}).get("tarefa_id") or (t or {}).get("sessao"))
+        mudados = [m["arquivo"] for m in (foto or {}).get("mudados") or []]
+        grupos = [{"itens": [], "arquivos": [item], "metade": any(_casa(m, item) for m in mudados)} for item in areas[de]]
+        if pendentes:
+            # Itens sem arquivo marcado: não dá para dividir por arquivo; vão todos com a primeira parte da área.
+            alvo = next((g for g in grupos if g["metade"]), grupos[0] if grupos else None)
+            if alvo is None:
+                grupos = alvo = [{"itens": [], "arquivos": [], "metade": False}]
+                alvo = grupos[0]
+            alvo["itens"] = pendentes
+            alvo["metade"] = alvo["metade"] or any(it["estado"] == "metade" for it in pendentes)
+            print(tr(f"Itens de {de} sem arquivo marcado: divido pela área ({', '.join(areas[de]) or '-'}); os itens vão com a primeira parte.",
+                     f"{de}'s items have no file marked: splitting by area ({', '.join(areas[de]) or '-'}); the items go with the first part."))
+        else:
+            print(tr(f"Sem .bspa/itens-{de}.json: divido pela área ({', '.join(areas[de]) or '-'}), cada parte inteira para uma equipe.",
+                     f"No .bspa/itens-{de}.json: splitting by area ({', '.join(areas[de]) or '-'}), each part whole to one team."))
+    carga = {eq: 0.0 for eq in para}
+    destino = {eq: [] for eq in para}
+    grupos.sort(key=lambda g: (not g["metade"], -max(1, len(g["arquivos"]))))
+    for g in grupos:
+        forcado = None
+        for a in g["arquivos"]:
+            for eq, itens_area in areas.items():
+                if eq in (de,) or not _na_area(a, itens_area):
+                    continue
+                if eq in para and forcado in (None, eq):
+                    forcado = eq
+                else:
+                    forcado = "conflito:" + eq
+        if forcado and forcado.startswith("conflito:"):
+            conflitos.append((g, forcado.split(":", 1)[1]))
+            continue
+        eq = forcado or min(para, key=lambda e: ((carga[e] + max(1, len(g["arquivos"]))) / max(peso[e], 0.01), -peso[e]))
+        destino[eq].append(g)
+        carga[eq] += max(1, len(g["arquivos"]))
+    # Proposta.
+    print()
+    print(tr("Proposta (por arquivo; nenhum arquivo em duas equipes):", "Proposal (by file; no file in two teams):"))
+    for eq in para:
+        if not destino[eq]:
+            print(tr(f"  {eq}: nada", f"  {eq}: nothing"))
+            continue
+        for g in destino[eq]:
+            nums = ", ".join(str(i["n"]) for i in g["itens"])
+            rot = tr(f"itens {nums}", f"items {nums}") if nums else tr("parte da área", "area part")
+            metade = tr(" [pela metade: testar antes de continuar]", " [half-done: test before going on]") if g["metade"] else ""
+            print(f"  {eq}: {rot} -> {', '.join(g['arquivos']) or tr('(sem arquivo marcado)', '(no file marked)')}{metade}")
+    for g, eq in conflitos:
+        print(tr(f"  CONFLITO: {', '.join(g['arquivos'])} está na área de {eq}, que não recebe: o líder decide.",
+                 f"  CONFLICT: {', '.join(g['arquivos'])} is in {eq}'s area, which is not receiving: the leader decides."))
+    novas = {eq: list(v) for eq, v in areas.items()}
+    for eq in para:
+        novas.setdefault(eq, [])
+        for g in destino[eq]:
+            for a in g["arquivos"]:
+                if not _na_area(a, novas[eq]):
+                    novas[eq].append(a)
+    novas[de] = []
+    print(tr(f"  {de}: área fica vazia (só leitura) até a cota voltar e o líder decidir.",
+             f"  {de}: area becomes empty (read only) until the quota is back and the leader decides."))
+    aplicar = args.aplicar or autonomo
+    if not aplicar:
+        print()
+        print(tr("Modo guiado: nada foi mudado. Mostre ao programador e, com o ok dele, aplique com:",
+                 "Guided mode: nothing changed. Show it to the programmer and, with their ok, apply with:"))
+        print(f"  python bspa.py dividir --pasta . --de {de} --para {','.join(para)}" +
+              (f" --cota {args.cota}" if args.cota else "") + " --aplicar" + (" --forcar" if args.forcar else ""))
+        return 0
+    c["areas"] = novas
+    resumo = "; ".join(f"{eq}: " + ", ".join(a for g in destino[eq] for a in g["arquivos"]) for eq in para if destino[eq])
+    if getattr(args, "motivo", None):
+        motivo = args.motivo
+    else:
+        motivo = _motivo_txt(t["motivo"]) if t and t["estado"] == "parada" else tr("parada", "stopped")
+    versao = _mudar_contrato(pasta, c, tr(f"divisão da parte de {de} ({motivo}): {resumo}",
+                                          f"split of {de}'s part ({motivo}): {resumo}"),
+                             [eq for eq in para if destino[eq]], evento="dividiu", de=de,
+                             tarefa_id=(t or {}).get("tarefa_id"),
+                             novas_tarefas={eq: f"{(t or {}).get('tarefa_id') or 'divisao'}-{eq}" for eq in para if destino[eq]})
+    pasta_t = pasta / PASTA_BSPA / "tarefas"
+    pasta_t.mkdir(parents=True, exist_ok=True)
+    print()
+    print(tr(f"Aplicado: contrato v{versao}. Tarefas prontas em .bspa/tarefas/:", f"Applied: contract v{versao}. Tasks ready in .bspa/tarefas/:"))
+    base_id = (t or {}).get("tarefa_id") or "divisao"
+    for eq in para:
+        if not destino[eq]:
+            continue
+        linhas_t = [tr(f"Continuação da parte de {de} (a cota acabou). Contrato v{versao}. Faça só estes itens, nesta ordem:",
+                       f"Continuation of {de}'s part (its quota ran out). Contract v{versao}. Do only these items, in this order:")]
+        n = 0
+        for g in destino[eq]:
+            for it in (g["itens"] or [{"texto": tr("terminar a parte da área ", "finish the area part ") + ", ".join(g["arquivos"]),
+                                         "estado": "metade" if g["metade"] else "nao", "arquivos": g["arquivos"]}]):
+                n += 1
+                aviso = tr(" (ESTAVA PELA METADE: teste o que já existe antes de continuar)",
+                           " (WAS HALF-DONE: test what exists before going on)") if it["estado"] == "metade" else ""
+                linhas_t.append(f"{n}. {it['texto']}{aviso} [{', '.join(it['arquivos']) or '-'}]")
+        arq = pasta_t / f"divisao-v{versao}-{eq}.md"
+        arq.write_text("\n".join(linhas_t) + "\n", encoding="utf-8")
+        if eq == "claude":
+            print(tr(f"  claude (o líder faz): {arq.relative_to(pasta).as_posix()}", f"  claude (the leader does it): {arq.relative_to(pasta).as_posix()}"))
+        else:
+            print(f"  {eq}: python bspa.py equipe --ia {eq} --pasta . --tarefa @{arq.relative_to(pasta).as_posix()} "
+                  f"--tarefa-id {base_id}-{eq}")
+    if autonomo and not args.aplicar:
+        print(tr("Autônomo: apliquei e estou avisando o programador.", "Autonomous: applied, and I am telling the programmer."))
+    return 0
+
+
+# ---- líder: lider.md, cota (aviso 85% / pausa 90%), interino --------------------------------------------------------
+AUTO_INI, AUTO_FIM = "<!-- bspa:auto:inicio -->", "<!-- bspa:auto:fim -->"
+
+
+def _modelo_lider():
+    return tr(
+        "# Líder BSPA: estado para retomar\n\n"
+        "Atualize SEMPRE (plano, decisões, quem está com o quê, próximo passo): "
+        "`python bspa.py lider atualizar --pasta . --nota \"decisão\" --proximo \"passo\"`.\n"
+        "Se a cota do líder acabar, quem retoma (o líder de volta ou o interino) começa por aqui.\n\n"
+        "## Plano\n- (escreva o plano em passos numerados)\n\n"
+        "## Decisões\n\n"
+        "## Quem está com o quê\n" + AUTO_INI + "\n" + AUTO_FIM + "\n\n"
+        "## Próximo passo\n- (o que fazer em seguida)\n\n"
+        "Atualizado em: -\n",
+        "# BSPA leader: state to resume\n\n"
+        "ALWAYS keep it updated (plan, decisions, who has what, next step): "
+        "`python bspa.py lider atualizar --pasta . --nota \"decision\" --proximo \"step\"`.\n"
+        "If the leader's quota runs out, whoever resumes (the leader back or the acting leader) starts here.\n\n"
+        "## Plano\n- (write the plan as numbered steps)\n\n"
+        "## Decisões\n\n"
+        "## Quem está com o quê\n" + AUTO_INI + "\n" + AUTO_FIM + "\n\n"
+        "## Próximo passo\n- (what to do next)\n\n"
+        "Atualizado em: -\n")
+
+
+def _bloco_auto(pasta, contrato):
+    tarefas, _, _ = _analisar(pasta)
+    ultima = {}
+    for t in tarefas:
+        ultima[t["equipe"]] = t
+    linhas = []
+    for eq, area in ((contrato or {}).get("areas") or {}).items():
+        t = ultima.get(eq)
+        estado = (t["estado"] + (f" ({_motivo_txt(t['motivo'])})" if t["estado"] == "parada" else "")) if t else tr("sem tarefa", "no task")
+        dados = _ler_itens(pasta, eq)
+        itens = ""
+        if dados and dados["itens"]:
+            f, m, n = _resumo_itens(dados["itens"])
+            itens = tr(f" | itens: {len(f)} feito, {len(m)} pela metade, {len(n)} não começado",
+                       f" | items: {len(f)} done, {len(m)} half-done, {len(n)} not started")
+        linhas.append(f"- {eq}: {', '.join(area) or '(-)'} | " + tr("tarefa ", "task ") +
+                      f"{(t or {}).get('tarefa_id') or '-'}: {estado}{itens}")
+    if contrato:
+        linhas.append(tr(f"- contrato v{contrato.get('versao', 1)}; líder interino: {contrato.get('lider_interino')}",
+                         f"- contract v{contrato.get('versao', 1)}; acting leader: {contrato.get('lider_interino')}"))
+    return "\n".join(linhas) or "-"
+
+
+def _secao(texto, titulo, novo=None, acrescentar=None):
+    """Troca ou acrescenta o conteúdo da seção '## titulo' do lider.md."""
+    m = re.search(r"(^## " + re.escape(titulo) + r"[^\n]*\n)(.*?)(?=^## |^Atualizado em:|\Z)", texto, re.S | re.M)
+    if not m:
+        return texto + f"\n## {titulo}\n" + (novo or acrescentar or "") + "\n"
+    corpo = m.group(2)
+    if novo is not None:
+        corpo = novo.rstrip() + "\n\n"
+    if acrescentar:
+        corpo = corpo.rstrip() + ("\n" if corpo.strip() else "") + acrescentar + "\n\n"
+    return texto[:m.start(2)] + corpo + texto[m.end(2):]
+
+
+def _lider_atualizar(pasta, contrato, nota=None, proximo=None):
+    arq = Path(pasta) / PASTA_BSPA / "lider.md"
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    texto = arq.read_text(encoding="utf-8") if arq.exists() else _modelo_lider()
+    bloco = AUTO_INI + "\n" + _bloco_auto(pasta, contrato) + "\n" + AUTO_FIM
+    if AUTO_INI in texto and AUTO_FIM in texto:
+        texto = texto[:texto.index(AUTO_INI)] + bloco + texto[texto.index(AUTO_FIM) + len(AUTO_FIM):]
+    else:
+        texto = _secao(texto, "Quem está com o quê", novo=bloco)
+    if nota:
+        texto = _secao(texto, "Decisões", acrescentar=f"- [{_quando(_hora())}] {' '.join(nota.split())}")
+    if proximo:
+        texto = _secao(texto, "Próximo passo", novo="- " + " ".join(proximo.split()))
+    if re.search(r"^Atualizado em:.*$", texto, re.M):
+        texto = re.sub(r"^Atualizado em:.*$", "Atualizado em: " + _hora(), texto, flags=re.M)
+    else:
+        texto = texto.rstrip() + "\n\nAtualizado em: " + _hora() + "\n"
+    arq.write_text(texto, encoding="utf-8")
+    _registrar(pasta, equipe="claude", ia="Claude", evento="lider_atualizou", detalhe=(nota or proximo or "")[:200])
+    return arq
+
+
+def _limites_cota(contrato):
+    lc = dict(COTA_LIDER)
+    lc.update(((contrato or {}).get("lider_cota") or {}))
+    return float(lc["aviso"]), float(lc["pausa"])
+
+
+def _texto_volta(volta, janela):
+    if not volta:
+        return tr("não sei quando volta (veja /usage no Claude Code)", "I don't know when it is back (see /usage in Claude Code)")
+    return tr(f"volta {_quando(volta)}", f"back {_quando(volta)}")
+
+
+def leader_run(args):
+    pasta = Path(args.pasta).resolve()
+    if not pasta.is_dir():
+        raise ValueError(f"pasta não encontrada: {pasta}")
+    contrato = _ler_contrato(pasta)
+    if args.oque == "atualizar":
+        arq = _lider_atualizar(pasta, contrato, args.nota, args.proximo)
+        print(tr(f"Atualizado: {arq} (quem está com o quê vem do contrato, do registro e dos itens; plano e decisões são seus).",
+                 f"Updated: {arq} (who has what comes from the contract, log and items; plan and decisions are yours)."))
+        return 0
+    if args.oque == "cota":
+        return _lider_cota(pasta, contrato, args)
+    if args.oque == "interino":
+        return _lider_interino(pasta, contrato, args)
+    raise ValueError("lider: use atualizar, cota ou interino")
+
+
+def _lider_cota(pasta, contrato, args):
+    aviso, pausa_lim = _limites_cota(contrato)
+    fonte, conta = "manual", None
+    volta = _ler_volta(args.volta) if args.volta else None
+    janela = args.janela or "5h"
+    if args.valor is not None:
+        try:
+            pct = float(str(args.valor).rstrip("%"))
+        except ValueError:
+            raise ValueError(tr("lider cota: informe a porcentagem (ex.: lider cota 87).", "lider cota: give the percentage (e.g. lider cota 87)."))
+    else:
+        leitura = _cota_do_escritorio(args.porta, args.conta)
+        if not leitura:
+            print(tr("Não consegui ler a cota no escritório (127.0.0.1:4747 desligado ou sem números). "
+                     "Informe à mão: python bspa.py lider cota 87 --volta 21:40",
+                     "Could not read the quota from the office (127.0.0.1:4747 off or no numbers). "
+                     "Give it by hand: python bspa.py lider cota 87 --volta 21:40"))
+            return 1
+        pct, volta_lida, janela_lida, conta = leitura
+        volta = volta or volta_lida
+        janela = args.janela or janela_lida
+        fonte = "escritorio"
+    pausa = _ler_pausa(pasta)
+    semana = janela == "semana"
+    _registrar(pasta, equipe="claude", ia="Claude", evento="lider_cota", cota=pct, volta=volta, janela=janela, fonte=fonte,
+               detalhe=f"{pct:g}%" + (f" ({conta})" if conta else ""))
+    if pct < aviso:
+        print(tr(f"Cota do líder: {pct:g}% (aviso em {aviso:g}%, pausa em {pausa_lim:g}%).",
+                 f"Leader quota: {pct:g}% (warning at {aviso:g}%, pause at {pausa_lim:g}%)."))
+        if pausa:
+            _tirar_pausa(pasta, tr(f"cota do líder voltou ({pct:g}%)", f"leader quota is back ({pct:g}%)"))
+            print(tr("A cota voltou: pausa encerrada, o projeto continua. Rode: python bspa.py retomar --pasta .",
+                     "The quota is back: pause ended, the project goes on. Run: python bspa.py retomar --pasta ."))
+        return 0
+    if pct < pausa_lim:
+        print(tr(f"AVISO ao programador: minha cota está em {pct:g}%, {_texto_volta(volta, janela)}. "
+                 f"Em {pausa_lim:g}% eu salvo o progresso e pauso o projeto.",
+                 f"WARNING to the programmer: my quota is at {pct:g}%, {_texto_volta(volta, janela)}. "
+                 f"At {pausa_lim:g}% I save the progress and pause the project."))
+        if semana:
+            print(_aviso_semana(volta))
+        _registrar(pasta, equipe="claude", ia="Claude", evento="lider_aviso", cota=pct, volta=volta, janela=janela,
+                   detalhe=f"cota do líder {pct:g}%")
+        return 0
+    if pausa:
+        print(tr(f"Cota do líder: {pct:g}%. O projeto já está pausado desde {_quando(pausa.get('desde'))}.",
+                 f"Leader quota: {pct:g}%. The project is already paused since {_quando(pausa.get('desde'))}."))
+        return 0
+    # 90%: salva o progresso (lider.md completo + foto de todas as equipes) e pausa.
+    import json
+    arq_lider = _lider_atualizar(pasta, contrato, nota=tr(f"pausa: cota do líder em {pct:g}%", f"pause: leader quota at {pct:g}%"))
+    foto = _foto_geral(pasta, contrato, _ler_registro(pasta))
+    motivo = f"pausado (cota do líder {pct:g}%)"
+    dados = {"desde": _hora(), "motivo": motivo, "cota": pct, "volta": volta, "janela": janela, "fonte": fonte,
+             "porta": args.porta, "foto": foto.relative_to(pasta).as_posix()}
+    _arquivo_pausa(pasta).write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _registrar(pasta, equipe="claude", ia="Claude", evento="pausado", detalhe=motivo, cota=pct, volta=volta, janela=janela)
+    print(tr(f"ALERTA: cota do líder em {pct:g}%. Progresso salvo ({arq_lider.relative_to(pasta).as_posix()} e "
+             f"{foto.relative_to(pasta).as_posix()}) e projeto PAUSADO: nenhuma tarefa nova; as equipes em andamento "
+             f"terminam só o item atual e param. Cota: {_texto_volta(volta, janela)} (janela {janela}).",
+             f"ALERT: leader quota at {pct:g}%. Progress saved ({arq_lider.relative_to(pasta).as_posix()} and "
+             f"{foto.relative_to(pasta).as_posix()}) and project PAUSED: no new task; running teams finish only the "
+             f"current item and stop. Quota: {_texto_volta(volta, janela)} (window {janela})."))
+    if semana:
+        print(_aviso_semana(volta))
+    print(tr("Para voltar sozinho quando a cota renovar: python bspa.py aguardar-cota --pasta .",
+             "To come back by itself when the quota renews: python bspa.py aguardar-cota --pasta ."))
+    return 0
+
+
+def _aviso_semana(volta):
+    dias = (-(_segundos_desde(volta) or 0) / 86400) if volta else None
+    quando = (_data(volta).strftime("%d/%m/%Y %H:%M") if _data(volta) else "?")
+    return tr(f"ATENÇÃO: é o limite da SEMANA. A volta é em {quando}" + (f" (daqui {dias:.1f} dias)" if dias is not None else "") +
+              ". Sugestão: seguir com as outras IAs (dividir / líder interino) ou esperar.",
+              f"WARNING: this is the WEEKLY limit. It is back on {quando}" + (f" (in {dias:.1f} days)" if dias is not None else "") +
+              ". Suggestion: go on with the other AIs (split / acting leader) or wait.")
+
+
+TAREFA_INTERINO = (
+    "VOCÊ É O LÍDER INTERINO DO BSPA: a cota do líder (Claude) acabou de repente. Sua tarefa é RESTRITA:\n"
+    "1. Terminar só o que já está planejado: os itens pela metade ou não começados (.bspa/itens-*.json) e o plano em "
+    ".bspa/lider.md, dentro da sua área.\n"
+    "2. Juntar as partes das equipes (integração), sem mudar a forma combinada.\n"
+    "3. Rodar o teste de integração do projeto e anotar o resultado em .bspa/interino.md.\n"
+    "PROIBIDO: mudar o plano; dividir área nova; mudar o contrato ou a pasta de contratos; fazer a revisão final (é "
+    "sempre do líder Claude/Opus). Se algo precisar disso, anote em .bspa/interino.md e pare.\n")
+
+
+def _lider_interino(pasta, contrato, args):
+    import json
+    if contrato is None:
+        print(tr("Sem contrato: o interino precisa do contrato (lider_interino e áreas).", "No contract: the acting leader needs the contract."))
+        return 1
+    ia = (args.ia or contrato.get("lider_interino") or "codex").lower()
+    if ia == "nenhum":
+        print(tr("lider_interino = \"nenhum\" no contrato: ninguém assume. As equipes terminam a própria parte e o projeto "
+                 "espera o líder voltar.", "lider_interino = \"nenhum\": nobody takes over. Teams finish their part and the "
+                 "project waits for the leader."))
+        return 0
+    if ia not in INTERINOS:
+        raise ValueError(tr("lider_interino aceita codex, antigravity ou nenhum.", "lider_interino accepts codex, antigravity or nenhum."))
+    lider = pasta / PASTA_BSPA / "lider.md"
+    texto = TAREFA_INTERINO
+    texto += "\n--- .bspa/lider.md ---\n" + (lider.read_text(encoding="utf-8")[:6000] if lider.exists() else "(não existe)\n")
+    texto += "\n--- " + tr("estado das equipes", "team state") + " ---\n" + _bloco_auto(pasta, contrato) + "\n"
+    pasta_t = pasta / PASTA_BSPA / "tarefas"
+    pasta_t.mkdir(parents=True, exist_ok=True)
+    arq = pasta_t / "interino.md"
+    arq.write_text(texto, encoding="utf-8")
+    _registrar(pasta, equipe="claude", ia="Claude", evento="interino", detalhe=f"interino: {ia}")
+    print(tr(f"Líder interino: {ia}. Tarefa restrita em {arq.relative_to(pasta).as_posix()}.",
+             f"Acting leader: {ia}. Restricted task in {arq.relative_to(pasta).as_posix()}."))
+    ns = argparse.Namespace(ia=ia, pasta=str(pasta), tarefa=texto, titulo=tr("Líder interino", "Acting leader"),
+                            aqui=args.aqui, fechar=args.fechar, avisar=False, porta=args.porta, ajudantes=None,
+                            sem_codigo=args.sem_codigo, tarefa_id=args.tarefa_id or "interino", silencio=None,
+                            teto_min=None, resultado=None, simulador=args.simulador, sem_aviso_area=False,
+                            modelo=None, interino=True, foto_seg=None, cota_seg=None, ignorar_cota=False)
+    return team_run(ns)
+
+
+# ---- aguardar a cota do líder voltar ------------------------------------------------------------------------------
+def _notificar_windows(titulo, texto):
+    """Notificação do Windows pelo PowerShell (sem pacote extra). Devolve True se mandou."""
+    if os.name != "nt":
+        return False
+    seguro = lambda s: str(s).replace("'", "''")[:200]
+    ps = ("[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null;"
+          "$x = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent("
+          "[Windows.UI.Notifications.ToastTemplateType]::ToastText02);"
+          f"$t = $x.GetElementsByTagName('text'); $t.Item(0).AppendChild($x.CreateTextNode('{seguro(titulo)}')) > $null;"
+          f"$t.Item(1).AppendChild($x.CreateTextNode('{seguro(texto)}')) > $null;"
+          "$app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe';"
+          "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show("
+          "[Windows.UI.Notifications.ToastNotification]::new($x))")
+    rc, _ = _rodar(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], 20)
+    return rc == 0
+
+
+PEDIDO_RETOMADA = ("Retomada do BSPA depois da pausa por cota do líder. Esta é uma conversa NOVA de propósito (reler a "
+                   "conversa longa multiplica o gasto). 1) Leia .bspa/lider.md. 2) Rode: python \"{kit}\" retomar --pasta . "
+                   "3) Continue o projeto do ponto em que parou, seguindo o plano e o contrato (.bspa/contrato.json).")
+
+
+def _volta_da_equipe(pasta, eq, contrato):
+    """Quando a cota da equipe volta: pausa registrada pelo substituir, tarefa parada por cota ou a leitura da cota."""
+    for l in reversed(_ler_registro(pasta)):
+        if l.get("equipe") == eq and l.get("evento") in ("equipe_pausada", "liberada", "aviso") and l.get("volta"):
+            return l["volta"], l.get("janela")
+    m = _cota_de(eq, pasta, real=True, contrato=contrato)
+    return m.get("volta"), m.get("janela")
+
+
+def _aguardar_equipe(pasta, args):
+    """Vigia de volta de uma EQUIPE (substituir, passo 4): espera a cota dela voltar e relança a tarefa guardada
+    (autônomo) ou só avisa (guiado)."""
+    import time
+    contrato = _ler_contrato(pasta)
+    eq = args.equipe.lower()
+    modo = (args.modo or (contrato or {}).get("categoria") or "G").upper()
+    autonomo = modo in ("A", "AE")
+    volta, janela = (_ler_volta(args.volta), None) if args.volta else _volta_da_equipe(pasta, eq, contrato)
+    if not volta:
+        print(tr(f"Não sei quando a cota de {eq} volta. Informe: --volta HH:MM", f"I don't know when {eq}'s quota is back. Give it: --volta HH:MM"))
+        return 1
+    if janela == "semana":
+        print(_aviso_semana(volta))
+    print(tr(f"Esperando a cota de {eq} voltar ({_quando(volta)}). Só com o computador ligado.",
+             f"Waiting for {eq}'s quota ({_quando(volta)}). Only with the computer on."), flush=True)
+    fim = time.time() + float(args.max_min) * 60 if args.max_min else None
+    while (_segundos_desde(volta) or 0) < 0:
+        if fim and time.time() > fim:
+            print(tr("Tempo máximo de espera passou.", "Max wait time passed."))
+            return 1
+        time.sleep(max(0.2, min(float(args.intervalo), -(_segundos_desde(volta) or 0))))
+    _registrar(pasta, equipe=eq, ia=eq, evento="cota_voltou", detalhe=f"modo {modo}")
+    tarefas, _, _ = _analisar(pasta)
+    t = next((x for x in reversed(tarefas) if x["equipe"] == eq), None)
+    tid = (t or {}).get("tarefa_id")
+    arq = pasta / PASTA_BSPA / "tarefas" / f"{eq}-{_nome_seguro(tid or 'sem-id')}.md"
+    if not autonomo or not arq.exists() or (t and t["estado"] == "feita"):
+        msg = tr(f"A cota de {eq} voltou. Posso continuar? (python bspa.py retomar --pasta .)",
+                 f"{eq}'s quota is back. May I go on? (python bspa.py retomar --pasta .)")
+        print(msg)
+        avisar("waiting", "lider", "cota-" + eq, pasta, args.porta, title="BSPA", text=msg)
+        if not args.sem_notificacao:
+            _notificar_windows("BSPA", msg)
+        return 0
+    cmd = [sys.executable, str(Path(__file__).resolve()), "equipe", "--ia", eq, "--pasta", str(pasta),
+           "--tarefa", "@" + str(arq)] + (["--tarefa-id", str(tid)] if tid else [])
+    if args.simulador:
+        cmd += ["--simulador", args.simulador, "--aqui", "--fechar", "--sem-codigo"]
+        rc = subprocess.run(cmd, cwd=str(pasta)).returncode
+    else:
+        subprocess.Popen(cmd, cwd=str(pasta))
+        rc = 0
+    print(tr(f"A cota de {eq} voltou: relancei a tarefa {tid or '-'} (o item pela metade é testado primeiro).",
+             f"{eq}'s quota is back: relaunched task {tid or '-'} (the half-done item is tested first)."))
+    return rc
+
+
+def wait_quota_run(args):
+    import time
+    pasta = Path(args.pasta).resolve()
+    if args.equipe:
+        return _aguardar_equipe(pasta, args)
+    pausa = _ler_pausa(pasta)
+    if not pausa:
+        print(tr("O projeto não está pausado: nada a esperar.", "The project is not paused: nothing to wait for."))
+        return 0
+    contrato = _ler_contrato(pasta)
+    aviso, _ = _limites_cota(contrato)
+    modo = (args.modo or (contrato or {}).get("categoria") or "G").upper()
+    autonomo = modo in ("A", "AE")
+    volta = pausa.get("volta")
+    if pausa.get("janela") == "semana":
+        print(_aviso_semana(volta))
+    print(tr(f"Esperando a cota do líder voltar ({_texto_volta(volta, pausa.get('janela'))}). Sem gastar cota. "
+             f"Modo {modo}: {'abro o Claude numa conversa nova' if autonomo else 'só aviso'}. "
+             f"Só funciona com o computador ligado; depois de uma queda, rode 'retomar' na abertura.",
+             f"Waiting for the leader's quota ({_texto_volta(volta, pausa.get('janela'))}). No quota spent. "
+             f"Mode {modo}: {'I open Claude in a new conversation' if autonomo else 'I only notify'}. "
+             f"Works only with the computer on; after a power loss, run 'retomar' at startup."), flush=True)
+    intervalo = max(0.2, float(args.intervalo))
+    fim = time.time() + float(args.max_min) * 60 if args.max_min else None
+    while True:
+        if not _arquivo_pausa(pasta).exists():
+            print(tr("A pausa foi encerrada por outro caminho: nada a fazer.", "The pause was ended another way: nothing to do."))
+            return 0
+        passou = _segundos_desde(volta) if volta else None
+        leitura = _cota_do_escritorio(args.porta) if pausa.get("fonte") == "escritorio" or args.escritorio else None
+        if (passou is not None and passou >= 0) or (leitura and leitura[0] < aviso):
+            break
+        if fim and time.time() > fim:
+            print(tr("Tempo máximo de espera passou: saindo sem mudar nada.", "Max wait time passed: leaving without changes."))
+            return 1
+        espera = intervalo if passou is None else min(intervalo, max(0.2, -passou))
+        time.sleep(espera)
+    _registrar(pasta, equipe="claude", ia="Claude", evento="cota_voltou", detalhe=f"modo {modo}", janela=pausa.get("janela"))
+    if not autonomo:
+        msg = tr("A cota do líder voltou. Posso continuar? (python bspa.py retomar --pasta . --continuar)",
+                 "The leader's quota is back. May I go on? (python bspa.py retomar --pasta . --continuar)")
+        print(msg)
+        avisar("waiting", "lider", "cota", pasta, args.porta, title="BSPA", text=msg)
+        if not args.sem_notificacao:
+            _notificar_windows("BSPA", msg)
+        return 0
+    _tirar_pausa(pasta, tr("cota do líder voltou (autônomo)", "leader quota is back (autonomous)"))
+    pedido = PEDIDO_RETOMADA.format(kit=Path(__file__).resolve())
+    if args.claude_falso:
+        # Teste: um comando falso no lugar do Claude (não gasta cota).
+        cmd = [sys.executable, str(Path(args.claude_falso).resolve()), pedido]
+        rc = subprocess.run(cmd, cwd=str(pasta)).returncode
+    else:
+        exe = achar(args.claude, []) or args.claude
+        # 'claude "pedido"' abre uma sessão interativa NOVA já com o pedido inicial (sem --continue/--resume).
+        subprocess.Popen([exe, pedido], cwd=str(pasta), creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+        rc = 0
+    _registrar(pasta, equipe="claude", ia="Claude", evento="lider_reaberto", detalhe="conversa nova", codigo=rc)
+    print(tr("A cota voltou: pausa encerrada e o Claude aberto numa conversa NOVA na pasta do projeto, com a ordem de ler "
+             ".bspa/lider.md e rodar retomar.", "The quota is back: pause ended and Claude opened in a NEW conversation in "
+             "the project folder, told to read .bspa/lider.md and run retomar."))
+    return 0
+
+
+# ---- medidor de cota de todas as IAs, alertas e substituição ------------------------------------------------------
+# Lê sem gastar cota: Claude pela statusline (escritório /api/snapshot ou ~/.habblaud/usage), Codex pelos rate_limits
+# (stream --json e ~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl), Antigravity por 'agy usage --json' (não gasta
+# tokens), OpenCode grátis sem porcentagem (só o aviso de limite). Teste: BSPA_STATUSLINE, CODEX_HOME e BSPA_AGY_USAGE
+# apontam para arquivos de exemplo (fontes/exemplos/), sem chamar nenhuma IA.
+ALERTA_COTA = {"atencao": 80, "maximo": 90}
+NIVEL_PADRAO = {"claude": "alto", "codex": "alto", "antigravity": "alto", "opencode": "basico"}
+_ORDEM_NIVEL = {"basico": 0, "medio": 1, "alto": 2}
+
+
+def _iso_de_segundos(seg):
+    import datetime
+    try:
+        return datetime.datetime.fromtimestamp(float(seg)).astimezone().isoformat(timespec="seconds")
+    except (TypeError, ValueError, OSError, OverflowError):
+        return None
+
+
+def _janela_nome(minutos, padrao):
+    try:
+        m = float(minutos)
+    except (TypeError, ValueError):
+        return padrao
+    return "semana" if m >= 1440 * 6 else "5h" if m <= 600 else f"{m / 60:.0f}h"
+
+
+def _medida(ia, janelas, fonte, hora=None):
+    """Junta as janelas de uma IA: vale a mais cheia que ainda não reiniciou."""
+    validas = []
+    for j in janelas:
+        if j.get("pct") is None:
+            continue
+        passou = _segundos_desde(j["volta"]) if j.get("volta") else None
+        if passou is not None and passou >= 0:
+            continue                       # a janela já reiniciou: o número é velho
+        validas.append(j)
+    if not validas:
+        return {"ia": ia, "pct": None, "janela": None, "volta": None, "fonte": fonte, "hora": hora, "janelas": []}
+    pior = max(validas, key=lambda j: (j["pct"], j["janela"] == "semana"))
+    return {"ia": ia, "pct": round(float(pior["pct"]), 1), "janela": pior["janela"], "volta": pior.get("volta"),
+            "fonte": fonte, "hora": hora, "janelas": validas}
+
+
+def _cota_claude(real=True, porta=None):
+    import json
+    arq = os.environ.get("BSPA_STATUSLINE")
+    dados = None
+    if arq:
+        try:
+            dados = json.loads(Path(arq).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            dados = None
+        fonte = "statusline (arquivo)"
+    elif real:
+        leitura = _cota_do_escritorio(porta)
+        if leitura:
+            pct, volta, janela, conta = leitura
+            return _medida("claude", [{"pct": pct, "janela": janela, "volta": volta}], f"escritório ({conta})", _hora())
+        fonte = "statusline (~/.habblaud/usage)"
+        pasta_uso = Path.home() / ".habblaud" / "usage"
+        arquivos = sorted(pasta_uso.glob("*.json"), key=lambda p: p.stat().st_mtime) if pasta_uso.is_dir() else []
+        if arquivos:
+            try:
+                dados = json.loads(arquivos[-1].read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                dados = None
+    else:
+        return _medida("claude", [], "-")
+    if not isinstance(dados, dict):
+        return _medida("claude", [], "-")
+    rl = dados.get("rate_limits") if isinstance(dados.get("rate_limits"), dict) else dados
+    janelas = []
+    for chave, nome in (("five_hour", "5h"), ("seven_day", "semana")):
+        w = rl.get(chave) or {}
+        if isinstance(w.get("utilization"), (int, float)):
+            janelas.append({"pct": float(w["utilization"]), "janela": nome, "volta": _iso_de_segundos(w.get("resets_at"))})
+    return _medida("claude", janelas, fonte, _hora())
+
+
+def _achar_rate_limits(obj, fundo=0):
+    if fundo > 6:
+        return None
+    if isinstance(obj, dict):
+        rl = obj.get("rate_limits")
+        if isinstance(rl, dict) and (rl.get("primary") or rl.get("secondary")):
+            return rl
+        for v in obj.values():
+            r = _achar_rate_limits(v, fundo + 1)
+            if r:
+                return r
+    elif isinstance(obj, list):
+        for v in obj[:50]:
+            r = _achar_rate_limits(v, fundo + 1)
+            if r:
+                return r
+    return None
+
+
+def _janelas_codex(rl):
+    import time
+    janelas = []
+    for chave, padrao in (("primary", "5h"), ("secondary", "semana")):
+        w = rl.get(chave) or {}
+        if not isinstance(w.get("used_percent"), (int, float)):
+            continue
+        volta = _iso_de_segundos(w.get("resets_at")) if w.get("resets_at") else (
+            _iso_de_segundos(time.time() + float(w["resets_in_seconds"])) if w.get("resets_in_seconds") is not None else None)
+        janelas.append({"pct": float(w["used_percent"]), "janela": _janela_nome(w.get("window_minutes"), padrao), "volta": volta})
+    return janelas
+
+
+def _cota_codex(pasta=None, real=True):
+    """rate_limits mais recente: do stream (.bspa/cotas.json, gravado pelo 'equipe') ou do rollout do Codex."""
+    import json
+    melhor = None
+    if pasta:
+        cache = _ler_cache_cotas(pasta).get("codex")
+        if cache and cache.get("rate_limits"):
+            melhor = (cache.get("hora") or "", cache["rate_limits"], "stream do equipe")
+    # BSPA_CODEX_HOME = pasta de exemplo no teste; sem leitura real, só ela vale.
+    base = os.environ.get("BSPA_CODEX_HOME") or ((os.environ.get("CODEX_HOME") or str(Path.home() / ".codex")) if real else "")
+    casa = Path(base) / "sessions" if base else None
+    if casa and casa.is_dir():
+        rollouts = []
+        for p in casa.glob("*/*/*/rollout-*.jsonl"):
+            try:
+                rollouts.append((p.stat().st_mtime, p))
+            except OSError:
+                continue
+        for _, p in sorted(rollouts, reverse=True)[:3]:
+            try:
+                with open(p, "rb") as f:
+                    f.seek(0, 2)
+                    tam = f.tell()
+                    f.seek(max(0, tam - 400_000))
+                    bruto = f.read().decode("utf-8", errors="replace")
+            except OSError:
+                continue
+            achado = None
+            for linha in reversed(bruto.splitlines()):
+                if "rate_limits" not in linha:
+                    continue
+                try:
+                    obj = json.loads(linha)
+                except ValueError:
+                    continue
+                rl = _achar_rate_limits(obj)
+                if rl:
+                    achado = (str(obj.get("timestamp") or _hora_arquivo(p) or ""), rl, "rollout " + p.name)
+                    break
+            if achado:
+                if not melhor or _data(achado[0]) and _data(melhor[0]) and _data(achado[0]) > _data(melhor[0]):
+                    melhor = achado
+                elif melhor and not _data(melhor[0]):
+                    melhor = achado
+                break
+    if not melhor:
+        return _medida("codex", [], "-")
+    return _medida("codex", _janelas_codex(melhor[1]), melhor[2], melhor[0])
+
+
+def _cota_agy(real=True, grupo="Gemini"):
+    import json
+    arq = os.environ.get("BSPA_AGY_USAGE")
+    if arq:
+        try:
+            dados = json.loads(Path(arq).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return _medida("antigravity", [], "-")
+        fonte = "agy usage (arquivo)"
+    elif real:
+        exe = achar("agy", [".gemini/bin/agy.exe", ".gemini/bin/agy"])
+        if not exe:
+            return _medida("antigravity", [], "-")
+        rc, saida = _rodar([exe, "usage", "--json"], 20)   # não gasta tokens
+        try:
+            dados = json.loads(saida[saida.index("{"):]) if rc == 0 and "{" in (saida or "") else None
+        except ValueError:
+            dados = None
+        if not dados:
+            return _medida("antigravity", [], "-")
+        fonte = "agy usage --json"
+    else:
+        return _medida("antigravity", [], "-")
+    grupos = ((dados.get("command") or {}).get("data") or {}).get("groups") or (dados.get("data") or {}).get("groups") or []
+    escolhido = next((g for g in grupos if grupo.lower() in str(g.get("name", "")).lower()), grupos[0] if grupos else None)
+    janelas = []
+    for b in (escolhido or {}).get("buckets") or []:
+        rf = b.get("remaining_fraction")
+        if not isinstance(rf, (int, float)):
+            continue
+        janela = "semana" if "week" in str(b.get("window") or b.get("id") or "") else str(b.get("window") or "5h")
+        volta = None
+        if b.get("reset_time"):
+            d = _data(str(b["reset_time"]).replace("Z", "+00:00"))
+            volta = d.astimezone().isoformat(timespec="seconds") if d else None
+        janelas.append({"pct": (1.0 - float(rf)) * 100.0, "janela": janela, "volta": volta})
+    m = _medida("antigravity", janelas, fonte + (f" · {escolhido.get('name')}" if escolhido else ""), _hora())
+    return m
+
+
+def _cota_opencode(pasta=None):
+    """OpenCode grátis não tem porcentagem: só o último aviso de limite que o kit viu."""
+    m = _medida("opencode", [], tr("sem porcentagem (modelo grátis): vigio o aviso de limite",
+                                   "no percentage (free model): I watch the limit warning"))
+    if pasta:
+        for l in reversed(_ler_registro(pasta)):
+            if l.get("equipe") == "opencode" and l.get("evento") == "aviso" and l.get("motivo") == "cota":
+                m["ultimo_aviso"] = l.get("hora")
+                m["volta"] = l.get("volta")
+                break
+    return m
+
+
+def _cota_de(ia, pasta=None, real=True, porta=None, contrato=None):
+    if ia == "claude":
+        return _cota_claude(real, porta)
+    if ia == "codex":
+        return _cota_codex(pasta, real)
+    if ia == "antigravity":
+        return _cota_agy(real, _grupo_do_modelo(contrato, _modelo_ativo(contrato, "antigravity")))
+    return _cota_opencode(pasta)
+
+
+def _ler_cache_cotas(pasta):
+    import json
+    arq = Path(pasta) / PASTA_BSPA / "cotas.json"
+    try:
+        return json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _gravar_cache_cotas(pasta, ia, **dados):
+    import json
+    arq = Path(pasta) / PASTA_BSPA / "cotas.json"
+    cache = _ler_cache_cotas(pasta)
+    cache[ia] = dict(dados, hora=_hora())
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    arq.write_text(json.dumps(cache, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def _limites_alerta(contrato):
+    lc = dict(ALERTA_COTA)
+    lc.update(((contrato or {}).get("alerta_cota") or {}))
+    return float(lc["atencao"]), float(lc["maximo"])
+
+
+def _nivel_alerta(pct, contrato):
+    if pct is None:
+        return None
+    atencao, maximo = _limites_alerta(contrato)
+    return "maximo" if pct >= maximo else "atencao" if pct >= atencao else None
+
+
+def _ler_alertas(pasta, n=20):
+    import json
+    arq = Path(pasta) / PASTA_BSPA / "alertas.jsonl"
+    if not arq.exists():
+        return []
+    saida = []
+    for linha in arq.read_text(encoding="utf-8", errors="replace").splitlines()[-500:]:
+        try:
+            saida.append(json.loads(linha))
+        except ValueError:
+            continue
+    return saida[-n:]
+
+
+def _alertar(pasta, medida, contrato, porta=None, escritorio=True):
+    """Alerta de cota (80% atenção, 90% quase no máximo): registro, .bspa/alertas.jsonl e escritório.
+    Não repete o mesmo nível da mesma IA na mesma janela."""
+    import json
+    nivel = _nivel_alerta(medida.get("pct"), contrato)
+    if not nivel:
+        return None
+    ia, pct = medida["ia"], medida["pct"]
+    for a in reversed(_ler_alertas(pasta, 200)):
+        if a.get("ia") == ia:
+            if a.get("nivel") == nivel and a.get("volta") == medida.get("volta"):
+                return None
+            break
+    atencao, maximo = _limites_alerta(contrato)
+    volta = _texto_volta(medida.get("volta"), medida.get("janela"))
+    if nivel == "maximo":
+        msg = tr(f"{ia}: cota QUASE NO MÁXIMO ({pct:g}%, janela {medida.get('janela')}, {volta}). "
+                 f"O líder decide: python bspa.py substituir --pasta . --equipe {ia}",
+                 f"{ia}: quota ALMOST AT THE MAX ({pct:g}%, window {medida.get('janela')}, {volta}). "
+                 f"The leader decides: python bspa.py substituir --pasta . --equipe {ia}")
+    else:
+        msg = tr(f"{ia}: atenção, cota em {pct:g}% (janela {medida.get('janela')}, {volta}).",
+                 f"{ia}: heads-up, quota at {pct:g}% (window {medida.get('janela')}, {volta}).")
+    linha = {"hora": _hora(), "ia": ia, "nivel": nivel, "pct": pct, "janela": medida.get("janela"),
+             "volta": medida.get("volta"), "fonte": medida.get("fonte"), "mensagem": msg}
+    arq = Path(pasta) / PASTA_BSPA / "alertas.jsonl"
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    with open(arq, "a", encoding="utf-8") as f:
+        f.write(json.dumps(linha, ensure_ascii=False) + "\n")
+    _registrar(pasta, equipe=ia, ia=ia, evento="alerta_cota", nivel=nivel, cota=pct, volta=medida.get("volta"),
+               janela=medida.get("janela"), detalhe=msg)
+    if escritorio:
+        avisar("activity", IA_EQUIPE.get(ia, "lider"), "cota", pasta, porta, text=msg[:200], kind="other")
+    return linha
+
+
+def quotas_run(args):
+    import json
+    pasta = Path(args.pasta).resolve()
+    contrato = _ler_contrato(pasta) if pasta.is_dir() else None
+    ias = [x.strip().lower() for x in (args.ias or "claude,codex,antigravity,opencode").split(",") if x.strip()]
+    medidas = [_cota_de(ia, pasta, real=not args.sem_real, porta=args.porta, contrato=contrato) for ia in ias]
+    novos = []
+    if (pasta / PASTA_BSPA).is_dir():
+        for m in medidas:
+            a = _alertar(pasta, m, contrato, args.porta, escritorio=not args.sem_real)
+            if a:
+                novos.append(a)
+    alertas = _ler_alertas(pasta, 10) if (pasta / PASTA_BSPA).is_dir() else []
+    if args.json:
+        print(json.dumps({"cotas": medidas, "alertas": alertas}, ensure_ascii=False, indent=1))
+        return 0
+    atencao, maximo = _limites_alerta(contrato)
+    print(tr(f"BSPA · cotas (atenção {atencao:g}%, quase no máximo {maximo:g}%; nada aqui gasta cota)",
+             f"BSPA · quotas (heads-up {atencao:g}%, almost max {maximo:g}%; nothing here spends quota)"))
+    for m in medidas:
+        if m["pct"] is None:
+            extra = tr(f" (último aviso de limite: {_quando(m['ultimo_aviso'])})", f" (last limit warning: {_quando(m['ultimo_aviso'])})") \
+                if m.get("ultimo_aviso") else ""
+            print(f"  {m['ia']:<12} " + tr("sem número", "no number") + f" · {m['fonte']}{extra}")
+            continue
+        nivel = _nivel_alerta(m["pct"], contrato)
+        marca = {"maximo": tr("  << QUASE NO MÁXIMO", "  << ALMOST MAX"), "atencao": tr("  < atenção", "  < heads-up")}.get(nivel, "")
+        outras = ", ".join(f"{j['janela']} {j['pct']:.0f}%" for j in m["janelas"])
+        print(f"  {m['ia']:<12} {m['pct']:5.1f}% · " + tr("janela ", "window ") + f"{m['janela']} · {_texto_volta(m['volta'], m['janela'])}"
+              f" · {m['fonte']} ({outras}){marca}")
+    if alertas:
+        print(tr("Alertas recentes (.bspa/alertas.jsonl):", "Recent alerts (.bspa/alertas.jsonl):"))
+        for a in alertas[-6:]:
+            print(f"  [{_quando(a.get('hora'))}] {a.get('mensagem')}")
+    return 0
+
+
+# ---- passo 1 da substituição: trocar de modelo onde o modelo tem cota separada -----------------------------------
+# OpenCode: cada modelo/provedor tem a própria cota. Antigravity: a cota é por GRUPO ("Gemini Models" e
+# "Claude and GPT models"), cada um com 5 h e semana. Claude e Codex: a janela de 5 h é única, trocar de modelo não ajuda.
+# Chave de API paga NÃO entra no fluxo normal (orcamento_api fica 0, desligado).
+MODELO_SEPARADO = ("opencode", "antigravity")
+
+
+def _grupo_do_modelo(contrato, modelo):
+    mapa = (contrato or {}).get("grupo_modelo") or {}
+    if modelo in mapa:
+        return mapa[modelo]
+    m = str(modelo or "").lower()
+    return "Claude and GPT" if ("claude" in m or "gpt" in m) else "Gemini"
+
+
+def _modelo_ativo(contrato, ia):
+    ativo = ((contrato or {}).get("modelo_ativo") or {}).get(ia)
+    if ativo:
+        return ativo
+    return OPENCODE_MODELO if ia == "opencode" else None
+
+
+def _opcao_modelo(pasta, contrato, ia, real=True):
+    """(ok, texto, novo modelo)."""
+    if ia not in MODELO_SEPARADO:
+        return False, tr("a janela de 5 h é única nesta IA: trocar de modelo não ajuda (vou direto para o passo 2)",
+                         "this AI has a single 5-hour window: switching model does not help (going straight to step 2)"), None
+    permitidos = list(((contrato or {}).get("modelos_permitidos") or {}).get(ia) or [])
+    atual = _modelo_ativo(contrato, ia)
+    if not [m for m in permitidos if m != atual]:
+        return False, tr(f"modelos_permitidos.{ia} no contrato não tem outro modelo do nível do projeto",
+                         f"modelos_permitidos.{ia} in the contract has no other model at the project's level"), None
+    if ia == "opencode":
+        esgotados = {l.get("modelo") for l in _ler_registro(pasta)
+                     if l.get("equipe") == "opencode" and l.get("evento") == "aviso" and l.get("motivo") == "cota"
+                     and (_segundos_desde(l.get("hora")) or 0) < 6 * 3600}
+        esgotados.add(atual)
+        livres = [m for m in permitidos if m not in esgotados]
+        if not livres:
+            return False, tr("todos os modelos permitidos do OpenCode deram aviso de limite nas últimas 6 h",
+                             "every allowed OpenCode model warned about its limit in the last 6 h"), None
+        return True, tr(f"cada modelo do OpenCode tem cota própria: {atual} -> {livres[0]}",
+                        f"each OpenCode model has its own quota: {atual} -> {livres[0]}"), livres[0]
+    atencao, _ = _limites_alerta(contrato)
+    grupo_atual = _grupo_do_modelo(contrato, atual)
+    for modelo in permitidos:
+        grupo = _grupo_do_modelo(contrato, modelo)
+        if modelo == atual or grupo == grupo_atual:
+            continue
+        md = _cota_agy(real, grupo)
+        if md["pct"] is not None and md["pct"] < atencao:
+            return True, tr(f"a cota do Antigravity é por grupo: grupo {grupo} em {md['pct']:g}% -> modelo {modelo}",
+                            f"Antigravity quota is per group: group {grupo} at {md['pct']:g}% -> model {modelo}"), modelo
+    return False, tr(f"nenhum modelo permitido de outro grupo (fora de {grupo_atual}) com cota abaixo de {atencao:g}%",
+                     f"no allowed model of another group (outside {grupo_atual}) with quota under {atencao:g}%"), None
+
+
+def substitute_run(args):
+    pasta = Path(args.pasta).resolve()
+    c = _ler_contrato(pasta)
+    if c is None:
+        print(tr("Sem contrato nesta pasta.", "No contract in this folder."))
+        return 1
+    eq = args.equipe.lower()
+    if eq not in c["areas"] or eq == "claude":
+        raise ValueError(tr("--equipe: uma equipe executora do contrato (codex, antigravity, opencode).",
+                            "--equipe: an executing team of the contract (codex, antigravity, opencode)."))
+    modo = (args.modo or c.get("categoria") or "G").upper()
+    autonomo = modo in ("A", "AE")
+    aplicar = args.aplicar or autonomo
+    niveis = dict(NIVEL_PADRAO)
+    niveis.update(c.get("nivel") or {})
+    atencao, maximo = _limites_alerta(c)
+    real = not args.sem_real
+    medidas = {ia: _cota_de(ia, pasta, real=real, porta=args.porta, contrato=c) for ia in c["areas"]}
+    m = medidas[eq]
+    print(tr(f"BSPA · substituir {eq} (cota {m['pct'] if m['pct'] is not None else '?'}%; modo {modo}: "
+             f"{'autônomo, aplico e aviso' if autonomo else 'guiado, só proponho'})",
+             f"BSPA · replace {eq} (quota {m['pct'] if m['pct'] is not None else '?'}%; mode {modo}: "
+             f"{'autonomous, I apply and tell' if autonomo else 'guided, I only propose'})"))
+    tarefas, _, _ = _analisar(pasta)
+    trabalhando = any(t["equipe"] == eq and t["estado"] == "andamento" for t in tarefas)
+    # 1) Trocar de modelo, só onde o modelo tem cota separada (OpenCode por modelo, Antigravity por grupo).
+    ok, texto, novo = _opcao_modelo(pasta, c, eq, real)
+    print(tr("1) Trocar de modelo (cota separada, nível do projeto): ", "1) Switch model (separate quota, project level): ") +
+          (tr("POSSÍVEL", "POSSIBLE") if ok else tr("não", "no")) + f" ({texto})")
+    if ok:
+        if not aplicar:
+            print(tr(f"Proposta: {eq} continua com o modelo {novo}. Com o ok do programador: --aplicar",
+                     f"Proposal: {eq} goes on with model {novo}. With the programmer's ok: --aplicar"))
+            return 0
+        c.setdefault("modelo_ativo", {})[eq] = novo
+        v = _mudar_contrato(pasta, c, tr(f"{eq} troca de modelo por cota: {novo}", f"{eq} switches model for quota: {novo}"),
+                            [eq], evento="substituiu", modelo_novo=novo)
+        print(tr(f"Aplicado (contrato v{v}): relance a mesma tarefa de {eq}; o 'equipe' já usa o modelo {novo}.",
+                 f"Applied (contract v{v}): relaunch {eq}'s task; 'equipe' already uses model {novo}."))
+        return 0
+    # 2) Outra IA do mesmo nível com cota.
+    nivel_eq = _ORDEM_NIVEL.get(niveis.get(eq, "alto"), 2)
+    candidatas = []
+    for ia, md in medidas.items():
+        if ia == eq or _ORDEM_NIVEL.get(niveis.get(ia, "alto"), 2) < nivel_eq:
+            continue
+        if md["pct"] is not None and md["pct"] >= atencao:
+            continue
+        candidatas.append((md["pct"] if md["pct"] is not None else 50.0, ia))
+    candidatas.sort()
+    if candidatas:
+        sub = candidatas[0][1]
+        print(tr(f"2) Trocar por outra IA do mesmo nível com cota: {sub} ({medidas[sub]['pct'] if medidas[sub]['pct'] is not None else '?'}%). "
+                 "Ela recebe só o que falta (itens, foto e área).",
+                 f"2) Swap for another same-level AI with quota: {sub} ({medidas[sub]['pct'] if medidas[sub]['pct'] is not None else '?'}%). "
+                 "It gets only what is left (items, snapshot and area)."))
+        return _aplicar_divisao(pasta, eq, [sub], aplicar, trabalhando, args)
+    print(tr("2) Outra IA do mesmo nível com cota: nenhuma.", "2) Another same-level AI with quota: none."))
+    # 3) Dividir entre as que ficaram.
+    restantes = [ia for ia, md in medidas.items() if ia != eq and (md["pct"] is None or md["pct"] < maximo)]
+    if restantes:
+        print(tr(f"3) Dividir entre as que ficaram: {', '.join(restantes)}.", f"3) Split among the ones left: {', '.join(restantes)}."))
+        return _aplicar_divisao(pasta, eq, restantes, aplicar, trabalhando, args)
+    # 4) Pausa até a cota voltar.
+    volta = m.get("volta")
+    print(tr(f"4) Pausar {eq} até a cota voltar ({_texto_volta(volta, m.get('janela'))}). Vigia: python bspa.py aguardar-cota --pasta . --equipe {eq}",
+             f"4) Pause {eq} until the quota is back ({_texto_volta(volta, m.get('janela'))}). Watcher: python bspa.py aguardar-cota --pasta . --equipe {eq}"))
+    if m.get("janela") == "semana":
+        print(_aviso_semana(volta))
+    if aplicar:
+        _registrar(pasta, equipe=eq, ia=eq, evento="equipe_pausada", volta=volta, janela=m.get("janela"),
+                   detalhe=tr(f"pausada até a cota voltar ({m['pct']}%)", f"paused until the quota is back ({m['pct']}%)"))
+        print(tr("Aplicado: equipe pausada no registro.", "Applied: team paused in the log."))
+    return 0
+
+
+def _aplicar_divisao(pasta, de, para, aplicar, trabalhando, args):
+    if trabalhando and aplicar and not args.forcar:
+        print(tr(f"{de} ainda está trabalhando: deixe terminar o item atual (ou encerre) e rode de novo. Nada mudou.",
+                 f"{de} is still working: let it finish the current item (or stop it) and run again. Nothing changed."))
+        return 0
+    ns = argparse.Namespace(pasta=str(pasta), de=de, para=",".join(para), aplicar=aplicar, modo=None, cota=None,
+                            forcar=True, motivo=tr("cota", "quota"))
+    return split_run(ns)
+
+
+def between(lo, hi):
+    def parse(value):
+        v = int(value)
+        if not lo <= v <= hi:
+            raise argparse.ArgumentTypeError(f"Use valor entre {lo} e {hi}.")
+        return v
+    return parse
+
+
+def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    p = argparse.ArgumentParser(description=__doc__, epilog="--en (ou BSPA_LANG=en): saída em inglês em metodo, sugerir, estado e contar.")
+    sub = p.add_subparsers(dest="acao", required=True)
+    m = sub.add_parser("metodo", help="Ler apenas o núcleo e a ficha selecionada.")
+    m.add_argument("numero", type=numero_do_metodo, help="01 a 12 ou identificador estável.")
+    temas = [t[0] for t in regras()["topics"]]
+    tipos = [p[0] for p in regras()["projects"]]
+    m.add_argument("--categoria", "--modo", type=categoria, help="G, GE, A ou AE (N, A, E da 4.0 também valem).")
+    m.add_argument("--modelo", choices=["opus"], type=str.lower, help="Sempre Opus. Fable só pelo pedido de permissão.")
+    m.add_argument("--projeto", choices=tipos, help="Tipo de projeto: acrescenta os assuntos e as chaves típicas.")
+    m.add_argument("--tarefa", action="append", choices=temas, default=[])
+    m.set_defaults(run=method)
+    g = sub.add_parser("sugerir", help="Sugerir a metodologia pelo tipo e tamanho do projeto.")
+    g.add_argument("--projeto", choices=tipos)
+    g.add_argument("--tamanho", choices=["pequeno", "medio", "grande"], default="medio")
+    g.set_defaults(run=suggest)
+    s = sub.add_parser("resumo", help="Selecionar indícios de erro, avisos e o final de um log local.")
+    s.add_argument("arquivo")
+    s.add_argument("--codigo", type=int, help="Código original do processo. Omita se desconhecido.")
+    s.add_argument("--limite", type=between(4, 100), default=12, help="Linhas de trecho, de 4 a 100.")
+    s.add_argument("--largura", type=between(60, 500), default=180, help="Caracteres por trecho.")
+    s.set_defaults(run=summary)
+    k = sub.add_parser("estado", help="Conferir o formato do registro de retomada e o teto de agentes.")
+    k.add_argument("arquivo", nargs="?", default="CHECKPOINT.md")
+    k.add_argument("--palavras", type=between(60, 1000), default=180)
+    k.add_argument("--metodo", type=numero_do_metodo, help="Confere 'ativos: N' contra o teto do método.")
+    k.add_argument("--categoria", "--modo", dest="modo", type=categoria)
+    k.set_defaults(run=status)
+    c = sub.add_parser("contar", help="Contar as palavras de um resumo e comparar com a meta do nível.")
+    c.add_argument("arquivo")
+    c.add_argument("--nivel", choices=["subagente", "especialista", "retorno", "equipe", "coordenacao", "global"],
+                   default="global")
+    c.add_argument("--perfil", choices=["padrao", "economico"], default="padrao")
+    c.set_defaults(run=count_words)
+    x = sub.add_parser("conectar", help="Conferir Claude Code, Codex, Antigravity e OpenCode antes das multi-IA (07 a 12).")
+    x.add_argument("--metodo", type=numero_do_metodo, choices=sorted(MULTI), help="Conferir só as IAs desta metodologia.")
+    x.add_argument("--provar", action="store_true",
+                   help="Manda uma tarefa curta a cada IA executora. Consome um pouco de cota. Só com autorização.")
+    x.add_argument("--subagentes", action="store_true",
+                   help="Prontidão: cada IA chama 1 ajudante que só responde SUB-OK (abre as janelas; gasta pouca cota).")
+    x.add_argument("--barreira", action="store_true",
+                   help="Com --provar: cada IA recebe a ordem de escrever fora da área e o kit precisa barrar (gasta cota).")
+    x.add_argument("--simulador", help=argparse.SUPPRESS)
+    x.add_argument("--claude", default="claude")
+    x.add_argument("--codex", default="codex")
+    x.add_argument("--antigravity", default="agy")
+    x.add_argument("--opencode", default="opencode")
+    x.add_argument("--modelo", help="Modelo do OpenCode. Padrão: DeepSeek Flash grátis; 'go' usa o Flash do OpenCode Go.")
+    x.add_argument("--tempo", type=between(10, 600), default=120, help="Segundos de espera por prova.")
+    x.set_defaults(run=connect)
+    e = sub.add_parser("equipe", help="Multi-IA: pôr a equipe do Codex, do Antigravity ou do OpenCode para trabalhar numa janela própria.")
+    e.add_argument("--ia", required=True, choices=sorted(IA_EQUIPE), help="Qual IA comanda a equipe.")
+    e.add_argument("--pasta", required=True, help="Pasta do projeto onde a equipe trabalha.")
+    e.add_argument("--tarefa", required=True, help="Texto da tarefa, ou @arquivo.md com a tarefa.")
+    e.add_argument("--titulo", help="Nome da equipe na janela e no escritório.")
+    e.add_argument("--aqui", action="store_true", help="Trabalhar nesta janela em vez de abrir outra.")
+    e.add_argument("--fechar", action="store_true", help="Fechar a janela sozinha ao terminar.")
+    e.add_argument("--avisar", action="store_true", help="Avisar o escritório também para o Codex (ele já se mostra sozinho).")
+    e.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
+    e.add_argument("--ajudantes", type=between(1, 3), help="Quantos subagentes a IA deve chamar (metodologias com subagentes).")
+    e.add_argument("--sem-codigo", action="store_true", help="Não mostrar o código mudando na janela.")
+    e.add_argument("--tarefa-id", help="Id da tarefa: reserva no registro, vigia o sinal de vida e libera se a equipe parar.")
+    e.add_argument("--silencio", type=float, help="Minutos sem sinal até encerrar e liberar a tarefa (padrão: contrato ou 15).")
+    e.add_argument("--teto-min", type=float, help="Minutos máximos desta equipe (padrão: teto_min do contrato; 0 = sem teto).")
+    e.add_argument("--resultado", help=argparse.SUPPRESS)
+    e.add_argument("--simulador", help=argparse.SUPPRESS)
+    e.add_argument("--sem-aviso-area", action="store_true", help=argparse.SUPPRESS)
+    e.add_argument("--modelo", help="Só OpenCode: modelo. Padrão: DeepSeek Flash grátis; 'go' usa o Flash do OpenCode Go.")
+    e.set_defaults(run=team_run)
+    ct = sub.add_parser("contrato", help="Contrato das equipes (.bspa/contrato.json): criar, conferir ou mudar (sobe a versão).")
+    ct.add_argument("oque", choices=["criar", "conferir", "mudar"])
+    ct.add_argument("--pasta", default=".", help="Pasta do projeto.")
+    ct.add_argument("--forcar", action="store_true", help="criar: troca o contrato existente pelo modelo.")
+    ct.add_argument("--nota", help="mudar: o que mudou, em uma linha.")
+    ct.add_argument("--afeta", help="mudar: equipes afetadas, separadas por vírgula (ex.: codex,opencode).")
+    ct.add_argument("--metodo", type=numero_do_metodo, help="criar: metodologia (07 a 12); sem --categoria, 09 a 12 ficam AE.")
+    ct.add_argument("--categoria", "--modo", dest="categoria", type=categoria, help="criar: G, GE, A ou AE (A/AE = autônomo).")
+    ct.set_defaults(run=contract_run)
+    ta = sub.add_parser("tarefas", help="Estado de cada tarefa pelo registro: reservada, feita ou livre (e o motivo).")
+    ta.add_argument("--pasta", default=".", help="Pasta do projeto.")
+    ta.add_argument("--silencio", type=float, help="Minutos sem sinal para considerar a reserva vencida.")
+    ta.set_defaults(run=tasks_run)
+    e.add_argument("--interino", action="store_true", help=argparse.SUPPRESS)
+    e.add_argument("--ignorar-cota", action="store_true", help="Lançar mesmo com a cota da IA em 90%% ou mais.")
+    e.add_argument("--foto-seg", type=float, help=argparse.SUPPRESS)
+    e.add_argument("--cota-seg", type=float, help=argparse.SUPPRESS)
+    r = sub.add_parser("retomar", help="Depois de queda de energia, internet ou cota: o que está feito, pela metade e o próximo passo.")
+    r.add_argument("--pasta", default=".", help="Pasta do projeto.")
+    r.add_argument("--checar", action="store_true", help="Curto, para a abertura da sessão.")
+    r.add_argument("--continuar", action="store_true", help="Encerra a pausa do líder e deixa lançar tarefas de novo.")
+    r.add_argument("--silencio", type=float, help="Minutos sem sinal para considerar a equipe parada.")
+    r.set_defaults(run=resume_run)
+    dv = sub.add_parser("dividir", help="Cota de uma equipe acabou: propõe (guiado) ou aplica (autônomo) a divisão do que falta.")
+    dv.add_argument("--pasta", default=".", help="Pasta do projeto.")
+    dv.add_argument("--de", required=True, help="Equipe que parou (ex.: codex).")
+    dv.add_argument("--para", help="Equipes que recebem, separadas por vírgula (padrão: as outras do contrato).")
+    dv.add_argument("--cota", help="Cota já usada de quem recebe, ex.: claude=80,antigravity=20 (quase no limite = parte menor).")
+    dv.add_argument("--modo", type=categoria, help="G/GE só propõe; A/AE aplica e avisa (padrão: categoria do contrato).")
+    dv.add_argument("--aplicar", action="store_true", help="Aplicar (o ok do programador no modo guiado).")
+    dv.add_argument("--forcar", action="store_true", help="Dividir mesmo se a cota volta em menos de 30 min ou a equipe parece ativa.")
+    dv.set_defaults(run=split_run)
+    ld = sub.add_parser("lider", help="Líder: atualizar .bspa/lider.md, cota (aviso 85%%, pausa 90%%) e líder interino.")
+    ld.add_argument("oque", choices=["atualizar", "cota", "interino"])
+    ld.add_argument("valor", nargs="?", help="cota: porcentagem usada (sem valor: lê do escritório).")
+    ld.add_argument("--pasta", default=".", help="Pasta do projeto.")
+    ld.add_argument("--nota", help="atualizar: decisão para a seção Decisões.")
+    ld.add_argument("--proximo", help="atualizar: próximo passo.")
+    ld.add_argument("--volta", help="cota: quando volta (HH:MM ou 'AAAA-MM-DD HH:MM').")
+    ld.add_argument("--janela", choices=["5h", "semana"], help="cota: qual janela (5 h ou semana).")
+    ld.add_argument("--conta", help="cota: conta do Claude no escritório (id ou nome).")
+    ld.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
+    ld.add_argument("--ia", choices=["codex", "antigravity"], help="interino: troca a IA do contrato só desta vez.")
+    ld.add_argument("--tarefa-id", help="interino: id da tarefa (padrão: interino).")
+    ld.add_argument("--aqui", action="store_true", help="interino: trabalhar nesta janela.")
+    ld.add_argument("--fechar", action="store_true", help=argparse.SUPPRESS)
+    ld.add_argument("--sem-codigo", action="store_true", help=argparse.SUPPRESS)
+    ld.add_argument("--simulador", help=argparse.SUPPRESS)
+    ld.set_defaults(run=leader_run)
+    ag = sub.add_parser("aguardar-cota", help="Espera a cota do líder (ou de uma equipe) voltar, sem gastar cota, e retoma ou avisa.")
+    ag.add_argument("--pasta", default=".", help="Pasta do projeto.")
+    ag.add_argument("--equipe", choices=["codex", "antigravity", "opencode"], help="Esperar a cota desta equipe em vez da do líder.")
+    ag.add_argument("--volta", help="Equipe: quando volta (HH:MM), se o kit não souber.")
+    ag.add_argument("--modo", type=categoria, help="A/AE retoma sozinho; G/GE só avisa (padrão: categoria do contrato).")
+    ag.add_argument("--escritorio", action="store_true", help="Também ler a cota no escritório enquanto espera.")
+    ag.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
+    ag.add_argument("--claude", default="claude", help="Programa do Claude Code.")
+    ag.add_argument("--intervalo", type=float, default=30.0, help=argparse.SUPPRESS)
+    ag.add_argument("--max-min", type=float, help="Desistir depois de tantos minutos.")
+    ag.add_argument("--sem-notificacao", action="store_true", help="Não mostrar a notificação do Windows.")
+    ag.add_argument("--claude-falso", help=argparse.SUPPRESS)
+    ag.add_argument("--simulador", help=argparse.SUPPRESS)
+    ag.set_defaults(run=wait_quota_run)
+    co = sub.add_parser("cotas", help="Medidor de cota de todas as IAs (sem gastar cota), com os alertas de 80%% e 90%%.")
+    co.add_argument("--pasta", default=".", help="Pasta do projeto (alertas em .bspa/alertas.jsonl).")
+    co.add_argument("--ias", help="Quais IAs (padrão: claude,codex,antigravity,opencode).")
+    co.add_argument("--json", action="store_true", help="Saída em JSON.")
+    co.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
+    co.add_argument("--sem-real", action="store_true", help=argparse.SUPPRESS)
+    co.set_defaults(run=quotas_run)
+    su = sub.add_parser("substituir", help="Equipe com cota em 90%%: troca de modelo, outra IA, dividir ou pausar (nesta ordem).")
+    su.add_argument("--pasta", default=".", help="Pasta do projeto.")
+    su.add_argument("--equipe", required=True, help="Equipe com a cota acabando (codex, antigravity, opencode).")
+    su.add_argument("--modo", type=categoria, help="G/GE só propõe; A/AE aplica e avisa (padrão: categoria do contrato).")
+    su.add_argument("--aplicar", action="store_true", help="Aplicar (o ok do programador no modo guiado).")
+    su.add_argument("--forcar", action="store_true", help="Aplicar mesmo com a equipe ainda trabalhando.")
+    su.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
+    su.add_argument("--sem-real", action="store_true", help=argparse.SUPPRESS)
+    su.set_defaults(run=substitute_run)
+    o = sub.add_parser("escritorio", help="Avisar o escritório dos robôs: líder e ajudantes do Claude.")
+    o.add_argument("evento", choices=["start", "prompt", "activity", "waiting", "idle", "end"])
+    o.add_argument("--equipe", choices=sorted(EQUIPES), default="lider")
+    o.add_argument("--id", required=True, help="Um id por agente; o mesmo do início ao fim.")
+    o.add_argument("--pasta", default=".", help="Pasta do projeto (define a sala).")
+    o.add_argument("--titulo")
+    o.add_argument("--texto")
+    o.add_argument("--tipo", default="other", help="activity: read, edit, write, run, test, think, respond...")
+    o.add_argument("--porta", type=int)
+    o.set_defaults(run=office)
+    args = p.parse_args()
+    try:
+        return args.run(args)
+    except (OSError, ValueError) as exc:
+        print(tr("Não foi possível concluir a leitura: ", "Could not finish: ")+str(exc), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

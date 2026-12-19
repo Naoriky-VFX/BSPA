@@ -1,0 +1,127 @@
+BSPA FREE PUBLIC LICENSE 1.0 / LICENÇA PÚBLICA LIVRE BSPA 1.0
+
+Copyright (c) 2026 Evandro Tavares (Naoriky) - https://github.com/Naoriky-VFX
+
+This license is written in English and in Portuguese. Both texts have the
+same meaning. If they ever seem to differ, the Portuguese text prevails.
+Esta licença está escrita em inglês e em português. Os dois textos dizem a
+mesma coisa. Se parecerem diferentes, vale o texto em português.
+
+=============================================================================
+ENGLISH
+=============================================================================
+
+"BSPA" means the BSPA methodologies, the kit (scripts, rules, Seletor,
+prompts), the documentation, the illustrations and the office of robots
+published in this repository, and any modified version of them.
+
+1. FREE FOR EVERYONE
+   Anyone, a person or a company, may use, copy, study, modify, translate
+   and share BSPA, for free, for any purpose, including professional work.
+
+2. AI COMPANIES AND TOOLS ARE WELCOME
+   Any company or project that builds AI agents or coding tools (for
+   example Anthropic / Claude, Google / Antigravity, OpenAI / Codex,
+   OpenCode, or any other) may include BSPA in its products, plugins,
+   marketplaces and agents, even as a main or built-in tool, and even in
+   products that have paid plans, as long as rule 4 is respected.
+
+3. WHAT YOU BUILD IS YOURS
+   Software, sites, apps and any other work you create WITH the help of
+   BSPA belong to you. You may sell them freely. This license does not
+   apply to them.
+
+4. BSPA ITSELF CAN NEVER BE SOLD
+   Nobody may charge money for BSPA itself. In particular, it is
+   forbidden to:
+   a) sell, resell or rent BSPA or a modified version of it;
+   b) offer BSPA as a paid product, a paid add-on, a paid extra, a paid
+      plugin, a "premium" feature, or anything that costs more because
+      BSPA is in it;
+   c) lock BSPA, or any part of it, behind a payment, a paid tier or a
+      subscription created to give access to BSPA.
+   Including BSPA at no extra cost inside a product that already has
+   paid plans (rule 2) is allowed: the user pays for the product, never
+   for BSPA.
+
+5. CREDIT
+   Every copy, modified version or integration must keep this license
+   and visibly credit the author: "BSPA, created by Evandro Tavares
+   (Naoriky)", with a link to https://github.com/Naoriky-VFX/BSPA.
+   Modified versions must say that they were changed.
+
+6. SAME LICENSE FOR MODIFIED VERSIONS
+   Modified versions of BSPA that are shared with others must use this
+   same license, so they also stay free.
+
+7. NO WARRANTY
+   BSPA is provided "as is", without warranty of any kind. The author is
+   not liable for any damage that comes from its use.
+
+8. END OF THE PERMISSION
+   Anyone who breaks rule 4 or rule 5 loses the permissions of this
+   license. They come back if the problem is fixed within 30 days after
+   the author's notice.
+
+For anything not covered here, contact the author:
+https://portfolio.programer.site
+
+=============================================================================
+PORTUGUÊS
+=============================================================================
+
+"BSPA" quer dizer as metodologias BSPA, o kit (scripts, regras, Seletor,
+prompts), a documentação, as ilustrações e o escritório dos robôs
+publicados neste repositório, e qualquer versão modificada deles.
+
+1. LIVRE PARA TODOS
+   Qualquer pessoa ou empresa pode usar, copiar, estudar, modificar,
+   traduzir e compartilhar o BSPA, de graça, para qualquer finalidade,
+   inclusive trabalho profissional.
+
+2. EMPRESAS E FERRAMENTAS DE IA SÃO BEM-VINDAS
+   Qualquer empresa ou projeto que faz agentes de IA ou ferramentas de
+   programação (por exemplo Anthropic / Claude, Google / Antigravity,
+   OpenAI / Codex, OpenCode ou qualquer outra) pode colocar o BSPA nos
+   seus produtos, plugins, lojas e agentes, até como ferramenta principal
+   ou já instalada, e até em produtos que têm planos pagos, desde que
+   respeite a regra 4.
+
+3. O QUE VOCÊ CONSTRÓI É SEU
+   Programas, sites, aplicativos e qualquer outro trabalho criado COM a
+   ajuda do BSPA são seus. Você pode vendê-los livremente. Esta licença
+   não vale para eles.
+
+4. O BSPA EM SI NUNCA PODE SER VENDIDO
+   Ninguém pode cobrar dinheiro pelo BSPA em si. Em especial, é proibido:
+   a) vender, revender ou alugar o BSPA ou uma versão modificada dele;
+   b) oferecer o BSPA como produto pago, complemento pago, extra pago,
+      plugin pago, recurso "premium", ou qualquer coisa que custe mais
+      por ter o BSPA;
+   c) trancar o BSPA, ou parte dele, atrás de pagamento, plano pago ou
+      assinatura criada para dar acesso ao BSPA.
+   Incluir o BSPA sem custo extra dentro de um produto que já tem planos
+   pagos (regra 2) é permitido: o usuário paga pelo produto, nunca pelo
+   BSPA.
+
+5. CRÉDITO
+   Toda cópia, versão modificada ou integração deve manter esta licença e
+   dar crédito visível ao autor: "BSPA, criado por Evandro Tavares
+   (Naoriky)", com link para https://github.com/Naoriky-VFX/BSPA.
+   Versões modificadas devem avisar que foram alteradas.
+
+6. MESMA LICENÇA PARA VERSÕES MODIFICADAS
+   Versões modificadas do BSPA compartilhadas com outras pessoas devem
+   usar esta mesma licença, para continuarem livres também.
+
+7. SEM GARANTIA
+   O BSPA é oferecido "como está", sem garantia de nenhum tipo. O autor
+   não responde por danos que venham do seu uso.
+
+8. FIM DA PERMISSÃO
+   Quem desrespeitar a regra 4 ou a regra 5 perde as permissões desta
+   licença. Elas voltam se o problema for corrigido em até 30 dias depois
+   do aviso do autor.
+
+Para qualquer caso que não esteja aqui, fale com o autor:
+https://portfolio.programer.site

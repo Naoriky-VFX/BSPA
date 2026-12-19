@@ -315,7 +315,7 @@ python bspa.py retomar --checar --pasta .                    # when a session op
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | The same instruction in Portuguese. |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Visual Selector, works offline. [Open it online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
 | [`kit/bspa.py`](kit/bspa.py) | Terminal tool: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, tarefas, retomar, dividir, lider, cotas, aguardar-cota and substituir. |
-| [`skills/bspa`](skills/bspa/SKILL.md), [`commands`](commands), [`hooks`](hooks) and [`.claude-plugin`](.claude-plugin) | The Claude Code plugin: `/bspa` with Opus and the startup check of every session. |
+| [`plugin/bspa`](plugin/bspa) | The Claude Code plugin: `/bspa` with Opus and the startup check of every session. Built from `kit` with `python fontes/montar_plugin.py`. |
 | [`kit/README.en.md`](kit/README.en.md) | Quick guide to the kit and every terminal command. |
 | [`kit/NUCLEO.en.md`](kit/NUCLEO.en.md) | Rules shared by all methodologies. |
 | [`kit/CATEGORIAS.en.md`](kit/CATEGORIAS.en.md) | The four categories and the agent limits. |
