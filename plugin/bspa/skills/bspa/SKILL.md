@@ -46,27 +46,52 @@ IAs e cota: Claude NN% · Codex NN% · Antigravity NN% · OpenCode grátis
    Por quê: <o motivo, em uma linha, ligado a este projeto>
 
    Modo: Autônomo e econômico
-   Autônomo: executa o projeto 100%, sem fazer perguntas ao dono do projeto.
-   Econômico: usa scripts locais no trabalho repetitivo para gastar o mínimo de cota.
+   Faz o projeto inteiro sozinho, sem perguntas, gastando o mínimo de cota.
 
 O gasto é uma estimativa: o valor não é exato, é uma margem aproximada.
 No fim eu digo quanto gastou de verdade.
 
 Se preferir outra metodologia:
 
-<bolinha> NN · NOME: <o que faz>. Gasto <nível>
-... (as outras 11, em ordem de número)
+Um agente só
+<bolinha> NN · NOME: <texto fixo>. Gasto <nível>
+Equipe do Claude
+<bolinha> NN · NOME: <texto fixo>. Gasto <nível>
+Várias IAs juntas
+<bolinha> NN · NOME: <texto fixo>. Gasto <nível>
+... (as outras 11, em ordem de número, dentro do seu bloco)
 
-Se preferir outro modo:
+Os modos, explicados:
 
-   Autônomo: executa 100% sem perguntas, mas sem a economia de cota
-   Guiado e econômico: mostra o plano, espera a sua aprovação e gasta o mínimo de cota
-   Guiado: mostra o plano e espera a sua aprovação, sem a economia de cota
+   Autônomo: executa o projeto 100%, sem fazer perguntas ao dono do projeto. Chaves de API ficam para o fim.
+   Econômico: gasta o mínimo de cota. Scripts locais fazem o trabalho repetitivo, com menos agentes ao mesmo tempo.
+   Autônomo e econômico: as duas coisas juntas. Faz tudo sozinho e gastando o mínimo. É o indicado.
+   Guiado: mostra o plano e espera a sua aprovação antes de fazer.
+   Guiado e econômico: mostra o plano, espera a sua aprovação e gasta o mínimo.
 
 Para seguir com a ideal, responda: ok
 Para outra metodologia, responda o número. Exemplo: 08 (continua no modo autônomo e econômico)
 Para outro modo, escreva também o nome de um dos modos da lista acima.
 ```
+
+Texto fixo de cada metodologia (use **exatamente** estas frases, para todo mundo ver a mesma explicação; no bloco da ideal, use a mesma frase):
+
+| Bloco | Nº · Nome | Texto fixo |
+|---|---|---|
+| Um agente só | 01 · BSPA | mostra o plano, você aprova, e ele faz e testa |
+| Um agente só | 02 · BSPA+ | lista cada exigência do projeto e confere uma por uma no fim; você aprova o plano |
+| Um agente só | 03 · BSPA PLUS | planeja, faz e testa sozinho, sem perguntar |
+| Um agente só | 04 · BSPA+ PLUS | confere cada exigência como a 02, mas sozinho, anotando cada etapa |
+| Equipe do Claude | 05 · BSPA-OM PLUS | o Claude monta uma equipe de especialistas (um para o visual, outro para os dados, por exemplo) e um revisa o trabalho do outro |
+| Equipe do Claude | 06 · BSPA-OM PLUS+ | a mesma equipe da 05, com no máximo 3 agentes, para gastar menos |
+| Várias IAs juntas | 07 · MULTI-IA | o Claude lidera e passa as tarefas direto para o Codex e o Antigravity; até 3 agentes |
+| Várias IAs juntas | 08 · MULTI-IA+ | três equipes (Claude, Codex e Antigravity), cada IA com os seus ajudantes; até 9 agentes, 6 no modo econômico |
+| Várias IAs juntas | 09 · DUO | o Claude lidera o Antigravity direto; 2 agentes |
+| Várias IAs juntas | 10 · DUO+ | duas equipes (Claude e Antigravity), cada uma com os seus ajudantes; até 6 agentes, 4 no modo econômico |
+| Várias IAs juntas | 11 · MULTI-IA OC | o Claude lidera o Antigravity e o OpenCode, que é grátis; até 3 agentes |
+| Várias IAs juntas | 12 · MULTI-IA+ OC | três equipes (Claude, Antigravity e OpenCode), cada IA com os seus ajudantes; até 9 agentes, 6 no modo econômico |
+
+Se a pessoa escolher um número com um modo que vira outra metodologia (a 01 autônoma é a 03; a 02 autônoma é a 04; a 05 econômica é a 06), avise em uma linha e siga com a que vale.
 
 Bolinhas (a conversa não tem cor de texto; use estes sinais):
 
@@ -81,7 +106,7 @@ Regras do cardápio:
 - A ideal nunca pode ser ⚪; evite que seja 🔴 se houver outra que resolva.
 - **Nunca mostre siglas de modo (AE, A, GE, G) na tela**: escreva sempre o nome completo (autônomo e econômico, autônomo, guiado e econômico, guiado). As siglas confundem quem está começando; aceite-as se a pessoa usar, e use-as só nos comandos do kit (`--categoria AE`).
 - Entenda a resposta do jeito que vier: "ok", "pode", "08", "a oito", "08 guiado", "quero a 5 com aprovação". Só o número = essa metodologia no modo indicado.
-- O modo indicado é **sempre o autônomo e econômico**, com as duas linhas de explicação (o que é autônomo, o que é econômico). Só indique outro se a pessoa pediu para aprovar o plano ou disse que não quer economizar; nesse caso ele sobe para o bloco da ideal e o autônomo econômico desce para a lista.
+- O modo indicado é **sempre o autônomo e econômico**. O bloco "Os modos, explicados" aparece sempre inteiro, com as cinco linhas. Só indique outro se a pessoa pediu para aprovar o plano ou disse que não quer economizar; nesse caso ele sobe para o bloco da ideal e o autônomo econômico desce para a lista.
 - Se a conexão das multi-IA ainda não foi provada nesta pasta, diga isso em uma linha depois da lista.
 - Se a pessoa já escreveu a metodologia e o modo no pedido, pule o cardápio: confirme em uma linha e comece. Se escreveu só um dos dois, mostre só a parte que falta.
 - "ok" (ou "sim", "pode") = a ideal com o modo indicado. Depois da resposta, **não faça mais perguntas**: comece o trabalho (nos modos guiados, a próxima parada é a aprovação do plano).
@@ -168,27 +193,52 @@ AIs and quota: Claude NN% · Codex NN% · Antigravity NN% · OpenCode free
    Why: <the reason, in one line, tied to this project>
 
    Mode: Autonomous and economy
-   Autonomous: runs the project 100%, without asking the project owner any questions.
-   Economy: uses local scripts for repetitive work to spend as little quota as possible.
+   Builds the whole project on its own, with no questions, spending as little quota as possible.
 
 The spend is an estimate: the figure is not exact, it is an approximate range.
 At the end I will tell you how much was actually spent.
 
 If you prefer another methodology:
 
-<dot> NN · NAME: <what it does>. Spend <level>
-... (the other 11, in number order)
+A single agent
+<dot> NN · NAME: <fixed text>. Spend <level>
+Claude's team
+<dot> NN · NAME: <fixed text>. Spend <level>
+Several AIs together
+<dot> NN · NAME: <fixed text>. Spend <level>
+... (the other 11, in number order, inside their block)
 
-If you prefer another mode:
+The modes, explained:
 
-   Autonomous: runs 100% without questions, but without the quota savings
-   Guided and economy: shows the plan, waits for your approval and spends as little quota as possible
-   Guided: shows the plan and waits for your approval, without the quota savings
+   Autonomous: runs the project 100%, without asking the project owner any questions. API keys are left for the end.
+   Economy: spends as little quota as possible. Local scripts do the repetitive work, with fewer agents at once.
+   Autonomous and economy: both together. Does everything on its own, spending the minimum. This is the suggested one.
+   Guided: shows the plan and waits for your approval before building.
+   Guided and economy: shows the plan, waits for your approval and spends the minimum.
 
 To go with the ideal one, reply: ok
 For another methodology, reply with its number. Example: 08 (it stays in autonomous and economy mode)
 For another mode, also write the name of one of the modes listed above.
 ```
+
+Fixed text for each methodology (use **exactly** these sentences, so everyone sees the same explanation; in the ideal block, use the same sentence):
+
+| Block | No. · Name | Fixed text |
+|---|---|---|
+| A single agent | 01 · BSPA | shows the plan, you approve, then it builds and tests |
+| A single agent | 02 · BSPA+ | lists every project requirement and checks them one by one at the end; you approve the plan |
+| A single agent | 03 · BSPA PLUS | plans, builds and tests on its own, without asking |
+| A single agent | 04 · BSPA+ PLUS | checks every requirement like 02, but on its own, logging each step |
+| Claude's team | 05 · BSPA-OM PLUS | Claude builds a team of specialists (one for the look, another for the data, for example) and they review each other's work |
+| Claude's team | 06 · BSPA-OM PLUS+ | the same team as 05, with at most 3 agents, to spend less |
+| Several AIs together | 07 · MULTI-AI | Claude leads and hands tasks straight to Codex and Antigravity; up to 3 agents |
+| Several AIs together | 08 · MULTI-AI+ | three teams (Claude, Codex and Antigravity), each AI with its own helpers; up to 9 agents, 6 in economy mode |
+| Several AIs together | 09 · DUO | Claude leads Antigravity directly; 2 agents |
+| Several AIs together | 10 · DUO+ | two teams (Claude and Antigravity), each with its own helpers; up to 6 agents, 4 in economy mode |
+| Several AIs together | 11 · MULTI-AI OC | Claude leads Antigravity and OpenCode, which is free; up to 3 agents |
+| Several AIs together | 12 · MULTI-AI+ OC | three teams (Claude, Antigravity and OpenCode), each AI with its own helpers; up to 9 agents, 6 in economy mode |
+
+If the person picks a number with a mode that turns it into another methodology (autonomous 01 is 03; autonomous 02 is 04; economy 05 is 06), say so in one line and go with the one that applies.
 
 Dots (the chat has no text color; use these marks):
 
@@ -203,7 +253,7 @@ Menu rules:
 - The ideal one can never be ⚪; avoid 🔴 if another one does the job.
 - **Never show mode abbreviations (AE, A, GE, G) on screen**: always write the full name (autonomous and economy, autonomous, guided and economy, guided). Abbreviations confuse newcomers; accept them if the person uses them, and use them only in the kit commands (`--categoria AE`).
 - Understand the reply however it comes: "ok", "go", "08", "number eight", "08 guided", "I want 5 with approval". Just the number = that methodology in the suggested mode.
-- The suggested mode is **always autonomous and economy**, with the two explanation lines (what autonomous means, what economy means). Suggest another only if the person asked to approve the plan or said they do not want to save quota; in that case it moves up to the ideal block and autonomous economy moves down to the list.
+- The suggested mode is **always autonomous and economy**. The "The modes, explained" block always appears in full, with its five lines. Suggest another only if the person asked to approve the plan or said they do not want to save quota; in that case it moves up to the ideal block and autonomous economy moves down to the list.
 - If the multi-AI connection has not been proven in this folder yet, say so in one line after the list.
 - If the person already wrote the methodology and the mode in the request, skip the menu: confirm in one line and start. If they wrote only one of the two, show only the missing part.
 - "ok" (or "yes", "go") = the ideal one with the suggested mode. After the reply, **ask no more questions**: start the work (in guided modes, the next stop is the plan approval).
