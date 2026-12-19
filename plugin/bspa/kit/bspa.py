@@ -2819,8 +2819,9 @@ def _lider_atualizar(pasta, contrato, nota=None, proximo=None, plano=None):
     else:
         texto = _secao(texto, "Quem está com o quê", novo=bloco)
     if plano:
-        passos = [re.sub(r"^\s*\d+\s*[.)\-:]\s*", "", x).strip() for x in re.split(r"\s*;\s*|\n", plano)]
-        passos = [" ".join(x.split()) for x in passos if x.strip()]
+        passos = [" ".join(x.split()) for x in re.split(r"\s*;\s*|\n", plano) if x.strip()]
+        # Tira o número que já veio escrito ("1. a", "2) b", "3 c"), só quando ele é o número do próprio passo.
+        passos = [re.sub(rf"^{i}\s*[.)\-:]?\s+", "", x) for i, x in enumerate(passos, 1)]
         if passos:
             texto = _secao(texto, "Plano", novo="\n".join(f"{i}. {x}" for i, x in enumerate(passos, 1)))
     if nota:
