@@ -85,7 +85,7 @@ Você digita `/bspa:bspa` e escreve o que quer criar, com as suas palavras. O l�
 
 A tela abaixo é a resposta real do plugin ao pedido "uma dashboard de bot de IA".
 
-<p align="center"><img src="docs/testes/17-plugin-cardapio.png" alt="VS Code com o Claude Code em Opus mostrando a metodologia ideal para o projeto, as outras onze em três blocos e os modos explicados" width="100%" /></p>
+<p align="center"><img src="docs/testes/17-plugin-metodologias.png" alt="VS Code com o Claude Code em Opus mostrando a metodologia ideal para o projeto, as outras onze em três blocos e os modos explicados" width="100%" /></p>
 
 ### Passo 1 · Prontidão: cada IA chama o seu ajudante
 

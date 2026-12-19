@@ -85,7 +85,7 @@ You type `/bspa:bspa` and describe what you want to build, in your own words. Th
 
 The screen below is the plugin's real answer to the request "a dashboard for an AI bot".
 
-<p align="center"><img src="docs/testes/17-plugin-cardapio.png" alt="VS Code with Claude Code on Opus showing the ideal methodology for the project, the other eleven in three groups and the modes explained" width="100%" /></p>
+<p align="center"><img src="docs/testes/17-plugin-metodologias.png" alt="VS Code with Claude Code on Opus showing the ideal methodology for the project, the other eleven in three groups and the modes explained" width="100%" /></p>
 
 ### Step 1 · Readiness: each AI calls its helper
 
