@@ -2,7 +2,7 @@
 
 **Português** · [English below](#english)
 
-Plugin da **Metodologia BSPA** para o Claude Code. Digite `/bspa` (aparece como `/bspa:bspa`) e o **Opus** conversa com você: pergunta o que vai construir, o tamanho e se quer o modo guiado ou autônomo, confere quais IAs você tem instaladas (Claude Code, Codex, Antigravity, OpenCode) e quanto de cota cada uma ainda tem, sugere a metodologia ideal entre as 12, com o porquê e uma ou duas alternativas, e lidera o trabalho na que você escolher.
+Plugin da **Metodologia BSPA** para o Claude Code. Digite `/bspa:bspa` e o **Opus** conversa com você: pergunta o que vai construir, o tamanho e se quer o modo guiado ou autônomo, confere quais IAs você tem instaladas (Claude Code, Codex, Antigravity, OpenCode) e quanto de cota cada uma ainda tem, sugere a metodologia ideal entre as 12, com o porquê e uma ou duas alternativas, e lidera o trabalho na que você escolher.
 
 ## Instalar
 
@@ -11,6 +11,15 @@ Plugin da **Metodologia BSPA** para o Claude Code. Digite `/bspa` (aparece como 
 ```
 
 Em versões antigas do Claude Code: `/plugin marketplace add Naoriky-VFX/BSPA` e depois `/plugin install bspa@bspa`.
+
+**No VS Code** (ou em qualquer lugar onde o `/plugin` não abrir), instale pelo terminal:
+
+```
+claude plugin marketplace add Naoriky-VFX/BSPA
+claude plugin install bspa@bspa
+```
+
+Depois abra uma conversa nova. O comando aparece como **`/bspa:bspa`**.
 
 ## O que o plugin roda
 
@@ -30,7 +39,7 @@ Licença Pública Livre BSPA 1.0. Crédito: "BSPA, criado por Evandro Tavares (N
 
 ## English
 
-**BSPA Methodology** plugin for Claude Code. Type `/bspa` (it shows up as `/bspa:bspa`) and **Opus** talks with you: it asks what you are building, its size and whether you want guided or autonomous mode, checks which AIs you have installed (Claude Code, Codex, Antigravity, OpenCode) and how much quota each one has left, suggests the right methodology out of 12, with the reason and one or two alternatives, and leads the work on the one you choose.
+**BSPA Methodology** plugin for Claude Code. Type `/bspa:bspa` and **Opus** talks with you: it asks what you are building, its size and whether you want guided or autonomous mode, checks which AIs you have installed (Claude Code, Codex, Antigravity, OpenCode) and how much quota each one has left, suggests the right methodology out of 12, with the reason and one or two alternatives, and leads the work on the one you choose.
 
 ## Install
 
@@ -39,6 +48,15 @@ Licença Pública Livre BSPA 1.0. Crédito: "BSPA, criado por Evandro Tavares (N
 ```
 
 On older Claude Code versions: `/plugin marketplace add Naoriky-VFX/BSPA`, then `/plugin install bspa@bspa`.
+
+**In VS Code** (or anywhere `/plugin` does not open), install from the terminal:
+
+```
+claude plugin marketplace add Naoriky-VFX/BSPA
+claude plugin install bspa@bspa
+```
+
+Then open a new conversation. The command shows up as **`/bspa:bspa`**.
 
 ## What the plugin runs
 

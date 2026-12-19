@@ -245,7 +245,16 @@ No Claude Code (2.1.275 ou mais novo), digite:
 
 Em versões mais antigas: `/plugin marketplace add Naoriky-VFX/BSPA` e depois `/plugin install bspa@bspa`.
 
-Depois é só digitar **`/bspa`** (aparece como `/bspa:bspa`), com ou sem a ideia do projeto. Quem atende é o **Opus**: ele conversa com você, confere sozinho quais IAs você tem instaladas e quanto de cota cada uma ainda tem, sugere a metodologia ideal com o porquê e uma ou duas alternativas, e começa o trabalho na que você escolher.
+**No VS Code** (ou em qualquer lugar onde o `/plugin` não abrir), instale pelo terminal:
+
+```
+claude plugin marketplace add Naoriky-VFX/BSPA
+claude plugin install bspa@bspa
+```
+
+Depois abra uma conversa nova. O comando aparece como **`/bspa:bspa`**.
+
+Depois é só digitar **`/bspa:bspa`**, com ou sem a ideia do projeto. Quem atende é o **Opus**: ele conversa com você, confere sozinho quais IAs você tem instaladas e quanto de cota cada uma ainda tem, sugere a metodologia ideal com o porquê e uma ou duas alternativas, e começa o trabalho na que você escolher.
 
 O plugin também confere o projeto **toda vez que o Claude abre** numa pasta com `.bspa/`: se algo parou no meio (energia, internet, cota), ele diz o quê, por quê e o próximo passo, e avisa se alguma IA passou de 80% da cota. Em qualquer outra pasta ele fica em silêncio e não gasta nada.
 
