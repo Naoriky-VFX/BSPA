@@ -42,7 +42,7 @@ Mostre em uma mensagem só:
    - "falta instalar X" nas que precisam de uma IA que a pessoa não tem (07 e 08: Codex e Antigravity; 09 e 10: Antigravity; 11 e 12: Antigravity e OpenCode);
    - "cota alta" nas que usam uma IA com 80% ou mais;
    - a **estimativa de gasto** de cada uma para este projeto (tabela abaixo).
-4. **Os 4 modos**, uma linha cada, com o indicado marcado com ★: AE (autônomo econômico), A (autônomo), GE (guiado econômico), G (guiado).
+4. **Os 4 modos**, uma linha cada. O indicado é **sempre o AE** (autônomo econômico: faz tudo sozinho e usa scripts locais no trabalho braçal para poupar cota), marcado com ★. Os outros ficam como opção: A (autônomo), GE (guiado econômico), G (guiado). Só indique outro se a pessoa pediu para aprovar o plano ou disse que não quer economizar.
 5. A linha final: "Responda com os dois, por exemplo: 03 AE".
 
 Se a pessoa já escreveu a metodologia e o modo no pedido, pule o cardápio: confirme em uma linha e comece. Se escreveu só um dos dois, mostre só a parte que falta. Depois da resposta, **não faça mais perguntas**: comece o trabalho (nos modos guiados, a próxima parada é a aprovação do plano).
@@ -51,7 +51,7 @@ Se a pessoa já escreveu a metodologia e o modo no pedido, pule o cardápio: con
 
 ### Estimativa de gasto (diga sempre que é estimativa)
 
-Gasto do plano do Claude, por peso do projeto. Use as palavras, não invente porcentagem:
+Gasto do plano do Claude, por peso do projeto. Use as palavras, não invente porcentagem. Diga junto, com estas palavras ou parecidas: **"o valor não é exato, é uma margem aproximada; no fim eu digo quanto gastou de verdade"**.
 
 | Metodologias | leve | médio | pesado | super pesado |
 |---|---|---|---|---|
@@ -124,7 +124,7 @@ Show in a single message:
    - "needs X installed" on those that require an AI the person does not have (07 and 08: Codex and Antigravity; 09 and 10: Antigravity; 11 and 12: Antigravity and OpenCode);
    - "high quota" on those that use an AI at 80% or more;
    - the **spend estimate** of each one for this project (table below).
-4. **The 4 modes**, one line each, with the suggested one marked ★: AE (autonomous economy), A (autonomous), GE (guided economy), G (guided).
+4. **The 4 modes**, one line each. The suggested one is **always AE** (autonomous economy: does everything on its own and uses local scripts for the grunt work to save quota), marked ★. The others stay as options: A (autonomous), GE (guided economy), G (guided). Suggest another only if the person asked to approve the plan or said they do not want to save quota.
 5. The final line: "Reply with both, for example: 03 AE".
 
 If the person already wrote the methodology and the mode in the request, skip the menu: confirm in one line and start. If they wrote only one of the two, show only the missing part. After the reply, **ask no more questions**: start the work (in guided modes, the next stop is the plan approval).
@@ -133,7 +133,7 @@ It is only a suggestion: any methodology works for any project. The person choos
 
 ### Spend estimate (always say it is an estimate)
 
-Spend from the Claude plan, by project weight. Use the words, do not invent percentages:
+Spend from the Claude plan, by project weight. Use the words, do not invent percentages. Say along with it, in these or similar words: **"the figure is not exact, it is an approximate range; at the end I will tell you how much was actually spent"**.
 
 | Methodologies | light | medium | heavy | very heavy |
 |---|---|---|---|---|
