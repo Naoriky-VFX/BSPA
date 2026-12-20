@@ -144,7 +144,7 @@ Ideias que vieram da comunidade (comentários no dev.to) e de uma queda de energ
 Segunda rodada de comentários do dev.to. Foi testado no computador com o simulador de IA e com dados reais (o projeto Neonflix e a leitura real das cotas), sem gastar cota. O teste com as IAs reais vem em seguida.
 
 - **Equipes afetadas obrigatórias.** `contrato mudar` só roda com `--afeta` dizendo quais equipes a mudança atinge; mudança que não atinge ninguém precisa dizer isso de propósito (`--afeta nenhuma`).
-- **Arquivos gerais são do líder.** `package.json`, o CSS global e a configuração ficam na área do líder. `contrato compartilhados` lê os imports, sem gastar cota, e aponta arquivo de uma equipe que o código de outra importa; `--mover` leva para `contratos/` byte a byte e lista quem precisa do caminho novo.
+- **Arquivos gerais são do líder.** `package.json`, o CSS global e a configuração ficam na área do líder. `contrato compartilhados` lê os imports, sem gastar cota, e aponta arquivo de uma equipe que o código de outra importa; `--mover` leva para `contratos/` byte a byte, nunca sobrescreve o que já está lá, faz um commit só com a mudança de pasta num repositório git limpo (5.2.1) e lista quem precisa do caminho novo.
 - **Devolução com o motivo gravado.** Quando a revisão final reprova o trabalho de uma equipe, `devolver` grava o que falhou em `.bspa/devolucoes/`. A equipe reaberta recebe só esse motivo, sem reler a revisão inteira.
 - **Teto de cota por equipe.** `teto_cota` encerra a equipe que gastou mais pontos de cota do que o permitido numa rodada (Codex e Antigravity, que informam a cota).
 - **Prompt de cada rodada.** O texto exato que cada equipe recebeu fica em `.bspa/prompts/`, junto com a IA, o modelo e a versão no registro.

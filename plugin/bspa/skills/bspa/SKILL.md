@@ -151,7 +151,7 @@ Gasto do plano do Claude, por peso do projeto. Use as palavras, não invente por
 - Nunca invente resultado de teste: mostre o que o comando ou o teste mostrou.
 - Nunca mostre chave de API nem senha; elas ficam em `.env`, fora do git.
 - Mudança no meio da obra volta para o líder: `bspa.py contrato mudar --nota "..." --afeta EQUIPES --pasta .` sobe a versão e avisa quem é afetado (`--afeta` é obrigatório; `--afeta nenhuma` se não atinge ninguém).
-- Arquivos gerais que todas as equipes usam (`package.json`, CSS global, configuração, rotas principais) ficam na área do líder no contrato. Antes de soltar as equipes, rode `bspa.py contrato compartilhados --pasta .`: o que uma equipe usa da outra vai para `contratos/` com `--mover --afeta EQUIPES`, sem edição.
+- Arquivos gerais que todas as equipes usam (`package.json`, CSS global, configuração, rotas principais) ficam na área do líder no contrato. Antes de soltar as equipes, rode `bspa.py contrato compartilhados --pasta .`: o que uma equipe usa da outra vai para `contratos/` com `--mover --afeta EQUIPES`, sem edição (num repositório git limpo, ele já faz o commit só da mudança de pasta).
 - Revisão final reprovou o trabalho de uma equipe: `bspa.py devolver --equipe NOME --tarefa-id N --falhou "o que falhou" --teste "comando" --pasta .` e reabra a equipe na mesma tarefa; ela recebe só o motivo.
 - Crédito: "BSPA, criado por Evandro Tavares (Naoriky)". Licença Pública Livre BSPA 1.0.
 
@@ -302,6 +302,6 @@ Spend from the Claude plan, by project weight. Use the words, do not invent perc
 - Never invent a test result: show what the command or test showed.
 - Never show an API key or password; they stay in `.env`, out of git.
 - A change mid-project goes back to the leader: `bspa.py contrato mudar --nota "..." --afeta TEAMS --pasta .` raises the version and tells the affected teams (`--afeta` is required; `--afeta nenhuma` if no team is affected).
-- General files every team uses (`package.json`, global CSS, config, main routes) go in the leader's area in the contract. Before releasing the teams, run `bspa.py contrato compartilhados --pasta .`: what one team uses from another moves to `contratos/` with `--mover --afeta TEAMS`, unedited.
+- General files every team uses (`package.json`, global CSS, config, main routes) go in the leader's area in the contract. Before releasing the teams, run `bspa.py contrato compartilhados --pasta .`: what one team uses from another moves to `contratos/` with `--mover --afeta TEAMS`, unedited (in a clean git repo, it also commits the move alone).
 - The final review failed a team's work: `bspa.py devolver --equipe NAME --tarefa-id N --falhou "what failed" --teste "command" --pasta .` and reopen the team on the same task; it gets only the reason.
 - Credit: "BSPA, created by Evandro Tavares (Naoriky)". BSPA Free Public License 1.0.

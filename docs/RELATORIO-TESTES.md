@@ -111,7 +111,7 @@ Limite honesto: o que está gravado em arquivo não se perde; o raciocínio que 
 
 ## Teste local da 5.2 · sugestões do dev.to (sem IA, sem cota)
 
-Feito em 19/12/2026 com `python fontes/testar_comunidade.py`: o simulador de IA no lugar do Codex, do Antigravity e do OpenCode. Resultado: **23 verificações, todas passaram**, e os testes anteriores (`testar_sugestoes.py` e `testar_recuperacao.py`) continuaram passando.
+Feito em 19/12/2026 com `python fontes/testar_comunidade.py`: o simulador de IA no lugar do Codex, do Antigravity e do OpenCode. Resultado: **23 verificações, todas passaram** (29 depois da 5.2.1, em 20/12/2026), e os testes anteriores (`testar_sugestoes.py` e `testar_recuperacao.py`) continuaram passando.
 
 | O que foi testado | Resultado |
 |---|---|
@@ -120,6 +120,7 @@ Feito em 19/12/2026 com `python fontes/testar_comunidade.py`: o simulador de IA 
 | `teto_cota` encerra a equipe acima do teto e deixa terminar abaixo dele | passou |
 | O prompt de cada rodada fica em `.bspa/prompts/`, apontado no registro | passou |
 | `contrato compartilhados` acha o arquivo importado por outra equipe e move sem edição (hash igual) | passou |
+| 5.2.1: num repositório git limpo, o `--mover` faz um commit só com a mudança de pasta (o git mostra R100, mudança de pasta pura); com alteração pendente não faz commit e avisa; fora do git nada muda (testado com repositórios git de verdade) | passou |
 
 Também rodou com dados reais, ainda sem gastar cota, e isso achou dois defeitos, já corrigidos:
 

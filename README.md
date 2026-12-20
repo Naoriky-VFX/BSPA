@@ -144,7 +144,7 @@ Ideas that came from the community (comments on dev.to) and from a power cut in 
 Second round of dev.to comments. These were tested on the computer with the AI simulator and with real data (the Neonflix project and the real quota readings), without spending quota. The test with the real AIs comes next.
 
 - **Affected teams are required.** `contrato mudar` only runs with `--afeta` naming the teams hit by the change; a change that hits nobody has to say so on purpose (`--afeta nenhuma`).
-- **General files belong to the leader.** `package.json`, the global CSS and config files go in the leader's area. `contrato compartilhados` reads the imports, with no quota, and points out a file of one team that another team's code imports; `--mover` moves it to `contratos/` byte for byte and lists who needs the new path.
+- **General files belong to the leader.** `package.json`, the global CSS and config files go in the leader's area. `contrato compartilhados` reads the imports, with no quota, and points out a file of one team that another team's code imports; `--mover` moves it to `contratos/` byte for byte, never overwrites what is already there, commits the move alone in a clean git repo (5.2.1) and lists who needs the new path.
 - **Return with the reason saved.** When the final review fails a team's work, `devolver` saves what failed in `.bspa/devolucoes/`. The reopened team gets only that reason, without rereading the whole review.
 - **Quota cap per team.** `teto_cota` stops a team that spent more quota points than allowed in one run (Codex and Antigravity, which report their quota).
 - **Each run's prompt.** The exact text each team received is kept in `.bspa/prompts/`, next to the AI, model and version in the log.

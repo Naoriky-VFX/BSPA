@@ -115,7 +115,7 @@ Limite honesto: o que está gravado em arquivo não se perde; o raciocínio que 
 
 ## Local test of 5.2 · dev.to suggestions (no AI, no quota)
 
-Run on 19/12/2026 with `python fontes/testar_comunidade.py`: the AI simulator stands in for Codex, Antigravity and OpenCode. Result: **23 checks, all passed**, and the earlier tests (`testar_sugestoes.py` and `testar_recuperacao.py`) still pass.
+Run on 19/12/2026 with `python fontes/testar_comunidade.py`: the AI simulator stands in for Codex, Antigravity and OpenCode. Result: **23 checks, all passed** (29 after 5.2.1, on 20/12/2026), and the earlier tests (`testar_sugestoes.py` and `testar_recuperacao.py`) still pass.
 
 | What was tested | Result |
 |---|---|
@@ -124,6 +124,7 @@ Run on 19/12/2026 with `python fontes/testar_comunidade.py`: the AI simulator st
 | `teto_cota` stops the team above the cap and lets it finish below it | passed |
 | Each run's prompt is kept in `.bspa/prompts/`, pointed to by the log | passed |
 | `contrato compartilhados` finds the file another team imports and moves it unedited (same hash) | passed |
+| 5.2.1: in a clean git repo, `--mover` commits the move alone (git shows R100, a pure rename); with pending changes it does not commit and warns; outside git nothing changes (tested with real git repos) | passed |
 
 It also ran on real data, still without spending quota, and that found two defects, already fixed:
 

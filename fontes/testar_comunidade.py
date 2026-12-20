@@ -132,10 +132,59 @@ def main():
                 and c["historico"][-1]["afeta"] == ["codex", "antigravity"], c["historico"][-1])
         confere("lista os arquivos que precisam do caminho novo", "frontend/app.js" in out and "backend/server.js" in out, out)
         confere("não editou quem importava", "'../backend/tipos.js'" in (pasta / "frontend" / "app.js").read_text(encoding="utf-8"), "")
+        confere("fora de repositório git: não tenta commit", "Commit" not in out and "commit" not in out, out)
     finally:
         shutil.rmtree(pasta, ignore_errors=True)
+    if shutil.which("git"):
+        testar_commit_da_mudanca()
     print("\nRESULTADO: " + ("tudo passou" if not falhas else f"{len(falhas)} falha(s): " + "; ".join(falhas)))
     return 1 if falhas else 0
+
+
+def _g(pasta, *args):
+    import subprocess
+    r = subprocess.run(["git", *args], cwd=str(pasta), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return r.stdout.strip()
+
+
+def _projeto_git():
+    pasta = projeto()
+    (pasta / "backend" / "tipos.js").write_text("export const Pedido = {id: 0, total: 0};\n", encoding="utf-8")
+    (pasta / "frontend" / "app.js").write_text("import { Pedido } from '../backend/tipos.js';\n", encoding="utf-8")
+    _g(pasta, "init", "-q")
+    _g(pasta, "config", "user.name", "teste")
+    _g(pasta, "config", "user.email", "teste@exemplo.invalid")
+    _g(pasta, "add", "-A")
+    _g(pasta, "commit", "-q", "-m", "inicio")
+    return pasta
+
+
+def testar_commit_da_mudanca():
+    """E10 (20/12): num repositório git limpo, --mover faz um commit só com a mudança de pasta; com alteração pendente, não
+    mistura e só avisa."""
+    print("\n--- E10: commit só com a mudança de pasta ---")
+    pasta = _projeto_git()
+    try:
+        rc, out = rodar("contrato", "compartilhados", "--pasta", pasta, "--mover", "--afeta", "antigravity")
+        log = _g(pasta, "log", "--oneline")
+        mudou = _g(pasta, "show", "--name-status", "-M", "--format=", "HEAD")
+        confere("repositório limpo: faz o commit da mudança de pasta", rc == 0 and len(log.splitlines()) == 2
+                and "bspa: move sem edição" in log and "Commit" in out, out + "\n" + log)
+        confere("o commit traz o arquivo como mudança de pasta sem edição (R100)",
+                "R100\tbackend/tipos.js\tcontratos/backend/tipos.js" in mudou, mudou)
+        confere("o commit não leva edição de código de equipe", "frontend/app.js" not in mudou, mudou)
+        confere("depois do commit não sobra nada pendente na pasta", _g(pasta, "status", "--porcelain") == "", _g(pasta, "status"))
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+    pasta = _projeto_git()
+    try:
+        (pasta / "frontend" / "app.js").write_text("import { Pedido } from '../backend/tipos.js';\n// mexi\n", encoding="utf-8")
+        rc, out = rodar("contrato", "compartilhados", "--pasta", pasta, "--mover", "--afeta", "antigravity")
+        log = _g(pasta, "log", "--oneline")
+        confere("com alteração pendente: move, não faz commit e avisa", rc == 0 and len(log.splitlines()) == 1
+                and "não fiz commit" in out and (pasta / "contratos" / "backend" / "tipos.js").is_file(), out + "\n" + log)
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
 
 
 if __name__ == "__main__":

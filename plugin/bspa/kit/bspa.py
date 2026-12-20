@@ -1659,6 +1659,38 @@ def _mover_sem_editar(pasta, rel, contratos):
     return destino.relative_to(pasta).as_posix()
 
 
+def _git(pasta, *args):
+    """Roda git na pasta. -> (codigo, saida). Sem git instalado -> (127, '')."""
+    import subprocess
+    if not shutil.which("git"):
+        return 127, ""
+    r = subprocess.run(["git", *args], cwd=str(pasta), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return r.returncode, (r.stdout or r.stderr or "").strip()
+
+
+def _git_limpo(pasta):
+    """'limpo' se a pasta está num repositório git sem alteração pendente; 'sujo' se tem; None se não é repositório."""
+    cod, _ = _git(pasta, "rev-parse", "--is-inside-work-tree")
+    if cod != 0:
+        return None
+    cod, saida = _git(pasta, "status", "--porcelain", "--", ".")
+    return "limpo" if cod == 0 and not saida else "sujo"
+
+
+def _commit_so_mudanca(pasta, movidos):
+    """20/12: commit só com a mudança de pasta (sem edição), para o histórico mostrar a 1a mudança real separada.
+    -> hash curto ou '' (não fez)."""
+    nomes = ", ".join(a for a, _ in movidos)
+    cod, saida = _git(pasta, "add", "-A", "--", ".")
+    if cod == 0:
+        cod, saida = _git(pasta, "commit", "-m", "bspa: move sem edição para contratos/: " + nomes, "--", ".")
+    if cod != 0:
+        print(tr("Aviso: não consegui fazer o commit da mudança de pasta (" + saida[:160] + "). Faça à mão, antes de editar.",
+                 "Warning: could not commit the move (" + saida[:160] + "). Commit it by hand, before editing."))
+        return ""
+    return _git(pasta, "rev-parse", "--short", "HEAD")[1]
+
+
 def _compartilhados(pasta, c, args):
     achados = _achar_compartilhados(pasta, c)
     contratos = c.get("contratos") or "contratos/"
@@ -1694,6 +1726,7 @@ def _compartilhados(pasta, c, args):
     if ativas:
         raise ValueError(tr("há equipe trabalhando agora (tarefas reservadas): mova com as equipes paradas.",
                             "a team is working right now (reserved tasks): move with the teams stopped."))
+    git_antes = _git_limpo(pasta)      # 20/12: limpo -> commit só com a mudança de pasta; sujo -> não mistura, só avisa
     movidos = []
     for a in alvos:
         novo = _mover_sem_editar(pasta, a, contratos)
@@ -1706,6 +1739,16 @@ def _compartilhados(pasta, c, args):
     _mudar_contrato(pasta, c, nota, afeta)
     print(tr(f"Movidos {len(movidos)} arquivo(s), conteúdo idêntico (hash conferido). Contrato na versão {c['versao']}.",
              f"Moved {len(movidos)} file(s), identical content (hash checked). Contract at version {c['versao']}."))
+    if git_antes == "limpo":
+        h = _commit_so_mudanca(pasta, movidos)
+        if h:
+            print(tr(f"Commit {h}: só a mudança de pasta, sem edição. A próxima mudança nesses arquivos já aparece como mudança real.",
+                     f"Commit {h}: only the move, no edits. The next change to these files shows up as a real change."))
+    elif git_antes == "sujo":
+        print(tr("Havia outras alterações pendentes no git: não fiz commit para não misturar. Faça um commit só com a mudança "
+                 "de pasta antes de editar esses arquivos.",
+                 "There were other pending changes in git: no commit, so nothing gets mixed. Commit the move alone "
+                 "before editing these files."))
     refs = sorted({f for a, _ in movidos for fs in list((achados.get(a) or {}).get("usam", {}).values())
                    + [(achados.get(a) or {}).get("proprios", [])] for f in fs})
     if refs:

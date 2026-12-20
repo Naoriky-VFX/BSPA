@@ -177,7 +177,7 @@ The command names are in Portuguese. Here is what each one means:
 | `contar` | count | Compares a summary with the word target of its level |
 | `conectar` | connect | Finds Codex and Antigravity; `--provar` (prove) sends each one a short task; `--barreira` (barrier) tests the write lock |
 | `contrato criar` / `contrato conferir` / `contrato mudar` | contract create / check / change | Creates `.bspa/contrato.json` and `contratos/`; shows version and history, checks areas and writes outside them; bumps the version and logs the change (`--afeta` required, `nenhuma` on purpose) |
-| `contrato compartilhados` | contract shared files | Points out a file of one team used by another team's code (no quota); `--mover --afeta` moves it to `contratos/` unedited |
+| `contrato compartilhados` | contract shared files | Points out a file of one team used by another team's code (no quota); `--mover --afeta` moves it to `contratos/` unedited and, in a clean git repo, commits the move alone |
 | `devolver` | return | The final review failed a team's work: saves what failed in `.bspa/devolucoes/`; the reopened task gets only that reason |
 | `equipe` | team | Opens an AI team with a task, with write lock, watchdog, time limit and quota cap (`--tarefa-id`, `--silencio`, `--teto-min`, `--teto-cota`); keeps each run's prompt in `.bspa/prompts/` |
 | `tarefas` | tasks | Shows the state of each task from `.bspa/registro.jsonl` |
