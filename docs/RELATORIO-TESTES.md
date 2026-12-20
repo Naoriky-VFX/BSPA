@@ -159,6 +159,7 @@ Pesquisa feita em 18/12/2026, com base no que cada projeto mostra publicamente. 
 - A cota do teste 5 foi **simulada** (comando de troca + processo encerrado), não esgotada de verdade.
 - Os tempos medidos são do registro do kit; o gasto de cota de cada IA não foi medido nos testes 5 e 6.
 - A comparação se baseia no que cada projeto mostra publicamente em 18/12/2026.
+- As correções da 5.2.2 (C1 a C6) também foram testadas só no computador (`python fontes/testar_correcoes.py`, 21 verificações, todas passaram; contra o código anterior o teste da trava falha, o que confirma a falha). A busca do Codex e a abertura do terminal no Mac e no Linux foram testadas simulando esses sistemas no Windows.
 - As melhorias da 5.2 foram testadas só no computador (simulador e dados reais, sem gastar cota), ainda não com as IAs reais.
 
 ---

@@ -110,7 +110,7 @@ Each team then opens with a task id:
 python bspa.py equipe --ia codex --pasta . --tarefa @task.md --tarefa-id 3
 ```
 
-- **Write lock:** an edit outside the team's area, or in `contratos/`, is undone at once and logged. Writes made by terminal commands are caught by comparing the files at the end.
+- **Write lock:** an edit outside the team's area, or in `contratos/`, is undone at once and logged. Writes made by terminal commands are caught by comparing the files at the end; in the area of another team that is not running, they are undone too.
 - **Watchdog:** a team that goes silent for longer than the limit, or crashes, is stopped and its task is freed.
 - **Time limit:** `--teto-min` stops a team that runs over time. Claude decides the rest.
 - **Log:** everything goes to `.bspa/registro.jsonl`, which only appends lines. `python bspa.py tarefas --pasta .` shows which tasks are reserved, done or free.
@@ -205,4 +205,4 @@ BSPA is designed around Claude Code with Opus as the leader and final reviewer. 
 No. It never switches the model, installs plugins on its own, creates accounts, buys credits or publishes anything without your permission.
 
 **Can I use BSPA at my company?**
-For personal, study and non-profit use, yes, with credit. Commercial use needs written permission from the author. See [LICENSE](../LICENSE).
+Yes. BSPA is free for everyone, people and companies, including professional work, and what you build with it is yours (you may sell it). The one thing nobody may do is sell BSPA itself. See [LICENSE](../LICENSE).

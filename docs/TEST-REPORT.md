@@ -163,6 +163,7 @@ Research done on December 18, 2026, based on what each project shows publicly. S
 - The quota in test 5 was **simulated** (replace command + process ended), not actually exhausted.
 - Times come from the kit's log; each AI's quota use was not measured in tests 5 and 6.
 - The comparison is based on what each project shows publicly on December 18, 2026.
+- The 5.2.2 fixes (C1 to C6) were also tested only on the computer (`python fontes/testar_correcoes.py`, 21 checks, all passed; against the previous code the write-lock test fails, which confirms the bug). Finding Codex and opening the terminal on Mac and Linux were tested by simulating those systems on Windows.
 - The 5.2 improvements were tested only on the computer (simulator and real data, no quota spent), not with the real AIs yet.
 
 ---

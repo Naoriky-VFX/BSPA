@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parent
 HEADERS = ("Objetivo", "Método e modo", "Limites", "Critérios", "Estado e versão",
@@ -409,6 +410,12 @@ def _rodar(cmd, timeout):
         return None, str(exc)
 
 
+# 20/12 (C2): o mesmo lugar de busca no conectar e na equipe (antes a equipe só procurava o .exe do Windows).
+CODEX_LUGARES = [".vscode/extensions/openai.chatgpt-*/bin/windows-x86_64/codex.exe",
+                 ".vscode/extensions/openai.chatgpt-*/bin/*/codex"]
+AGY_LUGARES = [".gemini/bin/agy.exe", ".gemini/bin/agy"]
+
+
 def achar(nome, extras):
     """Procura o programa no PATH e depois nos lugares conhecidos de instalação."""
     caminho = shutil.which(nome)
@@ -419,6 +426,42 @@ def achar(nome, extras):
         if achados:
             return str(achados[-1])
     return None
+
+
+AGY_ANEXO = ".bspa-tarefa-agy.md"
+AGY_MAX_TEXTO = 8000      # acima disso a tarefa vai num arquivo: o Windows aceita ~32 mil caracteres por comando
+
+
+def _pedido_agy(pasta, tarefa):
+    """20/12 (C3): o Antigravity só recebe a tarefa como texto do comando (-p). Tarefa normal vai igual a antes (o jeito
+    testado com a IA real); tarefa grande vai em .bspa-tarefa-agy.md e o -p leva só a ordem de ler o arquivo."""
+    if len(tarefa) <= AGY_MAX_TEXTO:
+        return tarefa
+    (Path(pasta) / AGY_ANEXO).write_text(tarefa, encoding="utf-8")
+    return tr(f"Leia o arquivo {AGY_ANEXO} na pasta do projeto e siga exatamente as instruções dele (é a sua tarefa completa).",
+              f"Read the file {AGY_ANEXO} in the project folder and follow its instructions exactly (it is your full task).")
+
+
+def _abrir_terminal(cmd, pasta):
+    """20/12 (C5): abre o comando numa janela de terminal nova. Windows: console novo (como antes). Mac: Terminal.
+    Linux: o terminal que existir. Sem nenhum: mostra o comando para rodar à mão. -> True se abriu."""
+    import shlex
+    pasta = str(pasta)
+    if os.name == "nt":
+        subprocess.Popen(cmd, cwd=pasta, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+        return True
+    linha = "cd " + shlex.quote(pasta) + " && " + " ".join(shlex.quote(str(c)) for c in cmd)
+    if sys.platform == "darwin" and shutil.which("osascript"):
+        alvo = linha.replace("\\", "\\\\").replace('"', '\\"')
+        subprocess.Popen(["osascript", "-e", f'tell application "Terminal" to do script "{alvo}"'])
+        return True
+    for term, args_t in (("x-terminal-emulator", ["-e"]), ("gnome-terminal", ["--"]), ("konsole", ["-e"]),
+                         ("xfce4-terminal", ["-x"]), ("xterm", ["-e"])):
+        if shutil.which(term):
+            subprocess.Popen([term, *args_t, "sh", "-c", linha], cwd=pasta)
+            return True
+    print(tr("Não achei um terminal para abrir. Rode à mão: ", "No terminal found to open. Run it by hand: ") + linha)
+    return False
 
 
 def connect(args):
@@ -435,9 +478,8 @@ def connect(args):
         # Só para o teste local (fontes/testar_sugestoes.py): a barreira roda com o simulador, sem IA real.
         return 0 if _provar_barreira(quer, args) else 1
     local = os.environ.get("LOCALAPPDATA", "")
-    codex = achar(args.codex, [".vscode/extensions/openai.chatgpt-*/bin/windows-x86_64/codex.exe",
-                               ".vscode/extensions/openai.chatgpt-*/bin/*/codex"])
-    agy = achar(args.antigravity, [".gemini/bin/agy.exe", ".gemini/bin/agy"]) or achar("antigravity-ide", [
+    codex = achar(args.codex, CODEX_LUGARES)
+    agy = achar(args.antigravity, AGY_LUGARES) or achar("antigravity-ide", [
         str(Path(local) / "Programs" / "Antigravity IDE" / "bin" / "antigravity-ide.cmd")] if local else [])
     claude = achar(args.claude, [])
     opencode = achar(args.opencode, [])
@@ -953,7 +995,7 @@ def team_run(args):
         traduzir = {"codex": _evento_codex, "opencode": _evento_opencode}.get(args.ia) or _LeitorAgy()
         modelo = "simulador"
     elif args.ia == "codex":
-        exe = achar("codex", [".vscode/extensions/openai.chatgpt-*/bin/windows-x86_64/codex.exe"])
+        exe = achar("codex", CODEX_LUGARES)
         # "-" = tarefa pela entrada padrão: o codex.cmd do Windows corta o texto na primeira quebra de linha.
         cmd = [exe, "exec", "--json", "--skip-git-repo-check", "--approve-for-me", "-C", str(pasta), "-"]
         traduzir = _evento_codex
@@ -969,8 +1011,8 @@ def team_run(args):
         traduzir = _evento_opencode
         modelo = modelo_opencode(args.modelo)
     else:
-        exe = achar("agy", [".gemini/bin/agy.exe", ".gemini/bin/agy"])
-        cmd = [exe, "-p", tarefa, "--output-format", "stream-json", "--mode", "accept-edits",
+        exe = achar("agy", AGY_LUGARES)
+        cmd = [exe, "-p", _pedido_agy(pasta, tarefa), "--output-format", "stream-json", "--mode", "accept-edits",
                "--dangerously-skip-permissions"]
         modelo_agy = args.modelo or _modelo_ativo(contrato, "antigravity")
         if modelo_agy:
@@ -1213,6 +1255,8 @@ def team_run(args):
         avisar("end", equipe, sessao, pasta, args.porta)
     if args.ia == "opencode":
         (pasta / ".bspa-tarefa-opencode.md").unlink(missing_ok=True)
+    if args.ia == "antigravity":
+        (pasta / AGY_ANEXO).unlink(missing_ok=True)
     if trava:
         trava.reforcar()
         # Arquivos na área de outra equipe que rodou ao mesmo tempo podem ser dela: não entram na conta.
@@ -1231,6 +1275,11 @@ def team_run(args):
         if fora:
             _linha("erro", "!", "Mudou fora da área sem passar pela trava (comando de terminal?): " + ", ".join(fora[:20]))
             registrar("fora_da_area", ", ".join(fora[:50]))
+            voltou = trava.restaurar_de_outras(fora)
+            if voltou:
+                _linha("erro", "!", tr("Desfeito (área de outra equipe): ", "Undone (another team's area): ")
+                       + ", ".join(f"{a} ({o})" for a, o in voltou[:20]))
+                registrar("desfeito_fora", ", ".join(f"{a} ({o})" for a, o in voltou[:50]))
     fotos.gravar(final=True)
     minutos = (time.time() - inicio) / 60
     if motivo_fim == "pausa":
@@ -1269,7 +1318,7 @@ PASTA_BSPA = ".bspa"
 SILENCIO_PADRAO = 15.0
 EQUIPES_CONTRATO = ("claude", "codex", "antigravity", "opencode")
 SEM_AFETADAS = {"nenhuma", "nenhum", "none"}   # contrato mudar --afeta nenhuma: mudança que não atinge equipe nenhuma
-INTERNOS = (".bspa/registro.jsonl", ".bspa-tarefa-opencode.md")   # o próprio kit escreve; a trava não restaura
+INTERNOS = (".bspa/registro.jsonl", ".bspa-tarefa-opencode.md", ".bspa-tarefa-agy.md")   # o próprio kit escreve; a trava não restaura
 
 
 def _rel_norm(rel):
@@ -1385,11 +1434,66 @@ def _modelo_contrato():
     }
 
 
+def _gravar_atomico(arq, texto):
+    """20/12 (C4): grava numa cópia e troca no fim: se o computador cair no meio, o arquivo antigo continua inteiro."""
+    arq = Path(arq)
+    tmp = arq.with_name(arq.name + ".tmp")
+    tmp.write_text(texto, encoding="utf-8")
+    for n in range(20):
+        try:
+            os.replace(tmp, arq)
+            return
+        except PermissionError:      # Windows: outro processo lendo o arquivo neste instante
+            time.sleep(0.05 * (n + 1))
+    os.replace(tmp, arq)
+
+
+class _TravaArquivo:
+    """20/12 (C4): trava entre processos (líder e equipes ao mesmo tempo) com a biblioteca padrão: msvcrt no Windows,
+    fcntl no Mac/Linux. Espera até ~10 s; se não conseguir, segue sem trava (nunca deixa o kit parado)."""
+
+    def __init__(self, arq):
+        self.arq = Path(arq)
+        self.f = None
+
+    def __enter__(self):
+        self.arq.parent.mkdir(parents=True, exist_ok=True)
+        self.f = open(self.arq, "a+b")
+        for _ in range(200):
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    self.f.seek(0)
+                    msvcrt.locking(self.f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(self.f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return self
+            except OSError:
+                time.sleep(0.05)
+        return self
+
+    def __exit__(self, *exc):
+        try:
+            if os.name == "nt":
+                import msvcrt
+                self.f.seek(0)
+                msvcrt.locking(self.f.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.f.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        self.f.close()
+        return False
+
+
 def _gravar_contrato(pasta, dados):
     import json
     arq = _arquivo_contrato(pasta)
     arq.parent.mkdir(parents=True, exist_ok=True)
-    arq.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    with _TravaArquivo(arq.with_name("contrato.lock")):
+        _gravar_atomico(arq, json.dumps(dados, ensure_ascii=False, indent=2) + "\n")
     return arq
 
 
@@ -1405,8 +1509,17 @@ def _registrar(pasta, **campos):
     arq.parent.mkdir(parents=True, exist_ok=True)
     linha = {"hora": _hora()}
     linha.update(campos)
-    with open(arq, "a", encoding="utf-8") as f:
-        f.write(json.dumps(linha, ensure_ascii=False) + "\n")
+    texto = json.dumps(linha, ensure_ascii=False) + "\n"
+    with _TravaArquivo(arq.with_name("registro.lock")):      # 20/12 (C4): uma linha inteira por vez, sem misturar
+        for n in range(20):
+            try:
+                with open(arq, "a", encoding="utf-8") as f:
+                    f.write(texto)
+                return
+            except PermissionError:      # Windows: antivírus ou outro processo segurando o arquivo
+                time.sleep(0.05 * (n + 1))
+        with open(arq, "a", encoding="utf-8") as f:
+            f.write(texto)
 
 
 def _ler_registro(pasta):
@@ -2022,6 +2135,20 @@ class _Trava:
         for chave, rel in list(self.barrados.items()):
             self._desfazer(chave, rel)
 
+    def restaurar_de_outras(self, mudados):
+        """20/12 (C1): desfaz o que mudou SEM passar pela trava (ex.: comando de terminal) na área de outra equipe que
+        não está rodando. Área do líder, contratos/ e arquivo fora de todas as áreas só são avisados, como antes (pode
+        ter sido o líder). -> [(arquivo, o que o kit fez)]"""
+        feitos = []
+        for item in mudados:
+            rel = re.sub(r" \((novo|new|apagado|deleted)\)$", "", item)
+            if self.em_contratos(rel):
+                continue
+            if not any(eq != self.equipe and _na_area(rel, itens) for eq, itens in self.areas.items()):
+                continue
+            feitos.append((rel, self._desfazer(_rel_norm(rel), rel)))
+        return feitos
+
     def mudados_fora(self, ignorar_areas=()):
         """Arquivos fora da área que mudaram desde o início sem passar pela trava."""
         vistos, mudados = set(), []
@@ -2441,7 +2568,7 @@ def _marcas_area(pasta, area, limite=20000):
                 return marcas
             p = Path(raiz) / nome
             rel = p.relative_to(pasta).as_posix()
-            if rel == ".bspa-tarefa-opencode.md" or (area is not None and not _na_area(rel, area)):
+            if rel in (".bspa-tarefa-opencode.md", ".bspa-tarefa-agy.md") or (area is not None and not _na_area(rel, area)):
                 continue
             try:
                 st = p.stat()
@@ -3483,8 +3610,7 @@ def wait_quota_run(args):
     else:
         exe = achar(args.claude, []) or args.claude
         # 'claude "pedido"' abre uma sessão interativa NOVA já com o pedido inicial (sem --continue/--resume).
-        subprocess.Popen([exe, pedido], cwd=str(pasta), creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
-        rc = 0
+        rc = 0 if _abrir_terminal([exe, pedido], pasta) else 1
     _registrar(pasta, equipe="claude", ia="Claude", evento="lider_reaberto", detalhe="conversa nova", codigo=rc)
     print(tr("A cota voltou: pausa encerrada e o Claude aberto numa conversa NOVA na pasta do projeto, com a ordem de ler "
              ".bspa/lider.md e rodar retomar.", "The quota is back: pause ended and Claude opened in a NEW conversation in "

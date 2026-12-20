@@ -148,6 +148,7 @@ Second round of dev.to comments. These were tested on the computer with the AI s
 - **Return with the reason saved.** When the final review fails a team's work, `devolver` saves what failed in `.bspa/devolucoes/`. The reopened team gets only that reason, without rereading the whole review.
 - **Quota cap per team.** `teto_cota` stops a team that spent more quota points than allowed in one run (Codex and Antigravity, which report their quota).
 - **Each run's prompt.** The exact text each team received is kept in `.bspa/prompts/`, next to the AI, model and version in the log.
+- **5.2.2 fixes** (from a code audit, tested on the computer with no quota spent): the write lock also undoes what a team changes by terminal command in another team's area; the log and the contract stay safe with several teams writing at the same time; a big Antigravity task goes through a file, so it no longer hits the Windows command-line limit; the Codex from the VS Code extension is found on Mac and Linux too; `aguardar-cota` opens a terminal on Mac and Linux too (these last two tested by simulating Mac and Linux).
 
 ```bash
 python bspa.py contrato criar --metodo 08 --categoria AE --pasta .   # the teams' contract

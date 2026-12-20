@@ -148,6 +148,7 @@ Segunda rodada de comentários do dev.to. Foi testado no computador com o simula
 - **Devolução com o motivo gravado.** Quando a revisão final reprova o trabalho de uma equipe, `devolver` grava o que falhou em `.bspa/devolucoes/`. A equipe reaberta recebe só esse motivo, sem reler a revisão inteira.
 - **Teto de cota por equipe.** `teto_cota` encerra a equipe que gastou mais pontos de cota do que o permitido numa rodada (Codex e Antigravity, que informam a cota).
 - **Prompt de cada rodada.** O texto exato que cada equipe recebeu fica em `.bspa/prompts/`, junto com a IA, o modelo e a versão no registro.
+- **Correções da 5.2.2** (de uma auditoria do código, testadas no computador sem gastar cota): a trava também desfaz o que uma equipe muda pelo terminal na área de outra equipe; o registro e o contrato ficam seguros com várias equipes gravando ao mesmo tempo; tarefa grande do Antigravity vai por arquivo, sem estourar o limite do comando no Windows; o Codex da extensão do VS Code é achado também no Mac e no Linux; o `aguardar-cota` abre um terminal também no Mac e no Linux (essas duas últimas testadas simulando Mac e Linux).
 
 ```bash
 python bspa.py contrato criar --metodo 08 --categoria AE --pasta .   # contrato das equipes
