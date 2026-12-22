@@ -13,6 +13,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 os.environ["BSPA_SEM_NOTIFICACAO"] = "1"   # testes: nenhuma notificação do Windows de verdade
+os.environ["BSPA_SEM_FABLE_AUTO"] = "1"  # 5.7.7: o checar automático do Fable só onde o teste pede (com Claude falso)
 from testar_sugestoes import confere, eventos, falhas  # noqa: E402
 from testar_risco import rodar, projeto, cotas_env, pastas  # noqa: E402
 

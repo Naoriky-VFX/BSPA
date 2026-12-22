@@ -16,6 +16,7 @@ import threading
 import time
 from pathlib import Path
 os.environ["BSPA_SEM_NOTIFICACAO"] = "1"  # testes: nenhuma notificação do Windows de verdade (vale para os subprocessos)
+os.environ["BSPA_SEM_FABLE_AUTO"] = "1"  # 5.7.7: o checar automático do Fable só onde o teste pede (com Claude falso)
 
 RAIZ = Path(__file__).resolve().parent.parent
 BSPA = RAIZ / "kit" / "bspa.py"

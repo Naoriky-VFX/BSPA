@@ -18,6 +18,7 @@ RAIZ = AQUI.parent
 sys.path.insert(0, str(AQUI))
 from testar_sugestoes import BSPA, confere, falhas  # noqa: E402
 os.environ["BSPA_SEM_NOTIFICACAO"] = "1"  # testes: nenhuma notificação do Windows de verdade (vale para os subprocessos)
+os.environ["BSPA_SEM_FABLE_AUTO"] = "1"  # 5.7.7: o checar automático do Fable só onde o teste pede (com Claude falso)
 os.environ["BSPA_SEM_NAVEGADOR"] = "1"    # testes: nunca abre página de login
 
 CASA = Path(tempfile.mkdtemp(prefix="bspa-casa-"))

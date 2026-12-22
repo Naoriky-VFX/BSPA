@@ -140,6 +140,18 @@ Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request 
 
 Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
 
+## Local test of 5.7.7 · Fable called by the kit and Claude's quota outside the terminal (no AI)
+
+Done on 23/12/2026 with `python fontes/testar_577.py`: **behavior** tests. No AI was used, Fable was never actually opened (fake Claude), no window opened, no notification. **17 checks, all passed.** Still passing: the other 15 suites (571 43, 572 35, 573 21, 574 16, 575 26, 576 32, presentation 34, community 29, fixes 40, split 24, Fable 66, prepare 50, recovery 81, risk 43, suggestions 48; 605 checks in all).
+
+| What was tested | Result |
+|---|---|
+| End of a team with a blocked write in `contratos/`: Fable comes in by itself, origin "kit", only the "⚙" line | passed |
+| A team with no serious error: Fable does not come in | passed |
+| `devolver` of the same task for the 2nd time: Fable comes in (tarefa_repetida); while it coordinates, it does not open again | passed |
+| VS Code extension with the meter not writing: only logged (`medidor_sem_leitura`, once every 6 h) and `medidor.log`, no notice; `retomar` shows it; in the terminal nothing is logged | passed |
+| Limit written by Claude Code ("rejected" with a return time): Claude 100% for the week; already renewed or another status: considered available | passed |
+
 ## Local test of 5.7.6 · Fable with full autonomy, silence and the meter always on (no AI)
 
 Done on 23/12/2026 with `python fontes/testar_576.py` (32 checks) and `python fontes/testar_fable.py` (66 checks): **behavior** tests. No AI was used, Fable was never actually opened (a fake command in place of Claude), no window opened, no notification. **All passed.** Still passing: the other 14 suites (571 43, 572 35, 573 21, 574 16, 575 26, presentation 34, community 29, fixes 40, split 24, prepare 50, recovery 81, risk 43, suggestions 48; 588 checks in all).

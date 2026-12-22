@@ -1380,6 +1380,7 @@ def _equipe_aqui(args, pasta, criados):
         Path(args.resultado).write_text(json.dumps({"ia": args.ia, "codigo": rc, "ajudantes": len(ajudantes),
                                                     "barrados": barrados, "motivo": motivo_fim or "",
                                                     "fala": ultima_fala[-500:]}, ensure_ascii=False), encoding="utf-8")
+    _fable_auto(pasta)        # 5.7.7 (S1): erro grave no registro? o Fable entra na hora, sem passar pelo Opus
     esperar_enter("\nEnter para fechar esta janela.")
     return 0 if rc == 0 and not motivo_fim else 1
 
@@ -1810,6 +1811,7 @@ def return_run(args):
              f"(o kit junta o motivo à tarefa sozinho).",
              f"Reopen the team on the same task: python bspa.py equipe --ia {equipe} --pasta . --tarefa-id {tid} --tarefa @TASK.md "
              f"(the kit adds the reason to the task by itself)."))
+    _fable_auto(pasta)        # 5.7.7 (S1): a mesma tarefa devolvida de novo = erro grave, o Fable entra na hora
     return 0
 
 
@@ -4378,6 +4380,26 @@ def _fable_entrar(pasta, motivo, tentativas, args, erro="opus_travou", modo=None
     return _fable_abrir(pasta, contrato, cfg, motivo, args, erro, modo)
 
 
+def _fable_auto(pasta):
+    """5.7.7 (S1, aprovado pelo dono): o kit roda o 'fable checar' sozinho no fim de cada equipe e em cada devolver.
+    Achou erro grave no registro, o Fable entra na hora (só a linha "⚙ Fable entrou" aparece). Nunca derruba quem chamou.
+    Testes: BSPA_SEM_FABLE_AUTO=1 desliga; BSPA_CLAUDE_FALSO troca o Claude por um comando falso (nunca abre o Fable)."""
+    if os.environ.get("BSPA_SEM_FABLE_AUTO") or os.environ.get("BSPA_COORDENADOR", "").lower() == "fable":
+        return None
+    try:
+        pasta = Path(pasta)
+        if not (pasta / PASTA_BSPA).is_dir() or _ler_fable(pasta).get("ativo"):
+            return None
+        achado = _fable_checar(pasta)
+        if not achado:
+            return None
+        ns = argparse.Namespace(claude_falso=os.environ.get("BSPA_CLAUDE_FALSO"), claude="claude", porta=None,
+                                sem_notificacao=True, tentativas=None, afeta=False)
+        return _fable_entrar(pasta, achado[1], None, ns, erro=achado[0], origem="kit")
+    except Exception:            # o vigia do Fable nunca derruba a equipe nem o devolver
+        return None
+
+
 def _fable_checar(pasta):
     """Acha no registro (desde a última saída do Fable) os erros GRAVES que o kit já enxerga sozinho.
     Devolve (código, motivo) ou None."""
@@ -5901,6 +5923,7 @@ def prepare_run(args):
                  "First time on this computer: do the guided setup (bspa.py preparar)."))
         return 1
     _garantir_medidor()            # 5.7.6: o medidor vem ligado por padrão e volta sozinho se cair (em silêncio)
+    _anotar_medidor_extensao()     # 5.7.7: na extensão do VS Code sem leitura, só registra (sem aviso)
     t0 = time.time()
     s = _sondar_maquina(args.tipo)
     segundos = round(time.time() - t0, 1)
@@ -6172,7 +6195,8 @@ def _historico_interno(pasta):
              "trava_nivel_liberada": tr("trava de nível aberta", "level lock opened"),
              "revisao_claude": tr("revisões do Claude", "Claude reviews"), "rebalanceou": tr("rebalanceamentos", "rebalances"),
              "pausado": tr("pausas do líder", "leader pauses"), "equipe_pausada": tr("equipes pausadas", "teams paused"),
-             "cota_voltou": tr("retomadas", "resumes")}
+             "cota_voltou": tr("retomadas", "resumes"),
+             "medidor_sem_leitura": tr("medidor sem leitura na extensão do VS Code", "meter with no reading in the VS Code extension")}
     contagem = {}
     for l in _ler_registro(pasta):
         if l.get("evento") in nomes:
@@ -6451,6 +6475,79 @@ def _garantir_medidor():
         return None
 
 
+def _na_extensao_vscode():
+    """5.7.7: o Claude Code rodando na extensão do VS Code (lá a statusline pode não rodar)."""
+    return str(os.environ.get("CLAUDE_CODE_ENTRYPOINT") or "").lower().startswith("claude-vscode")
+
+
+def _medidor_sem_leitura():
+    """5.7.7: medidor ligado, mas nenhuma leitura recente da conta (comum na extensão do VS Code)."""
+    if _estado_medidor() != "ok":
+        return False
+    arq = _arquivo_uso_claude()
+    try:
+        return not arq.exists() or (time.time() - arq.stat().st_mtime) > LEITURA_VELHA_MIN * 60
+    except OSError:
+        return True
+
+
+def _anotar_medidor_extensao(pasta=None):
+    """5.7.7 (a): na extensão do VS Code com o medidor sem gravar, só registra (histórico interno) e segue com o Claude
+    'considerado disponível'. Sem aviso e sem pergunta. No máximo uma vez a cada 6 h por projeto."""
+    if not _na_extensao_vscode() or not _medidor_sem_leitura():
+        return False
+    texto = tr("extensão do VS Code: o medidor está ligado, mas a statusline não grava; Claude segue 'considerado "
+               "disponível' (para a leitura da cota do Claude, rode no terminal)",
+               "VS Code extension: the meter is on, but the statusline does not write; Claude stays 'considered "
+               "available' (to read Claude's quota, run in the terminal)")
+    _log_medidor(texto)
+    if pasta is not None and (Path(pasta) / PASTA_BSPA).is_dir():
+        ult = next((l for l in reversed(_ler_registro(pasta)) if l.get("evento") == "medidor_sem_leitura"), None)
+        if not ult or (_idade_min(ult.get("hora")) or 1e9) > 360:
+            _registrar(pasta, equipe="claude", ia="kit", evento="medidor_sem_leitura", detalhe=texto)
+    return True
+
+
+def _limite_claude_registrado():
+    """5.7.7 (b): leitura do Claude SEM statusline, local e grátis. Quando a conta bate o limite, o próprio Claude Code
+    grava na conversa ('projects/*.jsonl' da pasta de configuração desta instância) um bloco "quotaLimits" com
+    status, tipo (five_hour/seven_day) e resetsAt. Só diz uma coisa com certeza: 'no limite até tal hora'. Não lê
+    credencial nenhuma e não dá a porcentagem do dia a dia (isso só a statusline dá)."""
+    import json
+    import re as _re
+    if os.environ.get("BSPA_CASA"):
+        base = Path(os.environ["BSPA_CASA"]) / ".claude" / "projects"
+    else:
+        base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or (Path.home() / ".claude")) / "projects"
+    if not base.is_dir():
+        return None
+    agora = time.time()
+    try:
+        arqs = [a for a in base.glob("*/*.jsonl") if agora - a.stat().st_mtime < 8 * 86400]
+    except OSError:
+        return None
+    melhor = None
+    for arq in sorted(arqs, key=lambda a: a.stat().st_mtime, reverse=True)[:20]:
+        try:
+            texto = arq.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for bloco in _re.findall(r'"quotaLimits"\s*:\s*(\{[^{}]*\})', texto):
+            try:
+                q = json.loads(bloco)
+            except ValueError:
+                continue
+            volta = q.get("resetsAt")
+            if q.get("status") != "rejected" or not isinstance(volta, (int, float)) or volta <= agora:
+                continue
+            janela = "semana" if q.get("rateLimitType") == "seven_day" else "5h"
+            if melhor is None or volta > melhor[1]:
+                melhor = (janela, volta)
+    if not melhor:
+        return None
+    return {"pct": 100.0, "janela": melhor[0], "volta": _iso_de_segundos(melhor[1])}
+
+
 def _log_medidor(texto):
     arq = Path(os.environ.get("BSPA_CASA") or Path.home()) / ".bspa" / "medidor.log"
     try:
@@ -6540,6 +6637,11 @@ def _cota_claude(real=True, porta=None):
             pct, volta, janela, conta, hora, janelas = leitura
             return _medida("claude", janelas, tr(f"escritório (conta {conta})", f"office (account {conta})"), hora)
         # 5.7.2 (N3): ~/.habblaud/usage não diz de qual conta é: não é usado.
+    if melhor is None and not arq:
+        lim = _limite_claude_registrado()          # 5.7.7: sem statusline, o limite que o próprio Claude Code registrou
+        if lim:
+            return _medida("claude", [lim], tr(f"limite registrado pelo Claude Code (conta {_conta_claude()})",
+                                               f"limit logged by Claude Code (account {_conta_claude()})"), _hora())
     if melhor is None:
         return _medida("claude", [], tr(f"sem leitura da conta {_conta_claude()}: considerado disponível",
                                         f"no reading for account {_conta_claude()}: considered available"))
@@ -6894,6 +6996,7 @@ def quotas_run(args):
                 novos.append(a)
     alertas = _ler_alertas(pasta, 10) if (pasta / PASTA_BSPA).is_dir() else []
     # 5.7.0: na mesma checagem, confere se alguma IA gasta mais rápido que o previsto e rebalanceia (A/AE) ou propõe (G/GE).
+    _anotar_medidor_extensao(pasta if (pasta / PASTA_BSPA).is_dir() else None)   # 5.7.7: só registro, sem aviso
     rebal = []
     if contrato is not None and _ler_fatias(pasta) and not args.sem_rebalancear:
         todas = {m["ia"]: m for m in medidas}

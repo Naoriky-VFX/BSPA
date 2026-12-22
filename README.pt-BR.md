@@ -161,6 +161,24 @@ python bspa.py cotas --pasta .                                       # cota de c
 python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
 ```
 
+### Novo na 5.7.7: o Fable é chamado na hora pelo próprio kit, e a cota do Claude fora do terminal
+
+Decisões do dono (23/12) sobre a sétima auditoria.
+
+- **O kit chama o Fable sozinho.** No fim de cada equipe e em cada `devolver`, ele roda o `fable checar`. Se achar um erro grave no registro, o Fable entra na hora, sem depender do Opus. Os erros graves que o kit enxerga sozinho são:
+  - contrato violado;
+  - arquivo de outra área;
+  - a mesma tarefa devolvida de novo;
+  - equipe parada.
+
+  Tudo em silêncio: só aparecem as duas linhas do Fable.
+- **Cota do Claude: rode no terminal (CLI).** A leitura do dia a dia vem da statusline, que roda no terminal.
+  - Na extensão do VS Code ela pode não rodar. Aí o kit só registra isso no histórico interno, sem aviso e sem pergunta, e o Claude segue "considerado disponível".
+  - Fora da statusline, a única leitura local e grátis é o limite que o próprio Claude Code grava na conversa quando a conta bate o teto. Ela diz só "no limite até tal hora" e agora vale como leitura real.
+  - Não há chave nova e nenhuma credencial é lida.
+
+Testado só no computador (`python fontes/testar_577.py`, 17 verificações, todas passaram), com o Claude falso: o Fable nunca foi aberto de verdade.
+
 ### Novo na 5.7.6: Fable com autonomia total, orquestra em silêncio e medidor sempre ligado
 
 Decisões do dono (23/12) sobre a sexta auditoria.

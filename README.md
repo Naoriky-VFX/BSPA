@@ -161,6 +161,24 @@ python bspa.py cotas --pasta .                                       # quota of 
 python bspa.py substituir --equipe codex --pasta .                   # who takes over when the quota runs out
 ```
 
+### New in 5.7.7: the kit itself calls Fable at once, and Claude's quota outside the terminal
+
+The owner's decisions (23/12) on the seventh audit.
+
+- **The kit calls Fable by itself.** At the end of every team and on every `devolver`, it runs `fable checar`. If it finds a serious error in the log, Fable comes in at once, without depending on Opus. The serious errors the kit sees by itself are:
+  - contract violated;
+  - a file of another area;
+  - the same task returned again;
+  - a stalled team.
+
+  All silently: only Fable's two lines show.
+- **Claude's quota: run in the terminal (CLI).** The day-to-day reading comes from the statusline, which runs in the terminal.
+  - In the VS Code extension it may not run. Then the kit only logs this in the internal history, with no notice and no question, and Claude stays "considered available".
+  - Outside the statusline, the only local, free reading is the limit Claude Code itself writes in the conversation when the account hits the cap. It only says "at the limit until this time", and it now counts as a real reading.
+  - No new key, and no credential is read.
+
+Tested only on the computer (`python fontes/testar_577.py`, 17 checks, all passed), with a fake Claude: Fable was never actually opened.
+
 ### New in 5.7.6: Fable with full autonomy, a silent orchestra and the meter always on
 
 The owner's decisions (23/12) on the sixth audit.

@@ -15,6 +15,7 @@ RAIZ = AQUI.parent
 sys.path.insert(0, str(AQUI))
 sys.path.insert(0, str(RAIZ / "kit"))
 os.environ["BSPA_SEM_NOTIFICACAO"] = "1"
+os.environ["BSPA_SEM_FABLE_AUTO"] = "1"  # 5.7.7: o checar automático do Fable só onde o teste pede (com Claude falso)
 os.environ["BSPA_SEM_NAVEGADOR"] = "1"
 os.environ["BSPA_SEM_VOLTA_AUTO"] = "1"
 os.environ["BSPA_SEM_CODEX_VIVO"] = "1"

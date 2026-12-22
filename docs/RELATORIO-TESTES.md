@@ -136,6 +136,18 @@ Os dois testes começaram do jeito que qualquer pessoa usa o plugin: `/bspa:bspa
 
 Limites: os dois testes são o mesmo tipo de projeto (site leve), feitos pelo autor, uma vez cada. O gasto de cota não foi medido com precisão nestes dois testes.
 
+## Teste local da 5.7.7 · Fable chamado pelo kit e cota do Claude fora do terminal (sem IA)
+
+Feito em 23/12/2026 com `python fontes/testar_577.py`: testes de **comportamento**. Nenhuma IA foi usada, o Fable nunca foi aberto de verdade (Claude falso), nenhuma janela abriu, nenhuma notificação. **17 verificações, todas passaram.** Continuaram passando: as outras 15 suítes (571 43, 572 35, 573 21, 574 16, 575 26, 576 32, apresentação 34, comunidade 29, correções 40, divisão 24, Fable 66, preparar 50, recuperação 81, risco 43, sugestões 48; 605 verificações ao todo).
+
+| O que foi testado | Resultado |
+|---|---|
+| Fim da equipe com escrita barrada em `contratos/`: o Fable entra sozinho, origem "kit", só a linha "⚙" | passou |
+| Equipe sem erro grave: o Fable não entra | passou |
+| `devolver` da mesma tarefa pela 2ª vez: o Fable entra (tarefa_repetida); com ele coordenando, não abre de novo | passou |
+| Extensão do VS Code com o medidor sem gravar: só registro (`medidor_sem_leitura`, uma vez a cada 6 h) e `medidor.log`, sem aviso; o `retomar` mostra; no terminal não registra | passou |
+| Limite gravado pelo Claude Code ("rejected" com hora de volta): Claude 100% na semana; já renovado ou outro status: considerado disponível | passou |
+
 ## Teste local da 5.7.6 · Fable com autonomia total, silêncio e medidor sempre ligado (sem IA)
 
 Feito em 23/12/2026 com `python fontes/testar_576.py` (32 verificações) e `python fontes/testar_fable.py` (66 verificações): testes de **comportamento**. Nenhuma IA foi usada, o Fable nunca foi aberto de verdade (comando falso no lugar do Claude), nenhuma janela abriu, nenhuma notificação. **Todas passaram.** Continuaram passando: as outras 14 suítes (571 43, 572 35, 573 21, 574 16, 575 26, apresentação 34, comunidade 29, correções 40, divisão 24, preparar 50, recuperação 81, risco 43, sugestões 48; 588 verificações ao todo).
