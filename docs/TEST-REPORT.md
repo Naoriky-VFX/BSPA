@@ -2,7 +2,7 @@
 
 *[Versão em português](RELATORIO-TESTES.md)*
 
-All tests below ran on December 18, 2026 with the real AIs (Claude Code with Opus, Codex, Antigravity and OpenCode), on each one's regular plan, on a real project: **Neonflix**, a movie and TV catalog in the style of streaming platforms. The final result is live: **[▶ Neonflix](https://naoriky-vfx.github.io/BSPA/demo/neonflix/)**.
+Tests 1 to 6 ran on December 18, 2026 with the real AIs (Claude Code with Opus, Codex, Antigravity and OpenCode), on each one's regular plan, on a real project: **Neonflix**, a movie and TV catalog in the style of streaming platforms. The final result is live: **[▶ Neonflix](https://naoriky-vfx.github.io/BSPA/demo/neonflix/)**. Tests 7 and 8 ran on December 18 and 19, 2026 through the Claude Code plugin, on a recipe site.
 
 The screenshots show the real windows, so the text inside them is in Portuguese.
 
@@ -16,8 +16,10 @@ The screenshots show the real windows, so the text inside them is in Portuguese.
 | 4 | Neonflix v2: improvement | 12 · Autonomous Economy | Claude + Antigravity + OpenCode | — | ✅ each team with 1 helper, everything fit on the first try, 0 errors |
 | 5 | Neonflix v3: real data and **quota running out mid-task** | 08 · Autonomous Economy | Claude + Codex + Antigravity | ~5 min | ✅ Antigravity took over only what Codex had left, nothing was lost |
 | 6 | Neonflix v3.1: **fixes** requested by the owner | 08 · Autonomous Economy | Claude + Codex + Antigravity | ~8 min | ✅ all 4 fixes working; 1 kit defect found and fixed |
+| 7 | Plugin, 1st test: recipe site from scratch (5.1.8) | 08 · Autonomous Economy | Claude + Codex + Antigravity | ~11 min | ✅ delivered with no questions, 32 checks ok; 3 kit repairs |
+| 8 | Plugin, 2nd test: recipe site from scratch (5.1.9) | 08 · Autonomous Economy | Claude + Codex + Antigravity | ~10 min | ✅ 78 items ok; the 3 repairs confirmed |
 
-Tests 1 to 4 are detailed in the [README](../README.md#tested-for-real). This report covers tests 5 and 6, the three Neonflix versions and a comparison with what already exists.
+Tests 1 to 4 are detailed in the [README](../README.md#tested-for-real). This report covers tests 5 to 8, the three Neonflix versions and a comparison with what already exists.
 
 ## The three Neonflix versions
 
@@ -113,6 +115,46 @@ Limite honesto: o que está gravado em arquivo não se perde; o raciocínio que 
 
 (Contract v3, interim leader: codex. The data task was handed over and finished by Antigravity; every other task is done. Honest limit: what is saved to a file is never lost; reasoning the AI did not save is lost.)
 
+## Tests 7 and 8 · through the Claude Code plugin: a family recipe site
+
+Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request written in plain words (a family recipe book, with cards, search, filter, a recipe page that prints, 12 Brazilian recipes and a phone version). The plugin read the request, showed the menu and the person replied `08`. From there on, with no questions: connection check, contract, plan, both teams working at the same time, integrated test and Opus's final review.
+
+| | Test 7 (1st) | Test 8 (2nd) |
+|---|---|---|
+| When | 18/12/2026, night | 19/12/2026, early morning |
+| Plugin version | 5.1.8 | 5.1.9 (with the 3 repairs from test 7) |
+| Methodology | 08 · Autonomous Economy | 08 · Autonomous Economy |
+| Teams | Codex: data and logic (`dados/`, `js/`) · Antigravity: look and 12 illustrations (`css/`, `img/`) | Codex: data and logic (`dados/`, `js/`) · Antigravity: HTML, CSS and 12 illustrations |
+| Team time (kit log) | Codex ~2 min · Antigravity ~6 min | Codex ~2 min · Antigravity ~6 min |
+| From "08" to delivery | ~11 min (23:40 → 23:51) | ~10 min |
+| Integrated test | 32 checks, 0 failures (Playwright, desktop and phone) | **78 items ok, 0 failures** (desktop 1280x800 and phone 360x740, no console errors; AA contrast, lowest 5.54:1) |
+| Opus final review | approved | approved |
+
+**What test 7 taught (3 repairs, released in 5.1.9):**
+
+1. `cotas` highlights each AI's fullest bar, and it switched mid-task (the 5-hour bar at the start, the weekly one at the end). The plugin now always compares **the same bar** at the start and at the end.
+2. The write lock twice flagged "changed outside the area" for files the **leader** wrote in its own area (`testes/`) while the teams worked. That is now a separate note (`area_do_lider`), without blaming the team.
+3. `lider atualizar --plano "a; b"` saves the plan, and the plugin saves it before opening the teams.
+
+**Test 8 confirmed the 3 repairs:** the log shows `area_do_lider` (and no false `fora_da_area`), the plan was saved in `.bspa/lider.md` before the teams started, and delivery took ~10 minutes with 78 items ok.
+
+Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
+
+## Local test of 5.2.3 · finishing touches A1 to A6 (no AI, no quota)
+
+Run on 23/12/2026 with `python fontes/testar_correcoes.py`, calling the kit's functions directly and swapping the window opener and the AI program for fake ones: **40 checks, all passed** (the 21 from 5.2.2 and 19 new ones). `testar_comunidade.py` (29), `testar_sugestoes.py` (48) and `testar_recuperacao.py` (81) still pass.
+
+| What was tested | Result |
+|---|---|
+| A1: a team without `--aqui` and the helper check open their window through the same function `aguardar-cota` uses (Windows same as before; Mac and Linux tested by simulation in 5.2.2); with no terminal, the team returns an error instead of saying it opened | passed |
+| A2: `permissoes_retomada` missing, `false` or an odd value = the same command as before; `true` = only `--permission-mode acceptEdits`, never `--dangerously-skip-permissions` (also end to end through `aguardar-cota` in autonomous mode) | passed |
+| A3: `itens-<team>.json`, `pausa.json` and `cotas.json` written to a copy swapped in at the end; 4 processes × 40 writes to `cotas.json` at the same time = all 160 parts kept | passed |
+| A4: copy with the PID in its name and `fsync` before the swap; an impossible swap leaves no copy behind; whoever did not get the lock does not release the holder's lock; a busy `open` is retried | passed |
+| A5: with Antigravity not installed, the big-task file is never created; with an error mid-run, it is deleted at the end | passed |
+| A6: Antigravity's quota looks for the program in the same places as `conectar` and `equipe` | passed |
+
+Not tested with the real AIs: nothing in 5.2.3 spent quota.
+
 ## Local test of 5.2 · dev.to suggestions (no AI, no quota)
 
 Run on 19/12/2026 with `python fontes/testar_comunidade.py`: the AI simulator stands in for Codex, Antigravity and OpenCode. Result: **23 checks, all passed** (29 after 5.2.1, on 20/12/2026), and the earlier tests (`testar_sugestoes.py` and `testar_recuperacao.py`) still pass.
@@ -164,6 +206,7 @@ Research done on December 18, 2026, based on what each project shows publicly. S
 - Times come from the kit's log; each AI's quota use was not measured in tests 5 and 6.
 - The comparison is based on what each project shows publicly on December 18, 2026.
 - The 5.2.2 fixes (C1 to C6) were also tested only on the computer (`python fontes/testar_correcoes.py`, 21 checks, all passed; against the previous code the write-lock test fails, which confirms the bug). Finding Codex and opening the terminal on Mac and Linux were tested by simulating those systems on Windows.
+- The 5.2.3 finishing touches (A1 to A6) and the new menu were also tested only on the computer, with no real AI (`python fontes/testar_correcoes.py`, 40 checks, all passed). The `permissoes_retomada` field comes off and was not proven with a really reopened Claude.
 - The 5.2 improvements were tested only on the computer (simulator and real data, no quota spent), not with the real AIs yet.
 
 ---

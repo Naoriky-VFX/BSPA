@@ -135,7 +135,9 @@ TXT = {
              ("Prontidão com ajudantes", "12", "Claude + Antigravity + OpenCode", "as três chamaram ajudante e receberam a resposta"),
              ("Neonflix Vitrine v2", "12 · Autônomo Econômico", "Claude + Antigravity + OpenCode", "cada equipe com 1 ajudante, tudo encaixado de primeira, 0 erros"),
              ("Neonflix v3: cota acaba no meio", "08 · Autônomo Econômico", "Claude + Codex + Antigravity", "o Antigravity assumiu só o que faltava do Codex, nada se perdeu"),
-             ("Neonflix v3.1: correções", "08 · Autônomo Econômico", "Claude + Codex + Antigravity", "as 4 correções feitas pelas equipes em ~8 min")],
+             ("Neonflix v3.1: correções", "08 · Autônomo Econômico", "Claude + Codex + Antigravity", "as 4 correções feitas pelas equipes em ~8 min"),
+             ("Plugin: site de receitas (1º)", "08 · Autônomo Econômico", "Claude + Codex + Antigravity", "entregue em ~11 min, sem perguntas, 32 conferências ok"),
+             ("Plugin: site de receitas (2º)", "08 · Autônomo Econômico", "Claude + Codex + Antigravity", "entregue em ~10 min, 78 itens ok")],
   "p7_c1": "Prontidão na 08: Codex e Antigravity chamam o ajudante e devolvem BSPA-SUB-OK.",
   "p7_c2": "Prontidão na 12: o OpenCode com o DeepSeek grátis termina em 0,1 min.",
   "p8_t": "Passo a passo do teste na 12",
@@ -243,7 +245,9 @@ TXT = {
              ("Readiness with helpers", "12", "Claude + Antigravity + OpenCode", "all three called a helper and got its answer"),
              ("Neonflix Showcase v2", "12 · Autonomous Economy", "Claude + Antigravity + OpenCode", "each team with 1 helper, everything fit on the first try, 0 errors"),
              ("Neonflix v3: quota runs out mid-task", "08 · Autonomous Economy", "Claude + Codex + Antigravity", "Antigravity took over only what Codex had left, nothing was lost"),
-             ("Neonflix v3.1: fixes", "08 · Autonomous Economy", "Claude + Codex + Antigravity", "all 4 fixes made by the teams in ~8 min")],
+             ("Neonflix v3.1: fixes", "08 · Autonomous Economy", "Claude + Codex + Antigravity", "all 4 fixes made by the teams in ~8 min"),
+             ("Plugin: recipe site (1st)", "08 · Autonomous Economy", "Claude + Codex + Antigravity", "delivered in ~11 min, no questions, 32 checks ok"),
+             ("Plugin: recipe site (2nd)", "08 · Autonomous Economy", "Claude + Codex + Antigravity", "delivered in ~10 min, 78 items ok")],
   "p7_c1": "Readiness on 08: Codex and Antigravity call their helper and return BSPA-SUB-OK.",
   "p7_c2": "Readiness on 12: OpenCode with the free DeepSeek finishes in 0.1 min.",
   "p8_t": "Step by step of the test on 12",
@@ -383,9 +387,9 @@ def montar(T):
                      f'<div><img class="shot" src="{img(T["seletor"])}" style="height:150mm;object-fit:cover;object-position:top"></div></div>', 6, T))
     testes = "".join(f'<tr><td>{e(a)}</td><td>{e(b)}</td><td>{e(c)}</td><td><span class="ok">✓</span> {e(d)}</td></tr>' for a, b, c, d in T["testes"])
     pg.append(pagina(f'<h2>{e(T["p7_t"])}</h2><p class="lead" style="margin-bottom:4mm">{e(T["p7_l"])}</p><table><tr>'
-                     + "".join(f"<th>{e(x)}</th>" for x in T["testes_cab"]) + f'</tr>{testes}</table><div style="margin-top:4mm">'
-                     f'<img class="shot" src="{img("docs/testes/1-prontidao-codex-antigravity.png")}" style="height:27mm;object-fit:cover;object-position:top"><div class="leg">{e(T["p7_c1"])}</div>'
-                     f'<img class="shot" src="{img("docs/testes/2-prontidao-opencode-antigravity.png")}" style="height:27mm;object-fit:cover;object-position:top;margin-top:3mm"><div class="leg">{e(T["p7_c2"])}</div></div>', 7, T))
+                     + "".join(f"<th>{e(x)}</th>" for x in T["testes_cab"]) + f'</tr>{testes}</table><div class="g2" style="margin-top:4mm;gap:0 6mm">'
+                     f'<div><img class="shot" src="{img("docs/testes/1-prontidao-codex-antigravity.png")}" style="height:30mm;object-fit:cover;object-position:top left"><div class="leg">{e(T["p7_c1"])}</div></div>'
+                     f'<div><img class="shot" src="{img("docs/testes/2-prontidao-opencode-antigravity.png")}" style="height:30mm;object-fit:cover;object-position:top left"><div class="leg">{e(T["p7_c2"])}</div></div></div>', 7, T))
     grade = "".join(f'<div><img class="shot" src="{img(a)}" style="height:66mm;object-fit:cover;object-position:top"><div class="leg">{e(b)}</div></div>' for a, b in T["p8"])
     pg.append(pagina(f'<h2>{e(T["p8_t"])}</h2><div class="g2">{grade}</div>'
                      + (f'<p class="nota" style="margin-top:2mm">{e(T["prints_nota"])}</p>' if T["prints_nota"] else ""), 8, T))

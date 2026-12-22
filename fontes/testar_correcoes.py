@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Teste local das correções de 20/12 (C1 a C6, auditoria do PDF "Plano de Evolução & Correções").
+"""Teste local das correções de 20/12 (C1 a C6, auditoria do PDF "Plano de Evolução & Correções") e dos
+acabamentos de 23/12 (A1 a A6, PDF v2).
 Não chama nenhuma IA e não gasta cota: usa fontes/simulador_ia.py e chama as funções do kit direto.
 Uso: python fontes/testar_correcoes.py"""
 import json
@@ -190,8 +191,230 @@ def c6():
             "sell BSPA itself" in guia and "including professional work" in licenca and "CAN NEVER BE SOLD" in licenca, "")
 
 
+# ---- 23/12: acabamentos A1-A5 (PDF v2) -----------------------------------------------------------------------------
+def ns_de(nome_func, *argv):
+    """Monta os argumentos do comando como o kit monta (pelo main), sem rodar o comando."""
+    pego = {}
+    antigo, antigo_argv = getattr(bspa, nome_func), sys.argv
+    setattr(bspa, nome_func, lambda a: pego.setdefault("ns", a) and 0)
+    try:
+        sys.argv = ["bspa.py"] + [str(a) for a in argv]
+        bspa.main()
+    finally:
+        setattr(bspa, nome_func, antigo)
+        sys.argv = antigo_argv
+    return pego["ns"]
+
+
+def a1():
+    print("\n--- A1: equipe sem --aqui e prova de ajudantes abrem a janela por _abrir_terminal ---")
+    import inspect
+    pasta = Path(tempfile.mkdtemp(prefix="bspa-a1-"))
+    pegos = []
+    antigo = bspa._abrir_terminal
+    try:
+        bspa._abrir_terminal = lambda cmd, p: pegos.append((cmd, str(p))) or True
+        rc = bspa.team_run(ns_de("team_run", "equipe", "--ia", "codex", "--pasta", pasta, "--tarefa", "x",
+                                 "--teto-min", "5"))
+        confere("equipe sem --aqui: abre pela _abrir_terminal com --aqui, na pasta do projeto",
+                rc == 0 and len(pegos) == 1 and "--aqui" in pegos[0][0] and "--teto-min" in pegos[0][0]
+                and pegos[0][1] == str(pasta.resolve()), pegos)
+        bspa._abrir_terminal = lambda cmd, p: False
+        rc = bspa.team_run(ns_de("team_run", "equipe", "--ia", "codex", "--pasta", pasta, "--tarefa", "x"))
+        confere("sem terminal para abrir: devolve erro em vez de dizer que abriu", rc == 1, rc)
+        fonte_sub = inspect.getsource(bspa._provar_subagentes)
+        fonte_bar = inspect.getsource(bspa._provar_barreira)
+        confere("prova de ajudantes usa _abrir_terminal; prova da barreira fica com Popen (precisa esperar o processo)",
+                "_abrir_terminal(" in fonte_sub and "CREATE_NEW_CONSOLE" not in fonte_sub
+                and "proc = subprocess.Popen(" in fonte_bar and "proc.wait" in fonte_bar, "")
+    finally:
+        bspa._abrir_terminal = antigo
+        shutil.rmtree(pasta, ignore_errors=True)
+
+
+def a2():
+    print("\n--- A2: permissão da retomada autônoma (campo opcional, desligado por padrão) ---")
+    p = "ler .bspa/lider.md"
+    confere("sem o campo: comando igual a antes", bspa._cmd_retomada("claude", p, {}) == ["claude", p]
+            and bspa._cmd_retomada("claude", p, None) == ["claude", p], "")
+    confere("campo false ou com valor estranho: desligado",
+            all(bspa._cmd_retomada("claude", p, {"permissoes_retomada": v}) == ["claude", p]
+                for v in (False, "true", 1, "--dangerously-skip-permissions")), "")
+    ligado = bspa._cmd_retomada("claude", p, {"permissoes_retomada": True})
+    confere("campo true: só '--permission-mode acceptEdits', nunca --dangerously-skip-permissions",
+            ligado == ["claude", "--permission-mode", "acceptEdits", p]
+            and not any("dangerously" in c for c in ligado), ligado)
+    # De ponta a ponta: aguardar-cota no modo AE com a pausa já vencida, sem abrir nada de verdade.
+    for valor, espera in ((None, ["claude"]), (True, ["claude", "--permission-mode", "acceptEdits"])):
+        pasta = projeto()
+        pegos = []
+        antigo_t, antigo_a = bspa._abrir_terminal, bspa.achar
+        try:
+            if valor is not None:
+                arq = pasta / ".bspa" / "contrato.json"
+                c = json.loads(arq.read_text(encoding="utf-8"))
+                c["permissoes_retomada"] = valor
+                arq.write_text(json.dumps(c, ensure_ascii=False, indent=2), encoding="utf-8")
+            (pasta / ".bspa" / "pausa.json").write_text(json.dumps(
+                {"desde": "2026-01-01T10:00:00-03:00", "volta": "2026-01-01T10:01:00-03:00", "janela": "5h"}),
+                encoding="utf-8")
+            bspa._abrir_terminal = lambda cmd, pp: pegos.append(cmd) or True
+            bspa.achar = lambda nome, extras: "claude"
+            rc = bspa.wait_quota_run(ns_de("wait_quota_run", "aguardar-cota", "--pasta", pasta, "--modo", "AE",
+                                           "--sem-notificacao", "--max-min", "1"))
+            cmd = pegos[0] if pegos else []
+            confere(f"aguardar-cota AE com o campo {'ligado' if valor else 'ausente'}: reabre o Claude com o comando certo",
+                    rc == 0 and cmd[:len(espera)] == espera and len(cmd) == len(espera) + 1
+                    and "lider.md" in cmd[-1], pegos)
+        finally:
+            bspa._abrir_terminal, bspa.achar = antigo_t, antigo_a
+            shutil.rmtree(pasta, ignore_errors=True)
+
+
+def a3():
+    print("\n--- A3: itens, pausa e cotas gravados numa cópia trocada no fim; cotas.json com trava ---")
+    pasta = projeto()
+    gravados = []
+    antigo = bspa._gravar_atomico
+
+    def gravar(arq, texto):
+        gravados.append(Path(arq).name)
+        return antigo(arq, texto)
+    try:
+        bspa._gravar_atomico = gravar
+        bspa._preparar_itens(pasta, "codex", "t-a3", "abc", [{"n": 1, "texto": "item", "feito": False}])
+        bspa._gravar_cache_cotas(pasta, "codex", pct=10)
+        c = json.loads((pasta / ".bspa" / "contrato.json").read_text(encoding="utf-8"))
+        import argparse
+        rc = bspa._lider_cota(pasta, c, argparse.Namespace(volta=None, janela=None, valor="95", porta=None, conta=None))
+        confere("itens-<ia>.json, cotas.json e pausa.json passam por _gravar_atomico",
+                {"itens-codex.json", "cotas.json", "pausa.json"} <= set(gravados) and rc == 0, gravados)
+        pausa = json.loads((pasta / ".bspa" / "pausa.json").read_text(encoding="utf-8"))
+        confere("pausa.json inteiro e sem .tmp sobrando", pausa.get("cota") == 95.0
+                and not list((pasta / ".bspa").glob("*.tmp")), pausa)
+    finally:
+        bspa._gravar_atomico = antigo
+        shutil.rmtree(pasta, ignore_errors=True)
+    # Duas (aqui quatro) equipes gravando cotas.json ao mesmo tempo: ninguém apaga a parte do outro.
+    pasta = Path(tempfile.mkdtemp(prefix="bspa-cotas-"))
+    try:
+        codigo = ("import sys; sys.path.insert(0, sys.argv[1]); import bspa\n"
+                  "for i in range(40): bspa._gravar_cache_cotas(sys.argv[2], f'{sys.argv[3]}-{i}', pct=i)\n")
+        procs = [subprocess.Popen([sys.executable, "-c", codigo, str(RAIZ / "kit"), str(pasta), f"p{k}"])
+                 for k in range(4)]
+        for pr in procs:
+            pr.wait(timeout=180)
+        cache = json.loads((pasta / ".bspa" / "cotas.json").read_text(encoding="utf-8"))
+        confere("4 processos x 40 gravações em cotas.json: as 160 partes ficaram", len(cache) == 160
+                and not list((pasta / ".bspa").glob("*.tmp")), f"{len(cache)} partes")
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+
+
+def a4():
+    print("\n--- A4: cópia com PID + fsync; trava só destrava se travou; open com nova tentativa ---")
+    import time as _time
+    pasta = Path(tempfile.mkdtemp(prefix="bspa-a4-"))
+    antigo_replace, antigo_fsync, antigo_sleep = os.replace, os.fsync, _time.sleep
+    trocas, discos = [], []
+    try:
+        arq = pasta / "x.json"
+        os.replace = lambda a, b: trocas.append(Path(a).name) or antigo_replace(a, b)
+        os.fsync = lambda fd: discos.append(fd) or antigo_fsync(fd)
+        bspa._gravar_atomico(arq, '{"a": 1}\n')
+        os.replace, os.fsync = antigo_replace, antigo_fsync
+        confere("cópia com o PID no nome e fsync antes da troca",
+                trocas == [f"x.json.{os.getpid()}.tmp"] and len(discos) == 1
+                and arq.read_text(encoding="utf-8") == '{"a": 1}\n', (trocas, discos))
+
+        def sempre_ocupado(a, b):
+            raise PermissionError("ocupado")
+        os.replace, _time.sleep = sempre_ocupado, (lambda s: None)
+        try:
+            bspa._gravar_atomico(arq, '{"a": 2}\n')
+            deu_erro = False
+        except PermissionError:
+            deu_erro = True
+        os.replace = antigo_replace
+        confere("troca impossível: erro claro, arquivo antigo inteiro e a cópia não sobra",
+                deu_erro and arq.read_text(encoding="utf-8") == '{"a": 1}\n' and not list(pasta.glob("*.tmp")), "")
+
+        trava = pasta / "t.lock"
+        with bspa._TravaArquivo(trava) as primeira:
+            with bspa._TravaArquivo(trava) as segunda:      # não consegue (a primeira segura): segue sem trava
+                pass
+            with bspa._TravaArquivo(trava) as terceira:     # a segunda não destravou a da primeira
+                pass
+            confere("sem conseguir a trava: travado=False, segue sem parar e não solta a trava de quem tem",
+                    primeira.travado and not segunda.travado and not terceira.travado, "")
+        with bspa._TravaArquivo(trava) as quarta:
+            ok4 = quarta.travado
+        confere("solta a trava no fim e a próxima consegue", ok4 and not quarta.travado and quarta.f is None, "")
+
+        tentativas = []
+
+        def open_ocupado(*a, **k):
+            tentativas.append(1)
+            if len(tentativas) <= 2:
+                raise PermissionError("arquivo ocupado")
+            return open(*a, **k)
+        bspa.open = open_ocupado
+        try:
+            with bspa._TravaArquivo(pasta / "u.lock") as t:
+                ok5 = t.travado
+        finally:
+            del bspa.open
+        confere("open com PermissionError: tenta de novo e consegue a trava", ok5 and len(tentativas) == 3, tentativas)
+    finally:
+        os.replace, os.fsync, _time.sleep = antigo_replace, antigo_fsync, antigo_sleep
+        shutil.rmtree(pasta, ignore_errors=True)
+
+
+def a5():
+    print("\n--- A5: o .bspa-tarefa-agy.md nunca sobra na pasta do projeto ---")
+    grande = ("Especificação longa. " * 2600) + "FIM-DA-TAREFA"
+    pasta = Path(tempfile.mkdtemp(prefix="bspa-a5-"))
+    anexo = pasta / bspa.AGY_ANEXO
+    antigo_achar, antigo_popen, antigo_avisar = bspa.achar, subprocess.Popen, bspa.avisar
+    try:
+        bspa.avisar = lambda *a, **k: None
+        bspa.achar = lambda nome, extras: None
+        ns = ns_de("team_run", "equipe", "--ia", "antigravity", "--pasta", pasta, "--tarefa", grande, "--aqui",
+                   "--fechar", "--sem-codigo")
+        rc = bspa.team_run(ns)
+        confere("sem o agy instalado: sai com erro e nem cria o arquivo", rc == 1 and not anexo.exists(), rc)
+        visto = {}
+
+        def queda(cmd, **kw):
+            if len(cmd) < 3 or cmd[1] != "-p":       # versão e cota do agy falso: como programa que não existe
+                raise FileNotFoundError(cmd[0])
+            visto["existia"] = anexo.exists()
+            visto["pedido"] = cmd[2]
+            raise RuntimeError("queda simulada no meio")
+        bspa.achar = lambda nome, extras: str(pasta / "agy-falso.exe")
+        subprocess.Popen = queda
+        try:
+            bspa.team_run(ns)
+            caiu = False
+        except RuntimeError:
+            caiu = True
+        confere("erro no meio: o arquivo existia durante a rodada e foi apagado no fim",
+                caiu and visto.get("existia") and bspa.AGY_ANEXO in (visto.get("pedido") or "") and not anexo.exists(),
+                visto)
+    finally:
+        bspa.achar, subprocess.Popen, bspa.avisar = antigo_achar, antigo_popen, antigo_avisar
+        shutil.rmtree(pasta, ignore_errors=True)
+
+
+def a6():
+    print("\n--- A6: a cota do Antigravity procura o agy nos mesmos lugares ---")
+    import inspect
+    fonte = inspect.getsource(bspa._cota_agy)
+    confere("_cota_agy usa AGY_LUGARES (sem lista repetida)", "AGY_LUGARES" in fonte and ".gemini/bin" not in fonte, "")
+
+
 def main():
-    for teste in (c1, c2, c3, c4, c5, c6):
+    for teste in (c1, c2, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6):
         teste()
     print("\nRESULTADO: " + ("tudo passou" if not falhas else f"{len(falhas)} falha(s): " + "; ".join(falhas)))
     return 1 if falhas else 0

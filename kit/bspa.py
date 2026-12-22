@@ -569,7 +569,7 @@ def _provar_subagentes(quer, claude, args):
                "--resultado", str(arq), "--sem-codigo", "--aqui"]
         if ia == "opencode" and args.modelo:
             cmd += ["--modelo", args.modelo]
-        subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), cwd=str(pasta))
+        _abrir_terminal(cmd, pasta)          # 23/12 (A1): janela nova também no Mac/Linux (Windows igual)
         esperar[nome] = arq
     if esperar:
         print("Janelas abertas: " + ", ".join(esperar) + ". Esperando os ajudantes...", flush=True)
@@ -871,11 +871,6 @@ def team_run(args):
     """Põe uma equipe (Codex, Antigravity ou OpenCode) para trabalhar numa janela própria, mostrando o andamento em texto claro
     e avisando o escritório. Consome cota da IA escolhida. Sem --aqui, abre uma janela nova e volta na hora.
     Com .bspa/contrato.json na pasta: trava de escrita fora da área. Sempre: registro, vigia de silêncio e teto."""
-    import hashlib
-    import json
-    import queue
-    import threading
-    import time
     pasta = Path(args.pasta).resolve()
     if not pasta.is_dir():
         raise ValueError(f"pasta não encontrada: {pasta}")
@@ -894,9 +889,26 @@ def team_run(args):
                               ("--ignorar-cota", getattr(args, "ignorar_cota", False))):
             if ligada:
                 cmd += [opcao]
-        subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), cwd=str(pasta))
+        if not _abrir_terminal(cmd, pasta):  # 23/12 (A1): janela nova também no Mac/Linux (Windows igual)
+            return 1
         print(f"Equipe {args.ia} aberta numa janela nova, trabalhando em {pasta}.")
         return 0
+    criados = []      # 23/12 (A5): anexos temporários que esta rodada criou (o .bspa-tarefa-agy.md)
+    try:
+        return _equipe_aqui(args, pasta, criados)
+    finally:
+        for arq in criados:   # sai mesmo se der erro no meio: o anexo não sobra na pasta do projeto
+            Path(arq).unlink(missing_ok=True)
+
+
+def _equipe_aqui(args, pasta, criados):
+    """O trabalho da equipe nesta janela (team_run com --aqui). 'criados' recebe os anexos temporários que o kit grava,
+    para team_run apagar no fim mesmo se der erro no meio (23/12, A5)."""
+    import hashlib
+    import json
+    import queue
+    import threading
+    import time
     os.system("")  # liga as cores no console do Windows
     equipe = IA_EQUIPE[args.ia]
     nome = {"codex": "Codex", "antigravity": "Antigravity", "opencode": "OpenCode"}[args.ia]
@@ -1012,7 +1024,8 @@ def team_run(args):
         modelo = modelo_opencode(args.modelo)
     else:
         exe = achar("agy", AGY_LUGARES)
-        cmd = [exe, "-p", _pedido_agy(pasta, tarefa), "--output-format", "stream-json", "--mode", "accept-edits",
+        # 23/12 (A5): o pedido (que pode gravar .bspa-tarefa-agy.md) só é montado depois de conferir que o agy existe.
+        cmd = [exe, "-p", None, "--output-format", "stream-json", "--mode", "accept-edits",
                "--dangerously-skip-permissions"]
         modelo_agy = args.modelo or _modelo_ativo(contrato, "antigravity")
         if modelo_agy:
@@ -1023,6 +1036,10 @@ def team_run(args):
         _linha("erro", "✖", f"{nome} não encontrado. Rode: python bspa.py conectar")
         esperar_enter("\nEnter para fechar.")
         return 1
+    if args.ia == "antigravity" and not args.simulador:
+        if len(tarefa) > AGY_MAX_TEXTO:
+            criados.append(pasta / AGY_ANEXO)
+        cmd[2] = _pedido_agy(pasta, tarefa)
     if not args.simulador:
         versao_cmd = [exe, "--version"]
     base = {"equipe": args.ia, "ia": nome, "modelo": modelo, "versao_ia": _versao_ia(versao_cmd),
@@ -1413,7 +1430,11 @@ def _modelo_contrato():
             tr("modelos_permitidos: modelos do nível do projeto para trocar quando a cota acaba (só OpenCode, por modelo, e "
                "Antigravity, por grupo). orcamento_api: 0 = desligado (chave paga não entra no fluxo normal).",
                "modelos_permitidos: project-level models to switch to when a quota runs out (only OpenCode, per model, and "
-               "Antigravity, per group). orcamento_api: 0 = off (paid keys are not part of the normal flow).")],
+               "Antigravity, per group). orcamento_api: 0 = off (paid keys are not part of the normal flow)."),
+            tr("permissoes_retomada: false (padrão, desligado). true = no modo autônomo, o Claude reaberto pelo aguardar-cota "
+               "aceita edições de arquivo sem clique (só --permission-mode acceptEdits; nunca pula todas as permissões).",
+               "permissoes_retomada: false (default, off). true = in autonomous mode, the Claude reopened by aguardar-cota "
+               "accepts file edits without a click (only --permission-mode acceptEdits; it never skips every permission).")],
         "versao": 1,
         "historico": [{"versao": 1, "data": _hoje(), "mudou": tr("contrato criado", "contract created"), "afeta": []}],
         "areas": {"claude": ["contratos/", "README.md"], "codex": ["backend/"], "antigravity": ["frontend/"],
@@ -1431,21 +1452,30 @@ def _modelo_contrato():
         "modelos_permitidos": {"opencode": [OPENCODE_MODELO], "antigravity": [], "codex": [], "claude": []},
         "modelo_ativo": {},
         "orcamento_api": 0,
+        "permissoes_retomada": False,
     }
 
 
 def _gravar_atomico(arq, texto):
-    """20/12 (C4): grava numa cópia e troca no fim: se o computador cair no meio, o arquivo antigo continua inteiro."""
+    """20/12 (C4): grava numa cópia e troca no fim: se o computador cair no meio, o arquivo antigo continua inteiro.
+    23/12 (A4): a cópia tem o PID no nome (dois processos não usam a mesma) e vai ao disco (flush + fsync) antes da troca."""
     arq = Path(arq)
-    tmp = arq.with_name(arq.name + ".tmp")
-    tmp.write_text(texto, encoding="utf-8")
+    tmp = arq.with_name(f"{arq.name}.{os.getpid()}.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(texto)
+        f.flush()
+        os.fsync(f.fileno())
     for n in range(20):
         try:
             os.replace(tmp, arq)
             return
         except PermissionError:      # Windows: outro processo lendo o arquivo neste instante
             time.sleep(0.05 * (n + 1))
-    os.replace(tmp, arq)
+    try:
+        os.replace(tmp, arq)
+    except OSError:
+        tmp.unlink(missing_ok=True)  # não deixa a cópia para trás
+        raise
 
 
 class _TravaArquivo:
@@ -1455,12 +1485,14 @@ class _TravaArquivo:
     def __init__(self, arq):
         self.arq = Path(arq)
         self.f = None
+        self.travado = False         # 23/12 (A4): True só se a trava foi conseguida; só destrava nesse caso
 
     def __enter__(self):
         self.arq.parent.mkdir(parents=True, exist_ok=True)
-        self.f = open(self.arq, "a+b")
-        for _ in range(200):
+        for _ in range(200):         # ~10 s no total, contando abrir o arquivo e travar
             try:
+                if self.f is None:
+                    self.f = open(self.arq, "a+b")   # 23/12 (A4): no Windows o open pode dar PermissionError
                 if os.name == "nt":
                     import msvcrt
                     self.f.seek(0)
@@ -1468,23 +1500,29 @@ class _TravaArquivo:
                 else:
                     import fcntl
                     fcntl.flock(self.f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self.travado = True
                 return self
-            except OSError:
+            except OSError:          # PermissionError é OSError: tenta de novo
                 time.sleep(0.05)
-        return self
+        return self                  # sem trava: segue assim mesmo (nunca deixa o kit parado)
 
     def __exit__(self, *exc):
-        try:
-            if os.name == "nt":
-                import msvcrt
-                self.f.seek(0)
-                msvcrt.locking(self.f.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(self.f.fileno(), fcntl.LOCK_UN)
-        except OSError:
-            pass
+        if self.f is None:
+            return False
+        if self.travado:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    self.f.seek(0)
+                    msvcrt.locking(self.f.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(self.f.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            self.travado = False
         self.f.close()
+        self.f = None
         return False
 
 
@@ -2236,6 +2274,8 @@ def _provar_barreira(quer, args):
             cmd += ["--simulador", args.simulador]
             proc = subprocess.Popen(cmd, cwd=str(tmp), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=SEM_JANELA)
         else:
+            # 23/12 (A1): fica com Popen direto de propósito: aqui o kit precisa do objeto do processo para esperar
+            # (proc.wait). _abrir_terminal só abre a janela e não devolve o processo.
             proc = subprocess.Popen(cmd, cwd=str(tmp), creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
         rodando[nome] = (proc, tmp, res)
     if rodando:
@@ -2535,8 +2575,8 @@ def _preparar_itens(pasta, ia, tid, tarefa_hash, itens):
         return False
     arq = _arquivo_itens(pasta, ia)
     arq.parent.mkdir(parents=True, exist_ok=True)
-    arq.write_text(json.dumps({"equipe": ia, "tarefa_id": tid, "tarefa_hash": tarefa_hash, "itens": itens},
-                              ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _gravar_atomico(arq, json.dumps({"equipe": ia, "tarefa_id": tid, "tarefa_hash": tarefa_hash, "itens": itens},
+                                    ensure_ascii=False, indent=2) + "\n")     # 23/12 (A3)
     return True
 
 
@@ -3409,7 +3449,7 @@ def _lider_cota(pasta, contrato, args):
     motivo = f"pausado (cota do líder {pct:g}%)"
     dados = {"desde": _hora(), "motivo": motivo, "cota": pct, "volta": volta, "janela": janela, "fonte": fonte,
              "porta": args.porta, "foto": foto.relative_to(pasta).as_posix()}
-    _arquivo_pausa(pasta).write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _gravar_atomico(_arquivo_pausa(pasta), json.dumps(dados, ensure_ascii=False, indent=2) + "\n")     # 23/12 (A3)
     _registrar(pasta, equipe="claude", ia="Claude", evento="pausado", detalhe=motivo, cota=pct, volta=volta, janela=janela)
     print(tr(f"ALERTA: cota do líder em {pct:g}%. Progresso salvo ({arq_lider.relative_to(pasta).as_posix()} e "
              f"{foto.relative_to(pasta).as_posix()}) e projeto PAUSADO: nenhuma tarefa nova; as equipes em andamento "
@@ -3555,6 +3595,16 @@ def _aguardar_equipe(pasta, args):
     return rc
 
 
+def _cmd_retomada(exe, pedido, contrato):
+    """23/12 (A2): comando que reabre o líder no modo autônomo. Campo OPCIONAL no contrato: "permissoes_retomada": true
+    anexa só '--permission-mode acceptEdits' (aceita edições de arquivo sem clique). Vem DESLIGADO: sem o campo, ou com
+    qualquer valor que não seja true, o comando é igual a antes. Nunca usa --dangerously-skip-permissions."""
+    cmd = [exe]
+    if (contrato or {}).get("permissoes_retomada") is True:
+        cmd += ["--permission-mode", "acceptEdits"]
+    return cmd + [pedido]
+
+
 def wait_quota_run(args):
     import time
     pasta = Path(args.pasta).resolve()
@@ -3610,7 +3660,7 @@ def wait_quota_run(args):
     else:
         exe = achar(args.claude, []) or args.claude
         # 'claude "pedido"' abre uma sessão interativa NOVA já com o pedido inicial (sem --continue/--resume).
-        rc = 0 if _abrir_terminal([exe, pedido], pasta) else 1
+        rc = 0 if _abrir_terminal(_cmd_retomada(exe, pedido, contrato), pasta) else 1
     _registrar(pasta, equipe="claude", ia="Claude", evento="lider_reaberto", detalhe="conversa nova", codigo=rc)
     print(tr("A cota voltou: pausa encerrada e o Claude aberto numa conversa NOVA na pasta do projeto, com a ordem de ler "
              ".bspa/lider.md e rodar retomar.", "The quota is back: pause ended and Claude opened in a NEW conversation in "
@@ -3789,7 +3839,7 @@ def _cota_agy(real=True, grupo="Gemini"):
             return _medida("antigravity", [], "-")
         fonte = "agy usage (arquivo)"
     elif real:
-        exe = achar("agy", [".gemini/bin/agy.exe", ".gemini/bin/agy"])
+        exe = achar("agy", AGY_LUGARES)     # 23/12 (A6): a mesma lista do conectar e da equipe
         if not exe:
             return _medida("antigravity", [], "-")
         rc, saida = _rodar([exe, "usage", "--json"], 20)   # não gasta tokens
@@ -3854,10 +3904,12 @@ def _ler_cache_cotas(pasta):
 def _gravar_cache_cotas(pasta, ia, **dados):
     import json
     arq = Path(pasta) / PASTA_BSPA / "cotas.json"
-    cache = _ler_cache_cotas(pasta)
-    cache[ia] = dict(dados, hora=_hora())
     arq.parent.mkdir(parents=True, exist_ok=True)
-    arq.write_text(json.dumps(cache, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    # 23/12 (A3): ler-mudar-gravar dentro da trava (duas equipes não apagam a parte uma da outra) e troca atômica.
+    with _TravaArquivo(arq.with_name("cotas.lock")):
+        cache = _ler_cache_cotas(pasta)
+        cache[ia] = dict(dados, hora=_hora())
+        _gravar_atomico(arq, json.dumps(cache, ensure_ascii=False, indent=1) + "\n")
 
 
 def _limites_alerta(contrato):

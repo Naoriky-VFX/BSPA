@@ -2,7 +2,7 @@
 
 *[English version](TEST-REPORT.md)*
 
-Todos os testes abaixo foram feitos em 18/12/2026 com as IAs reais (Claude Code com Opus, Codex, Antigravity e OpenCode), nos planos normais de cada uma, num projeto de verdade: o **Neonflix**, um catálogo de filmes e séries no estilo das plataformas de streaming. O resultado final está no ar: **[▶ Neonflix](https://naoriky-vfx.github.io/BSPA/demo/neonflix/)**.
+Os testes 1 a 6 foram feitos em 18/12/2026 com as IAs reais (Claude Code com Opus, Codex, Antigravity e OpenCode), nos planos normais de cada uma, num projeto de verdade: o **Neonflix**, um catálogo de filmes e séries no estilo das plataformas de streaming. O resultado final está no ar: **[▶ Neonflix](https://naoriky-vfx.github.io/BSPA/demo/neonflix/)**. Os testes 7 e 8 foram feitos em 18 e 19/12/2026 pelo plugin do Claude Code, num site de receitas.
 
 ## Resumo
 
@@ -14,8 +14,10 @@ Todos os testes abaixo foram feitos em 18/12/2026 com as IAs reais (Claude Code 
 | 4 | Neonflix v2: melhoria | 12 · Autônomo Econômico | Claude + Antigravity + OpenCode | — | ✅ cada equipe com 1 ajudante, tudo encaixado de primeira, 0 erros |
 | 5 | Neonflix v3: dados reais e **cota acabando no meio** | 08 · Autônomo Econômico | Claude + Codex + Antigravity | ~5 min | ✅ o Antigravity assumiu só o que faltava do Codex, nada se perdeu |
 | 6 | Neonflix v3.1: **correções** pedidas pelo dono | 08 · Autônomo Econômico | Claude + Codex + Antigravity | ~8 min | ✅ as 4 correções funcionando; 1 defeito do kit achado e corrigido |
+| 7 | Plugin, 1º teste: site de receitas do zero (5.1.8) | 08 · Autônomo Econômico | Claude + Codex + Antigravity | ~11 min | ✅ entregue sem perguntas, 32 conferências ok; 3 reparos no kit |
+| 8 | Plugin, 2º teste: site de receitas do zero (5.1.9) | 08 · Autônomo Econômico | Claude + Codex + Antigravity | ~10 min | ✅ 78 itens ok; os 3 reparos confirmados |
 
-Os testes 1 a 4 estão detalhados no [README](../README.pt-BR.md#testado-de-verdade). Este relatório traz os testes 5 e 6, as três versões do Neonflix e a comparação com o que já existe.
+Os testes 1 a 4 estão detalhados no [README](../README.pt-BR.md#testado-de-verdade). Este relatório traz os testes 5 a 8, as três versões do Neonflix e a comparação com o que já existe.
 
 ## As três versões do Neonflix
 
@@ -109,6 +111,46 @@ Equipe antigravity
 Limite honesto: o que está gravado em arquivo não se perde; o raciocínio que a IA não gravou se perde.
 ```
 
+## Testes 7 e 8 · pelo plugin do Claude Code: site de receitas da família
+
+Os dois testes começaram do jeito que qualquer pessoa usa o plugin: `/bspa:bspa` e o pedido escrito com palavras comuns (um caderno de receitas da família, com cards, busca, filtro, página da receita com impressão, 12 receitas brasileiras e versão para celular). O plugin leu o pedido, mostrou o cardápio e a pessoa respondeu `08`. Daí em diante, sem nenhuma pergunta: prova da conexão, contrato, plano, as duas equipes trabalhando ao mesmo tempo, teste integrado e revisão final do Opus.
+
+| | Teste 7 (1º) | Teste 8 (2º) |
+|---|---|---|
+| Quando | 18/12/2026, noite | 19/12/2026, madrugada |
+| Versão do plugin | 5.1.8 | 5.1.9 (com os 3 reparos do teste 7) |
+| Metodologia | 08 · Autônomo Econômico | 08 · Autônomo Econômico |
+| Equipes | Codex: dados e lógica (`dados/`, `js/`) · Antigravity: visual e 12 ilustrações (`css/`, `img/`) | Codex: dados e lógica (`dados/`, `js/`) · Antigravity: HTML, CSS e 12 ilustrações |
+| Tempo das equipes (registro do kit) | Codex ~2 min · Antigravity ~6 min | Codex ~2 min · Antigravity ~6 min |
+| Do "08" à entrega | ~11 min (23:40 → 23:51) | ~10 min |
+| Teste integrado | 32 conferências, 0 falhas (Playwright, computador e celular) | **78 itens ok, 0 falhas** (computador 1280x800 e celular 360x740, console sem erro; contraste AA, menor 5,54:1) |
+| Revisão final do Opus | aprovada | aprovada |
+
+**O que o teste 7 ensinou (3 reparos, publicados na 5.1.9):**
+
+1. O `cotas` destaca a barra mais cheia de cada IA, e ela trocou no meio (a de 5 horas no começo, a da semana no fim). Agora o plugin manda comparar sempre **a mesma barra** no começo e no fim.
+2. A trava acusou duas vezes "mudou fora da área" por arquivos que o **líder** gravou na própria área (`testes/`) enquanto as equipes trabalhavam. Agora isso vira um aviso à parte (`area_do_lider`), sem culpar a equipe.
+3. `lider atualizar --plano "a; b"` grava o plano, e o plugin manda gravá-lo antes de abrir as equipes.
+
+**O teste 8 confirmou os 3 reparos:** o registro mostra `area_do_lider` (e nenhum `fora_da_area` falso), o plano ficou gravado em `.bspa/lider.md` antes das equipes, e a entrega saiu em ~10 minutos com 78 itens ok.
+
+Limites: os dois testes são o mesmo tipo de projeto (site leve), feitos pelo autor, uma vez cada. O gasto de cota não foi medido com precisão nestes dois testes.
+
+## Teste local da 5.2.3 · acabamentos A1 a A6 (sem IA, sem cota)
+
+Feito em 23/12/2026 com `python fontes/testar_correcoes.py`, chamando as funções do kit direto e trocando a abertura de janelas e o programa da IA por versões falsas: **40 verificações, todas passaram** (as 21 da 5.2.2 e 19 novas). `testar_comunidade.py` (29), `testar_sugestoes.py` (48) e `testar_recuperacao.py` (81) continuaram passando.
+
+| O que foi testado | Resultado |
+|---|---|
+| A1: a equipe sem `--aqui` e a prova de ajudantes abrem a janela pela mesma função do `aguardar-cota` (Windows igual a antes; Mac e Linux testados simulando, na 5.2.2); sem terminal, a equipe devolve erro em vez de dizer que abriu | passou |
+| A2: `permissoes_retomada` ausente, `false` ou com valor estranho = comando igual a antes; `true` = só `--permission-mode acceptEdits`, nunca `--dangerously-skip-permissions` (também de ponta a ponta pelo `aguardar-cota` no modo autônomo) | passou |
+| A3: `itens-<equipe>.json`, `pausa.json` e `cotas.json` gravados numa cópia trocada no fim; 4 processos × 40 gravações no `cotas.json` ao mesmo tempo = as 160 partes ficaram | passou |
+| A4: cópia com o PID no nome e `fsync` antes da troca; troca impossível não deixa cópia sobrando; quem não conseguiu a trava não solta a de quem tem; `open` ocupado tenta de novo | passou |
+| A5: sem o Antigravity instalado, o arquivo da tarefa grande nem é criado; com erro no meio da rodada, ele é apagado no fim | passou |
+| A6: a cota do Antigravity procura o programa nos mesmos lugares do `conectar` e da `equipe` | passou |
+
+Não foi testado com as IAs reais: nada da 5.2.3 gastou cota.
+
 ## Teste local da 5.2 · sugestões do dev.to (sem IA, sem cota)
 
 Feito em 19/12/2026 com `python fontes/testar_comunidade.py`: o simulador de IA no lugar do Codex, do Antigravity e do OpenCode. Resultado: **23 verificações, todas passaram** (29 depois da 5.2.1, em 20/12/2026), e os testes anteriores (`testar_sugestoes.py` e `testar_recuperacao.py`) continuaram passando.
@@ -160,6 +202,7 @@ Pesquisa feita em 18/12/2026, com base no que cada projeto mostra publicamente. 
 - Os tempos medidos são do registro do kit; o gasto de cota de cada IA não foi medido nos testes 5 e 6.
 - A comparação se baseia no que cada projeto mostra publicamente em 18/12/2026.
 - As correções da 5.2.2 (C1 a C6) também foram testadas só no computador (`python fontes/testar_correcoes.py`, 21 verificações, todas passaram; contra o código anterior o teste da trava falha, o que confirma a falha). A busca do Codex e a abertura do terminal no Mac e no Linux foram testadas simulando esses sistemas no Windows.
+- Os acabamentos da 5.2.3 (A1 a A6) e o cardápio novo também foram testados só no computador, sem IA real (`python fontes/testar_correcoes.py`, 40 verificações, todas passaram). O campo `permissoes_retomada` vem desligado e não foi provado com o Claude reaberto de verdade.
 - As melhorias da 5.2 foram testadas só no computador (simulador e dados reais, sem gastar cota), ainda não com as IAs reais.
 
 ---

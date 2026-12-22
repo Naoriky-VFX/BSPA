@@ -37,11 +37,13 @@ Mostre em uma mensagem só, nesta ordem. A ideal vem **separada em cima**; a lis
 
 ```
 O que entendi: <tipo de projeto> · peso <leve|médio|pesado|super pesado>
-IAs e cota: Claude NN% · Codex NN% · Antigravity NN% · OpenCode grátis
+IAs instaladas: Claude · Codex · Antigravity · OpenCode
+Suas cotas agora (quanto do seu plano já foi usado): Claude NN% · Codex NN% · Antigravity NN% · OpenCode grátis
 
 ⭐ METODOLOGIA IDEAL PARA ESTE PROJETO
 
    NN · NOME    <bolinha> Gasto <nível>
+   IAs que vão trabalhar: <ex.: Claude (sozinho) | Claude (líder), Codex e Antigravity>
    <o que ela faz, em uma linha>
    Por quê: <o motivo, em uma linha, ligado a este projeto>
 
@@ -104,6 +106,8 @@ Bolinhas (a conversa não tem cor de texto; use estes sinais):
 Regras do cardápio:
 
 - A ideal nunca pode ser ⚪; evite que seja 🔴 se houver outra que resolva.
+- "IAs instaladas" lista só o que o `conectar` achou. "Suas cotas agora" é quanto do plano a pessoa **já tinha usado antes** de começar (não é o gasto do projeto); o gasto do projeto é a estimativa da metodologia.
+- "IAs que vão trabalhar" na ideal: 01 a 04 = Claude (sozinho); 05 e 06 = Claude (líder) com a equipe de agentes do Claude; 07 e 08 = Claude (líder), Codex e Antigravity; 09 e 10 = Claude (líder) e Antigravity; 11 e 12 = Claude (líder), Antigravity e OpenCode.
 - **Nunca mostre siglas de modo (AE, A, GE, G) na tela**: escreva sempre o nome completo (autônomo e econômico, autônomo, guiado e econômico, guiado). As siglas confundem quem está começando; aceite-as se a pessoa usar, e use-as só nos comandos do kit (`--categoria AE`).
 - Entenda a resposta do jeito que vier: "ok", "pode", "08", "a oito", "08 guiado", "quero a 5 com aprovação". Só o número = essa metodologia no modo indicado.
 - O modo indicado é **sempre o autônomo e econômico**. O bloco "Os modos, explicados" aparece sempre inteiro, com as cinco linhas. Só indique outro se a pessoa pediu para aprovar o plano ou disse que não quer economizar; nesse caso ele sobe para o bloco da ideal e o autônomo econômico desce para a lista.
@@ -188,11 +192,13 @@ Show it in a single message, in this order. The ideal one comes **on its own at 
 
 ```
 What I understood: <project type> · weight <light|medium|heavy|very heavy>
-AIs and quota: Claude NN% · Codex NN% · Antigravity NN% · OpenCode free
+Installed AIs: Claude · Codex · Antigravity · OpenCode
+Your quotas now (how much of your plan is already used): Claude NN% · Codex NN% · Antigravity NN% · OpenCode free
 
 ⭐ IDEAL METHODOLOGY FOR THIS PROJECT
 
    NN · NAME    <dot> Spend <level>
+   AIs that will work: <e.g.: Claude (alone) | Claude (leader), Codex and Antigravity>
    <what it does, in one line>
    Why: <the reason, in one line, tied to this project>
 
@@ -255,6 +261,8 @@ Dots (the chat has no text color; use these marks):
 Menu rules:
 
 - The ideal one can never be ⚪; avoid 🔴 if another one does the job.
+- "Installed AIs" lists only what `conectar` found. "Your quotas now" is how much of their plan the person **had already used before** starting (it is not the project's spend); the project's spend is the methodology's estimate.
+- "AIs that will work" on the ideal one: 01 to 04 = Claude (alone); 05 and 06 = Claude (leader) with Claude's own team of agents; 07 and 08 = Claude (leader), Codex and Antigravity; 09 and 10 = Claude (leader) and Antigravity; 11 and 12 = Claude (leader), Antigravity and OpenCode.
 - **Never show mode abbreviations (AE, A, GE, G) on screen**: always write the full name (autonomous and economy, autonomous, guided and economy, guided). Abbreviations confuse newcomers; accept them if the person uses them, and use them only in the kit commands (`--categoria AE`).
 - Understand the reply however it comes: "ok", "go", "08", "number eight", "08 guided", "I want 5 with approval". Just the number = that methodology in the suggested mode.
 - The suggested mode is **always autonomous and economy**. The "The modes, explained" block always appears in full, with its five lines. Suggest another only if the person asked to approve the plan or said they do not want to save quota; in that case it moves up to the ideal block and autonomous economy moves down to the list.
