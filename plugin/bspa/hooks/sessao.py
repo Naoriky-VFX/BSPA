@@ -33,7 +33,8 @@ def main():
     if not ((bspa / "contrato.json").exists() or (bspa / "registro.jsonl").exists()):
         return  # não é projeto BSPA: silêncio
     retomar = rodar(["retomar", "--checar", "--pasta", str(pasta)], 25)
-    cotas = rodar(["cotas", "--pasta", str(pasta)], 12)
+    # 5.7.1: a abertura de sessão só lê as cotas; rebalancear exige a checagem de verdade (bspa.py cotas).
+    cotas = rodar(["cotas", "--pasta", str(pasta), "--sem-rebalancear"], 20)
     altas = []
     for linha in cotas.splitlines():
         m = re.match(r"\s*(claude|codex|antigravity|opencode)\s+(\d+(?:\.\d+)?)%", linha)

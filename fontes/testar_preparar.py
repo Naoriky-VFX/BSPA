@@ -25,7 +25,7 @@ PRONTA = {"sistema": {"nome": "Windows", "versao": "11 (build 26300)", "arq": "A
           "instalador": {"nome": "winget", "tem": True, "admin": False}, "python": "3.12.1", "git": "2.47.0",
           "node": "22.1.0", "npm": "10.2.0", "claude": "2.1.336", "claude_login": True, "codex": "0.178.0",
           "codex_login": True, "antigravity": "1.6.2", "antigravity_login": True, "opencode": "2.5.1",
-          "opencode_login": True, "navegador": "C:/Edge/msedge.exe", "plugins": None, "codex_mcp": 2}
+          "opencode_login": True, "navegador": "C:/Edge/msedge.exe", "plugins": None, "codex_mcp": 2, "medidor": "ok"}
 NUMERO_METODOLOGIA = re.compile(r"(?<![\d.])(0[1-9]|1[0-2])(?![\d.%])")
 
 

@@ -283,6 +283,7 @@ def teste_interino(pasta):
     cen = [{"escreve": "README.md", "texto": "# projeto integrado\n"},
            {"escreve": ".bspa/interino.md", "texto": "teste de integração: ok\n"},
            {"escreve": "contratos/tipos.md", "texto": "INVADIDO\n"},
+           {"item": 1, "estado": "feito"}, {"item": 2, "estado": "feito"}, {"item": 3, "estado": "feito"},
            {"fala": "pronto"}]
     rc, out = rodar("lider", "interino", "--pasta", pasta, "--aqui", "--fechar", "--sem-codigo", "--simulador", SIM,
                     cenario=cen, eco=eco, pasta=pasta)
@@ -350,7 +351,7 @@ def teste_cota_lider():
     # Escritório falso: /api/snapshot com a janela de 5 h do Claude em 87%.
     volta_ms = (time.time() + 3600) * 1000
     _Escritorio.snapshot = {"accounts": [{"id": ".claude", "name": "Conta C", "sessions": 1, "usageStatus": "ok",
-                                          "usage": {"source": "statusline", "fetchedAt": 0,
+                                          "usage": {"source": "statusline", "fetchedAt": int(time.time() * 1000),
                                                     "fiveHour": {"utilization": 87, "resetsAt": volta_ms},
                                                     "sevenDay": {"utilization": 20, "resetsAt": volta_ms + 86400000}}},
                                          {"id": ".codex", "provider": "codex", "usage": {"fiveHour": {"utilization": 99}}}]}
@@ -397,7 +398,7 @@ def teste_aguardar():
     equipe(pasta, "codex", "1. parte do codex", "t-volta", cenario=[{"erro": "You've hit your usage limit. try again in 1 seconds"}, {"sai": 1}])
     time.sleep(1.5)
     rc, out = rodar("aguardar-cota", "--pasta", pasta, "--equipe", "codex", "--intervalo", "0.2", "--simulador", SIM,
-                    cenario=[{"fala": "terminei"}])
+                    cenario=[{"item": 1, "estado": "feito"}, {"fala": "terminei"}])
     confere("equipe: cota voltou, tarefa relançada e feita", "relancei a tarefa t-volta" in out and
             ultimo(pasta, "t-volta").get("evento") == "feita", out)
 
@@ -408,12 +409,15 @@ def exemplos(tmp, claude_pct, codex_pct, gemini_resto, outro_resto=0.95, codex_p
     s = json.loads((EXEMPLOS / "claude-statusline.json").read_text(encoding="utf-8"))
     s["five_hour"].update(utilization=claude_pct, resets_at=time.time() + 3600)
     s["seven_day"].update(resets_at=time.time() + 5 * 86400)
+    s["fetchedAt"] = int(time.time() * 1000)   # 5.7.1: leitura de agora
     (tmp / "statusline.json").write_text(json.dumps(s), encoding="utf-8")
     linhas = (EXEMPLOS / "codex-rollout.jsonl").read_text(encoding="utf-8").splitlines()
     ev = json.loads(linhas[1])
     rl = ev["payload"]["rate_limits"]
     rl["primary"].update(used_percent=codex_pct, resets_at=time.time() + (-60 if codex_passado else 7200))
     rl["secondary"].update(resets_at=time.time() + 5 * 86400)
+    # 5.7.1: a leitura do exemplo é de agora (leitura velha vira "cautela", e isso tem teste próprio)
+    ev["timestamp"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     sess = tmp / "codex" / "sessions" / "2026" / "12" / "18"
     sess.mkdir(parents=True, exist_ok=True)
     (sess / "rollout-exemplo.jsonl").write_text(linhas[0] + "\n" + json.dumps(ev) + "\n", encoding="utf-8")
@@ -437,7 +441,7 @@ def teste_cotas():
     confere("claude 82% atenção (statusline)", "claude" in out and "82.0%" in out and "atenção" in out, out)
     confere("codex 91% quase no máximo (rate_limits do rollout)", "91.0%" in out and "QUASE NO MÁXIMO" in out, out)
     confere("antigravity 85% (agy usage, grupo Gemini)", "85.0%" in out and "Gemini Models" in out, out)
-    confere("opencode sem porcentagem", "opencode" in out and "sem número" in out, out)
+    confere("opencode: porcentagem só estimada (5.7.1), dita como estimada", "opencode" in out and "(estimado, limite grátis" in out, out)
     alertas = (pasta / ".bspa" / "alertas.jsonl").read_text(encoding="utf-8").splitlines()
     confere("3 alertas em .bspa/alertas.jsonl e no registro", len(alertas) == 3 and
             sum(e["evento"] == "alerta_cota" for e in eventos(pasta)) == 3, alertas)

@@ -161,6 +161,21 @@ python bspa.py cotas --pasta .                                       # cota de c
 python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
 ```
 
+### Novo na 5.7.1: cota de verdade, nunca número velho
+
+Correções da auditoria de 22/12, pensando no teste real da metodologia 12 (Claude + Antigravity + OpenCode).
+
+- **Cota lida na hora, com a hora da leitura.** O Codex é lido ao vivo pelo próprio Codex (`codex app-server`, sem gastar cota), com a semana e a janela de 5 h separadas. O `cotas` mostra quando cada número foi lido; leitura com mais de 30 min aparece como **VELHA** e é tratada com cautela.
+- **Cota do Claude desconhecida não é 0%.** Sem leitura confiável, o kit diz "desconhecida", dá risco médio e não pausa nem libera às cegas. Para ler a cota do Claude: `python bspa.py preparar --ligar-medidor` liga um medidor na statusline do Claude Code (só se você não tiver outra; faz cópia antes). Na extensão do VS Code a statusline pode não rodar: aí a cota continua "desconhecida".
+- **Tarefa pela metade não vira "feita".** A equipe que sai deixando item sem começar fica INCOMPLETA, e o `retomar` manda relançar só o que falta ou dividir.
+- **Só as IAs da metodologia.** O contrato nasce só com as áreas delas; `dividir` e `substituir` nunca mandam trabalho para fora; o líder interino padrão sai delas (Antigravity da 09 à 12; o OpenCode também pode ser interino).
+- **`substituir` só age com motivo:** cota em 90% (no OpenCode, pela estimativa) ou tarefa parada por cota. Tarefa feita sem nada pendente: não faz nada.
+- **Divisão pela cota mais honesta:** o motivo traz o número ("15% livre"); a área de quem cede ganha exclusões (`!arquivo`) em vez de virar uma lista fixa; o `risco` não regrava a base (`--refazer-divisao` para refazer); a abertura de sessão só mede.
+- **OpenCode com alerta de 80/90%**, pela estimativa do limite grátis (~250 pedidos/dia; não é número oficial). Em 90% a equipe não é lançada sem o líder decidir.
+- IA instalada sem login aparece como "falta login" no cardápio.
+
+Testado só no computador (`python fontes/testar_571.py`, 42 verificações de comportamento, todas passaram), com cotas de exemplo, um Codex falso e um escritório falso; nenhuma IA foi usada. A simulação de ponta a ponta da 12 passou nos 6 pontos que travavam.
+
 ### Novo na 5.7: divisão do trabalho pela cota
 
 - **No começo:** nas metodologias com várias IAs, o script (custo zero) lê a cota livre de cada IA e o gasto estimado e dá a fatia de cada uma em %. Exemplo: "Claude 45% · Codex 40% · Antigravity 15% (Antigravity está com pouca cota: fica com as partes menores e rápidas)". O Opus te mostra isso antes de começar e divide as áreas por essas porcentagens; a especialidade de cada IA continua valendo sempre que couber.
@@ -176,7 +191,7 @@ Para quem nunca programou. Num computador sem nada, o Opus confere primeiro o Py
 - **"Isso eu posso fazer por você"**: instalações pelo terminal, com o comando oficial do seu sistema, **uma de cada vez e só com o seu sim**. Depois de cada uma, o script confere de novo.
 - **"Isso precisa de você"**: os logins. O Opus abre a página oficial se você pedir e ensina o caminho, mas **nunca digita senha nem código**. Travou? Mande um print da tela.
 - **Só o script confirma** "Seu computador está pronto para usar a Metodologia BSPA ✅".
-- **Da segunda vez em diante** o kit lembra o computador (`~/.bspa/maquina.json`, fora da pasta do projeto) e confere calado; o Opus só fala se algo mudou (IA deslogada, ferramenta removida, versão desatualizada, plugin faltando). A configuração completa volta só se você pedir ("/bspa configurar").
+- **Da segunda vez em diante** o kit lembra o computador (`~/.bspa/maquina.json`, fora da pasta do projeto) e confere calado; o Opus só fala se algo mudou (IA deslogada, ferramenta removida, versão desatualizada, plugin faltando). A configuração completa volta só se você pedir ("/bspa:bspa configurar").
 - Só com o Claude instalado, o Opus trabalha com a própria equipe (agentes e subagentes); as metodologias com várias IAs ficam indisponíveis até você instalar a IA que falta, se quiser. O cardápio recomenda só entre as possíveis.
 
 Testado só no computador (`python fontes/testar_preparar.py`, 50 verificações, todas passaram): a máquina sem cada item foi simulada; **nada foi instalado de verdade** e nenhuma IA foi usada.
@@ -420,7 +435,6 @@ python bspa.py retomar --checar --pasta .                        # ao abrir a se
 </p>
 
 - **Motor de Scripts em todas as metodologias.** Antes de ler, esperar, conferir ou repetir algo, o agente verifica se um script resolve. O script é criado uma vez e usado por todos os agentes, sem gastar cota. A IA fica com o que exige raciocínio.
-- **Metodologia 13 · Enxame.** Três equipes maiores (Claude, Codex e Antigravity) com até 15 agentes. Começa pequena e um script de fila libera mais agentes só quando há trabalho parado esperando. Nas categorias econômicas, até 9.
 - **Seletor e terminal em inglês**, além do português.
 
 ## O que vem no kit

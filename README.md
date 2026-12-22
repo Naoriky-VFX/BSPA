@@ -161,6 +161,21 @@ python bspa.py cotas --pasta .                                       # quota of 
 python bspa.py substituir --equipe codex --pasta .                   # who takes over when the quota runs out
 ```
 
+### New in 5.7.1: real quota, never an old number
+
+Fixes from the 22/12 audit, aimed at the real test of methodology 12 (Claude + Antigravity + OpenCode).
+
+- **Quota read on the spot, with the reading time.** Codex is read live through Codex itself (`codex app-server`, no quota spent), with the week and the 5-hour window apart. `cotas` shows when each number was read; a reading older than 30 min shows as **OLD** and is handled with care.
+- **An unknown Claude quota is not 0%.** With no reliable reading, the kit says "unknown", gives medium risk and never pauses or frees blindly. To read Claude's quota: `python bspa.py preparar --ligar-medidor` turns on a meter in Claude Code's statusline (only if you have no other one; it makes a copy first). In the VS Code extension the statusline may not run: then the quota stays "unknown".
+- **A half-done task does not become "done".** A team that quits leaving items not started stays INCOMPLETE, and `retomar` says to relaunch only what is left or split it.
+- **Only the methodology's AIs.** The contract starts with their areas only; `dividir` and `substituir` never send work outside them; the default acting leader comes from them (Antigravity from 09 to 12; OpenCode can be the acting leader too).
+- **`substituir` acts only with a reason:** quota at 90% (for OpenCode, by the estimate) or a task stopped on quota. A done task with nothing pending: it does nothing.
+- **A more honest split by quota:** the reason shows the number ("15% free"); the giving team's area gets exclusions (`!file`) instead of turning into a fixed file list; `risco` does not rewrite the base (`--refazer-divisao` to redo it); session start only measures.
+- **OpenCode gets the 80/90% alert**, from the free-limit estimate (~250 requests/day; not an official number). At 90% the team is not launched until the leader decides.
+- An AI installed but not signed in shows as "not signed in" on the menu.
+
+Tested only on the computer (`python fontes/testar_571.py`, 42 behavior checks, all passed), with sample quotas, a fake Codex and a fake office; no AI was used. The end-to-end simulation of 12 passed the 6 points that were blocking.
+
 ### New in 5.7: work split by quota
 
 - **At the start:** in multi-AI methodologies, the script (zero cost) reads each AI's free quota and the estimated spend and gives each one's share in %. Example: "Claude 45% · Codex 40% · Antigravity 15% (Antigravity is low on quota: gets the smaller, quick parts)". Opus shows you this before starting and splits the areas by those percentages; each AI's specialty still applies whenever it fits.
@@ -176,7 +191,7 @@ For people who never programmed. On a computer with nothing, Opus first checks P
 - **"This I can do for you"**: installs in the terminal, with the official command for your system, **one at a time and only with your yes**. After each one, the script checks again.
 - **"This needs you"**: the sign-ins. Opus opens the official page if you ask and shows the way, but **never types a password or a code**. Stuck? Send a screenshot.
 - **Only the script confirms** "Your computer is ready to use the BSPA Methodology ✅".
-- **From the second time on** the kit remembers the computer (`~/.bspa/maquina.json`, outside the project folder) and checks quietly; Opus speaks only if something changed (AI signed out, tool removed, outdated version, missing plugin). The full setup comes back only if you ask ("/bspa configurar").
+- **From the second time on** the kit remembers the computer (`~/.bspa/maquina.json`, outside the project folder) and checks quietly; Opus speaks only if something changed (AI signed out, tool removed, outdated version, missing plugin). The full setup comes back only if you ask ("/bspa:bspa configurar").
 - With only Claude installed, Opus works with its own team (agents and subagents); the multi-AI methodologies stay unavailable until you install the missing AI, if you want to. The menu recommends only among the possible ones.
 
 Tested only on the computer (`python fontes/testar_preparar.py`, 50 checks, all passed): the machine without each item was simulated; **nothing was really installed** and no AI was used.
@@ -416,7 +431,6 @@ python bspa.py retomar --checar --pasta .                    # when a session op
 </p>
 
 - **Script Engine in every methodology.** Before reading, waiting, checking or repeating anything, the agent checks whether a script can do it. The script is written once and shared by every agent, with zero quota. The AI keeps the work that needs reasoning.
-- **Methodology 13 · Swarm.** Three bigger teams (Claude, Codex and Antigravity) with up to 15 agents. It starts small, and a queue script adds agents only when work is waiting. Up to 9 in the economy categories.
 - **English interface** for the Selector and the terminal tool.
 
 ## What is in the kit

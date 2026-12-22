@@ -122,7 +122,9 @@ def t1_risco_baixo_medio_alto():
     env = cotas_env(pasta, claude=10)
     env["BSPA_STATUSLINE"] = str(pasta / "nao-existe.json")
     rc, out = rodar("risco", "--pasta", pasta, "--metodo", "03", "--peso", "leve", "--sem-real", env=env)
-    confere("leitura que falhou é dita, sem inventar número", "Claude não lida" in out and "não foi lida" in out, out)
+    confere("leitura que falhou é dita, sem inventar número (5.7.1: desconhecida, nunca 0%)", "Claude desconhecida" in out
+            and "Claude 100%" not in out and "trate com cautela" in out and "--ligar-medidor" in out, out)
+    confere("5.7.1: cota desconhecida nunca vale como risco baixo (médio, com cautela)", "🟡 Risco de pausa: médio" in out, out)
     ev = [e for e in eventos(pasta) if e.get("evento") == "risco"]
     confere("registro guarda o risco e a foto das cotas do começo", ev and ev[0].get("cotas_inicio", {}).get("claude"), ev[:1])
 
@@ -226,7 +228,8 @@ def t6_equipes_voltam_sozinhas():
         pasta = projeto("AE")
         env = {"BSPA_SEM_VOLTA_AUTO": "", "BSPA_VIGIA_EXTRA": f'--intervalo 0.2 --simulador "{SIM}" --sem-notificacao',
                "BSPA_SIM_CENARIO": json.dumps([{"erro": erro}, {"sai": 1}]),
-               "BSPA_SIM_CENARIO_VOLTA": json.dumps([{"fala": "terminei"}])}
+               # 5.7.1: a equipe relançada marca o item como feito (sem isso a tarefa fica incompleta, não feita)
+               "BSPA_SIM_CENARIO_VOLTA": json.dumps([{"item": 1, "estado": "feito"}, {"fala": "terminei"}])}
         env.update(cotas_env(pasta, claude=10, codex=10, gemini_resto=0.9))
         rc, out = rodar("equipe", "--ia", ia, "--pasta", pasta, "--tarefa", "1. parte da equipe", "--tarefa-id", f"t-{ia}",
                         "--aqui", "--fechar", "--sem-codigo", "--simulador", SIM, "--porta", "9", env=env)

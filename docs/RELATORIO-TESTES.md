@@ -136,6 +136,31 @@ Os dois testes começaram do jeito que qualquer pessoa usa o plugin: `/bspa:bspa
 
 Limites: os dois testes são o mesmo tipo de projeto (site leve), feitos pelo autor, uma vez cada. O gasto de cota não foi medido com precisão nestes dois testes.
 
+## Teste local da 5.7.1 · correções da auditoria (sem IA)
+
+Feito em 23/12/2026 com `python fontes/testar_571.py`: testes de **comportamento** (o kit roda e o resultado é conferido), não de texto no código. Cotas de exemplo, um Codex falso que responde como o `codex app-server`, um escritório falso num servidor local e as equipes no simulador. Nenhuma IA foi usada, nenhuma janela abriu, nenhuma notificação. **42 verificações, todas passaram.** Continuaram passando: divisão 24, preparar 50, apresentação 33, risco 41, Fable 48, correções 40, comunidade 29, sugestões 48 e recuperação 81.
+
+| O que foi testado | Resultado |
+|---|---|
+| Claude sem leitura: "DESCONHECIDA", risco médio, a pausa do líder não pausa às cegas; janela sem hora de renovar não vale | passou |
+| Escritório com 0% sem data: descartado; lido há 59 h: VELHO, e a pausa do líder não o usa; lido agora: vale | passou |
+| Codex: rollout de 40 h atrás aparece VELHO com a idade; ao vivo (Codex falso): 100% na semana, 5 h e semana separadas | passou |
+| Equipe sai com código 0 e 1 item sem começar: INCOMPLETA; `retomar` manda relançar o que falta ou dividir; com tudo feito: feita | passou |
+| Contrato da 12: só Claude, Antigravity e OpenCode; interino Antigravity (08: Codex); OpenCode aceito; `dividir --para codex` recusado | passou |
+| `substituir` com 30%: não age; tarefa feita sem pendência com 95%: não age | passou |
+| `dividir` repetido em área vazia: não cria versão | passou |
+| Motivo da divisão com o número; nada de "tem mais cota" para quem tem menos; exclusão `!arquivo` na área e no `conferir` | passou |
+| `risco` de novo não regrava `fatias.json` (`--refazer-divisao` regrava); o gancho de abertura chama `cotas --sem-rebalancear` | passou |
+| IA sem login: ⚪ "falta login" no cardápio; OpenCode com 230 pedidos: alerta "QUASE NO MÁXIMO (estimado)" e a equipe não é lançada | passou |
+| Medidor do Claude: liga a statusline (não troca a de outra pessoa), grava a cota e o `cotas` lê "lida agora" | passou |
+| SKILL com `/bspa:bspa configurar`; README sem a metodologia 13 | passou |
+
+Simulação de ponta a ponta da 12 (pasta com acento e espaço, Codex 100%): os 6 pontos que travavam o teste real (#1 a #6 da auditoria) passaram, 12 de 12 conferências.
+
+Leitura real das cotas (sem gastar cota): Codex ao vivo pelo `codex app-server`; Antigravity pelo `agy usage`; Claude pelo escritório (só janela com hora de renovar e lida há pouco) ou pelo medidor; OpenCode estimado pelo banco local.
+
+Limites honestos: o medidor do Claude depende da statusline do Claude Code (contas Pro/Max; na extensão do VS Code pode não rodar). O limite grátis do OpenCode (~250 pedidos/dia) é o que esta máquina viu, não um número oficial. Nada aqui rodou uma IA de verdade.
+
 ## Teste local da 5.7.0 · divisão do trabalho pela cota (sem IA)
 
 Feito em 23/12/2026 com `python fontes/testar_divisao.py`, com as cotas de exemplo (statusline do Claude, rollout do Codex, `agy usage` e banco do OpenCode copiados com os números do teste). Nenhuma IA foi usada. **24 verificações, todas passaram.** Continuaram passando: preparar 50, apresentação 33, risco 40, Fable 48, correções 40, comunidade 29, sugestões 48 e recuperação 81.

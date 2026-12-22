@@ -56,8 +56,8 @@ def t1_divisao_inicial():
     rc, out = rodar("risco", "--pasta", pasta, "--metodo", "08", "--peso", "medio", "--sem-real", env=env)
     g = fatias_da_saida(out)
     confere("Codex com pouca cota (86%): fatia menor e o motivo em palavras", g.get("Codex", 99) < f["Codex"]
-            and g["Codex"] < g["Antigravity"] and "Codex está com pouca cota: fica com as partes menores e rápidas" in out, out[-500:])
-    confere("quem tem mais cota fica com as partes grandes", "tem mais cota: fica com as partes grandes" in out, out[-500:])
+            and g["Codex"] < g["Antigravity"] and "Codex está com pouca cota (14% livre): fica com as partes menores e rápidas" in out, out[-500:])
+    confere("quem tem mais cota fica com as partes grandes", "Antigravity tem folga (90% livre): fica com as partes grandes" in out, out[-500:])
     env = cotas_env(pasta, claude=10, codex=10, gemini_resto=0.9, pedidos=10, erro_ms=3_600_000)
     rc, out = rodar("risco", "--pasta", pasta, "--metodo", "12", "--peso", "medio", "--sem-real", env=env)
     h = fatias_da_saida(out)
@@ -79,7 +79,9 @@ def t2_rebalanceia_no_autonomo():
     c = json.loads((pasta / ".bspa" / "contrato.json").read_text(encoding="utf-8"))
     recebidos = [a for eq in ("claude", "antigravity") for a in c["areas"][eq] if a.startswith("backend/")]
     confere("os itens NÃO começados (c, d) saíram do Codex; o feito e o pela metade ficam com ele",
-            sorted(recebidos) == ["backend/c.py", "backend/d.py"] and sorted(c["areas"]["codex"]) == ["backend/a.py", "backend/b.py"], str(c["areas"]))
+            sorted(recebidos) == ["backend/c.py", "backend/d.py"]
+            # 5.7.1: a área do Codex continua a pasta, só com a exclusão do que saiu (não vira lista fixa de arquivos)
+            and sorted(c["areas"]["codex"]) == ["!backend/c.py", "!backend/d.py", "backend/"], str(c["areas"]))
     confere("só vai para IAs da metodologia (o OpenCode da pasta não recebe)", c["areas"]["opencode"] == ["testes/"], str(c["areas"]))
     rc, conf = rodar("contrato", "conferir", "--pasta", pasta)
     confere("o contrato continua sem sobreposição", "sobreposição" not in conf, conf[-400:])

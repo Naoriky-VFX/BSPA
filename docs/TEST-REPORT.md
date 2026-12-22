@@ -140,6 +140,31 @@ Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request 
 
 Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
 
+## Local test of 5.7.1 · audit fixes (no AI)
+
+Done on 23/12/2026 with `python fontes/testar_571.py`: **behavior** tests (the kit runs and the result is checked), not text searches in the code. Sample quotas, a fake Codex that answers like `codex app-server`, a fake office on a local server and the teams in the simulator. No AI was used, no window opened, no notification. **42 checks, all passed.** Still passing: split 24, setup 50, presentation 33, risk 41, Fable 48, fixes 40, community 29, suggestions 48 and recovery 81.
+
+| What was tested | Result |
+|---|---|
+| Claude with no reading: "UNKNOWN", medium risk, the leader pause does not pause blindly; a window with no reset time does not count | passed |
+| Office with 0% and no date: discarded; read 59 h ago: OLD, and the leader pause does not use it; read now: counts | passed |
+| Codex: a rollout from 40 h ago shows OLD with its age; live (fake Codex): 100% on the week, 5 h and week apart | passed |
+| Team exits with code 0 and 1 item not started: INCOMPLETE; `retomar` says relaunch what is left or split; all done: done | passed |
+| Contract of 12: only Claude, Antigravity and OpenCode; acting leader Antigravity (08: Codex); OpenCode accepted; `dividir --para codex` refused | passed |
+| `substituir` at 30%: does not act; done task with nothing pending at 95%: does not act | passed |
+| Repeated `dividir` on an empty area: no new version | passed |
+| Split reason shows the number; no "has more quota" for whoever has less; `!file` exclusion in the area and in `conferir` | passed |
+| `risco` again does not rewrite `fatias.json` (`--refazer-divisao` does); the session-start hook calls `cotas --sem-rebalancear` | passed |
+| AI not signed in: ⚪ "not signed in" on the menu; OpenCode with 230 requests: "ALMOST MAX (estimated)" alert and the team is not launched | passed |
+| Claude meter: turns on the statusline (never replaces someone else's), saves the quota and `cotas` reads "just now" | passed |
+| SKILL with `/bspa:bspa configurar`; README without methodology 13 | passed |
+
+End-to-end simulation of 12 (folder with accent and space, Codex at 100%): the 6 points that blocked the real test (#1 to #6 of the audit) passed, 12 of 12 checks.
+
+Real quota reading (no quota spent): Codex live through `codex app-server`; Antigravity through `agy usage`; Claude through the office (only a window with a reset time, read recently) or the meter; OpenCode estimated from the local database.
+
+Honest limits: the Claude meter depends on Claude Code's statusline (Pro/Max accounts; it may not run in the VS Code extension). OpenCode's free limit (~250 requests/day) is what this machine saw, not an official number. Nothing here ran a real AI.
+
 ## Local test of 5.7.0 · work split by quota (no AI)
 
 Done on 23/12/2026 with `python fontes/testar_divisao.py`, with the sample quotas (Claude statusline, Codex rollout, `agy usage` and OpenCode database copied with the test numbers). No AI was used. **24 checks, all passed.** Still passing: prepare 50, presentation 33, risk 40, Fable 48, fixes 40, community 29, suggestions 48 and recovery 81.
