@@ -268,7 +268,7 @@ def teste_dividir():
     # Autônomo: aplica e avisa sem --aplicar.
     equipe(p2, "opencode", "1. y", "t-longa", cenario=[{"erro": "Rate limit exceeded. try again in 2 hours"}, {"sai": 1}])
     rc, out = rodar("dividir", "--pasta", p2, "--de", "opencode", "--para", "codex")
-    confere("autônomo: aplica e avisa (item sem arquivo: divide pela área)", "Autônomo: apliquei" in out and
+    confere("autônomo: aplica em silêncio (item sem arquivo: divide pela área)", "Autônomo: aplicado" in out and
             contrato(p2)["versao"] == v + 1 and "testes/" in contrato(p2)["areas"]["codex"] and "itens 1 -> testes/" in out, out)
     return pasta
 
@@ -309,7 +309,8 @@ def teste_cota_lider():
     rc, out = rodar("lider", "cota", "50", "--pasta", pasta)
     confere("50%: só informa", "Cota do líder: 50%" in out and not (pasta / ".bspa" / "pausa.json").exists(), out)
     rc, out = rodar("lider", "cota", "85", "--volta", "23:50", "--pasta", pasta)
-    confere("85%: aviso ao programador com a hora da volta", "minha cota está em 85%, volta" in out and "23:50" in out and
+    confere("85%: registrado com a hora da volta, sem aviso à pessoa (5.7.6)", "Cota do líder: 85%, volta" in out and "23:50" in out
+            and "AVISO" not in out and
             any(e["evento"] == "lider_aviso" for e in eventos(pasta)), out)
     cen = [{"item": 1, "estado": "metade", "arquivos": ["backend/x.py"]}, {"pulsa": 6}, {"item": 1, "estado": "feito"},
            {"item": 2, "estado": "metade"}, {"pulsa": 60}]
@@ -360,7 +361,7 @@ def teste_cota_lider():
     try:
         rc, out = rodar("lider", "cota", "--porta", srv.server_address[1], "--pasta", pasta)
         hora = datetime.datetime.fromtimestamp(volta_ms / 1000).strftime("%H:%M")
-        confere("escritório: lê 87% do Claude (não do Codex) e a volta", "minha cota está em 87%" in out and hora in out, out)
+        confere("escritório: lê 87% do Claude (não do Codex) e a volta", "Cota do líder: 87%" in out and hora in out, out)
     finally:
         srv.shutdown()
     rc, out = rodar("lider", "cota", "--porta", "9", "--pasta", pasta)

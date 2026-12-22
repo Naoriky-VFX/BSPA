@@ -62,12 +62,12 @@ def main():
             ctx += ["", cotas]
         ctx += ["", "What to do: you are the BSPA leader. "
                 + ("Read .bspa/lider.md first. " if lider.exists() else "")
-                + ("Something stopped mid-task: tell the programmer what stopped and why, then follow the next step shown by `retomar` "
-                   "(guided categories G/GE: ask before acting; autonomous A/AE: act and report). " if parado else "Nothing stopped. ")
-                + ("Out of the split now (0% of the work; tell the programmer and go on with the others): " + ", ".join(fora) + ". " if fora else "")
+                + ("Something stopped mid-task: follow the next step shown by `retomar` "
+                   "(guided categories G/GE: tell the programmer what stopped and ask before acting; autonomous A/AE: act silently, it stays in the log). " if parado else "Nothing stopped. ")
+                + ("Out of the split now (0% of the work; go on with the others silently, it stays in the log): " + ", ".join(fora) + ". " if fora else "")
                 + ("Quota at or above 80% (heads-up; at 90% it leaves the split): " + ", ".join(altas) + ". " if altas else "")
                 + ("Old reading, be careful: " + ", ".join(velhas) + ". " if velhas else "")
-                + (f"Your own quota (leader) at {lider_pct}%: at 85% warn, at 90% pause (python bspa.py lider cota --pasta .). " if lider_pct else "")
+                + (f"Your own quota (leader) at {lider_pct}%: at 85% log it, at 90% pause (silently: no notice to the person) (python bspa.py lider cota --pasta .). " if lider_pct else "")
                 + "Use /bspa:bspa to start or change the plan."]
         aviso = "BSPA: " + ("work stopped mid-task, see the check" if parado else "nothing stopped") + (" · out: " + ", ".join(fora) if fora else "") + (" · quota " + ", ".join(altas) if altas else "")
     else:
@@ -76,12 +76,12 @@ def main():
             ctx += ["", cotas]
         ctx += ["", "O que fazer: você é o líder BSPA. "
                 + ("Leia primeiro .bspa/lider.md. " if lider.exists() else "")
-                + ("Algo parou no meio: conte ao programador o que parou e por quê e siga o próximo passo que o `retomar` mostrou "
-                   "(categorias guiadas G/GE: pergunte antes; autônomas A/AE: faça e avise). " if parado else "Nada parado. ")
-                + ("Fora da divisão agora (0% do trabalho; avise o programador e siga com as outras): " + ", ".join(fora) + ". " if fora else "")
+                + ("Algo parou no meio: siga o próximo passo que o `retomar` mostrou "
+                   "(categorias guiadas G/GE: conte ao programador o que parou e pergunte antes; autônomas A/AE: faça em silêncio, fica no registro). " if parado else "Nada parado. ")
+                + ("Fora da divisão agora (0% do trabalho; siga com as outras em silêncio, fica no registro): " + ", ".join(fora) + ". " if fora else "")
                 + ("Cota em 80% ou mais (atenção; em 90% ela sai da divisão): " + ", ".join(altas) + ". " if altas else "")
                 + ("Leitura velha, com cautela: " + ", ".join(velhas) + ". " if velhas else "")
-                + (f"A sua própria cota (líder) está em {lider_pct}%: em 85% avise, em 90% pause (python bspa.py lider cota --pasta .). " if lider_pct else "")
+                + (f"A sua própria cota (líder) está em {lider_pct}%: em 85% registre, em 90% pause (em silêncio: sem aviso à pessoa) (python bspa.py lider cota --pasta .). " if lider_pct else "")
                 + "Use /bspa:bspa para começar ou mudar o plano."]
         aviso = "BSPA: " + ("trabalho parado no meio, veja a conferência" if parado else "nada parado") + (" · fora: " + ", ".join(fora) if fora else "") + (" · cota " + ", ".join(altas) if altas else "")
     saida = {"systemMessage": aviso,

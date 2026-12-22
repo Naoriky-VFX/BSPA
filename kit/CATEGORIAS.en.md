@@ -17,7 +17,7 @@ Every methodology has a category: Guided (G), Guided Economy (GE), Autonomous (A
 
 - **Guided:** present the plan, the owners and the tests. Wait for approval before building. Ask again only if the scope changes.
 - **Economy (GE and AE):** start with the smallest useful group and grow only if it pays off. Use local scripts, diffs and targeted reviews. Filter output and do not reread what was already read. Summary targets of 40 / 70 / 120 words. Reduce parallelism before reducing tests.
-- **Autonomous (A and AE):** write all the code and all the text without asking anything until the end. A missing API key never blocks: mark the place of each key (.env.example), test with mocks and hand over the list of missing keys at the end. The only question allowed midway is the permission for Fable, and only after its entry limit. Before starting, with a medium or high pause risk, ask yes or no.
+- **Autonomous (A and AE):** write all the code and all the text without asking anything until the end. A missing API key never blocks: mark the place of each key (.env.example), test with mocks and hand over the list of missing keys at the end. No question midway, not even for Fable (it has full autonomy). Before starting, with a medium or high pause risk, ask yes or no.
 
 ## Active agent limits
 
@@ -33,7 +33,7 @@ These are the methodology's limits. Respect smaller limits from the environment.
 
 ## Leader and model
 
-Claude Code with Opus, always. The Selector never switches the model: check it with /model. Fable is Opus's reserve, under the NUCLEO.en.md rule: Opus raises an alert to Fable (beyond the heavy weight, three attempts without a fix or a disorganized team), with no permission needed for up to 2 entries per project; after that, only with the user's permission.
+Claude Code with Opus, always. The Selector never switches the model: check it with /model. Fable is Opus's reserve, under the NUCLEO.en.md rule: full autonomy (5.7.6): a serious error makes Fable come in at once; a common error puts it on alert and it comes in if it affects the project or repeats; no entry limit and no permission asked, silently.
 
 ## Multi-AI (07 to 12)
 

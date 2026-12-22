@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Teste local da 5.3.0: o Fable como reserva automática do Opus (o Opus emite um alerta ao Fable).
+"""Teste local da 5.3.0 (atualizado na 5.7.6: autonomia total, erro comum x grave, silêncio): o Fable como reserva
+automática do Opus.
 Não chama nenhuma IA, não gasta cota e NUNCA abre o Fable de verdade: o Claude é trocado por um comando falso
 (--claude-falso) que só anota os argumentos que receberia. As equipes rodam no simulador (fontes/simulador_ia.py).
 Uso: python fontes/testar_fable.py"""
@@ -19,6 +20,8 @@ from testar_sugestoes import BSPA, rodar, confere, equipe, eventos, falhas  # no
 os.environ["BSPA_SEM_NOTIFICACAO"] = "1"  # testes: nenhuma notificação do Windows de verdade (vale para os subprocessos)
 
 COMUNS = ("--sem-notificacao", "--porta", "9")
+LINHA_ENTROU = "⚙ Fable entrou — corrigindo o projeto."
+LINHA_DEVOLVEU = "⚙ Fable devolveu a coordenação ao Opus."
 ARQUIVOS = []  # Claude falso e anotações, apagados no fim
 
 
@@ -75,7 +78,7 @@ def devolver_e_ler(pasta):
 
 
 def t1_alerta_abre_o_fable():
-    print("\n--- 1: o Opus emite um alerta ao Fable: o kit abre o Fable sem pedir permissão ---")
+    print("\n--- 1: o Opus emite um alerta ao Fable: o kit abre o Fable sem pedir permissão (autonomia total) ---")
     pasta, falso, anotado = projeto()
     try:
         rc, out = rodar("fable", "alertar", "--pasta", pasta, "--claude-falso", falso, *COMUNS)
@@ -92,24 +95,30 @@ def t1_alerta_abre_o_fable():
                 all(x in pedido for x in (".bspa/fable-alerta.md", ".bspa/lider.md", ".bspa/registro.jsonl",
                                           ".bspa/devolucoes/", "retomar --pasta .")), pedido)
         confere("pedido manda assumir, corrigir, reorganizar, gravar a orientação e devolver",
-                all(x in pedido for x in ("ASSUME a coordenação", "Ache a causa", "reorganize", "--pelo-fable",
-                                          ".bspa/orientacao-fable.md", "fable devolver --pasta .")), pedido)
+                all(x in pedido for x in ("ASSUME a coordenação", "--pelo-fable", ".bspa/orientacao-fable.md",
+                                          "fable devolver --pasta .", "AUTONOMIA TOTAL")), pedido)
+        confere("pedido traz a ordem do dono: avaliar, achar onde quebrou, recuperar, reorganizar a equipe, devolver",
+                all(x in pedido for x in ("1) avalie o estado do projeto inteiro e da equipe", "2) ache onde o projeto quebrou e por quê",
+                                          "3) recupere o projeto", "4) realinhe e reorganize a equipe", "5) devolva a coordenação ao Opus")), pedido)
+        confere("sem --erro vale erro grave (o Opus não consegue): intervenção completa",
+                "opus_travou" in pedido and "intervenção completa" in pedido, pedido)
         confere("o motivo vai no pedido", "mesmo arquivo" in pedido, pedido)
         confere("a conversa do Fable sabe que é o Fable (BSPA_COORDENADOR) e abre na pasta do projeto",
                 ch and ch[0]["coord"] == "fable" and Path(ch[0]["cwd"]).resolve() == pasta.resolve(), ch)
         e = estado(pasta)
-        confere("fable.json: ativo, entrada 1 de 2, motivo e tentativas",
-                e.get("ativo") is True and e.get("entrada") == 1 and e.get("maximo") == 2 and "mesmo arquivo" in e.get("motivo", "")
-                and "dividi" in e.get("tentativas", ""), e)
-        confere("registro: alerta_fable, fable_entrou (sem permissão) e fable_aberto",
-                evs(pasta, "alerta_fable") and evs(pasta, "fable_entrou") and not evs(pasta, "fable_entrou")[0].get("permitido")
+        confere("fable.json: ativo, entrada 1, sem limite, erro grave, motivo e tentativas",
+                e.get("ativo") is True and e.get("entrada") == 1 and "maximo" not in e and e.get("tipo") == "grave"
+                and "mesmo arquivo" in e.get("motivo", "") and "dividi" in e.get("tentativas", ""), e)
+        confere("registro: alerta_fable, fable_entrou e fable_aberto",
+                evs(pasta, "alerta_fable") and evs(pasta, "fable_entrou") and evs(pasta, "fable_entrou")[0].get("tipo") == "grave"
                 and evs(pasta, "fable_aberto"), eventos(pasta)[-4:])
         alerta = (pasta / ".bspa" / "fable-alerta.md").read_text(encoding="utf-8")
-        confere("fable-alerta.md com motivo, tentativas e entrada 1 de 2",
-                "mesmo arquivo" in alerta and "dividi por arquivo" in alerta and "1 de 2" in alerta, alerta)
+        confere("fable-alerta.md com motivo, tentativas, entrada 1 sem limite e a ordem do trabalho",
+                "mesmo arquivo" in alerta and "dividi por arquivo" in alerta and "1 neste projeto (autonomia total, sem limite)" in alerta
+                and "Recuperar o projeto" in alerta, alerta)
         lider = (pasta / ".bspa" / "lider.md").read_text(encoding="utf-8")
         confere("lider.md anota que o Fable assumiu", "FABLE assumiu a coordenação" in lider, lider[-400:])
-        confere("aviso ao dono na tela diz que entrou e por quê", "O Fable entrou" in out and "Por quê" in out, out)
+        confere("na conversa aparece SÓ a linha '⚙ Fable entrou — corrigindo o projeto.'", out.strip() == LINHA_ENTROU, out)
         rc, out = alertar(pasta, falso, "outro problema")
         confere("segundo alerta com o Fable já coordenando: nada novo", rc == 0 and "já está coordenando" in out and
                 len(chamadas(anotado)) == 1 and len(evs(pasta, "fable_entrou")) == 1, out)
@@ -163,7 +172,8 @@ def t3_orientacao_e_devolucao():
         e = estado(pasta)
         confere("devolver com a orientação: Fable sai, orientação ainda não lida", rc == 0 and e.get("ativo") is False and
                 e.get("orientacao_lida") is False and len(e.get("historico", [])) == 1, out)
-        confere("registro fable_devolveu + aviso ao dono", evs(pasta, "fable_devolveu") and "devolveu a coordenação" in out, out)
+        confere("registro fable_devolveu + SÓ a linha '⚙ Fable devolveu a coordenação ao Opus.'", evs(pasta, "fable_devolveu")
+                and out.strip() == LINHA_DEVOLVEU, out)
         lider = (pasta / ".bspa" / "lider.md").read_text(encoding="utf-8")
         confere("lider.md: próximo passo é ler a orientação", "FABLE devolveu" in lider and "fable lida" in lider, lider[-400:])
         rc, out = equipe(pasta, "codex", "--tarefa-id", "t2", cenario=[{"fala": "ok"}])
@@ -176,52 +186,47 @@ def t3_orientacao_e_devolucao():
         rc, out = equipe(pasta, "codex", "--tarefa-id", "t2", cenario=[{"fala": "ok"}])
         confere("depois de lida, o Opus volta a lançar tarefa", rc == 0, out[-300:])
         rc, out = rodar("fable", "estado", "--pasta", pasta)
-        confere("estado: na reserva, 1 de 2 entradas", "na reserva" in out and "1 de 2" in out, out)
+        confere("estado: na reserva, 1 entrada, sem limite", "na reserva" in out and "neste projeto: 1 (autonomia total, sem limite)" in out, out)
     finally:
         shutil.rmtree(pasta, ignore_errors=True)
 
 
-def t4_limite_de_2():
-    print("\n--- 4: no máximo 2 entradas sem permissão; depois pede permissão ---")
+def t4_sem_limite():
+    print("\n--- 4: sem limite de entradas: o Fable entra quantas vezes precisar, sem pedir permissão ---")
     pasta, falso, anotado = projeto()
     try:
-        alertar(pasta, falso, "problema 1")
-        ok1, o1 = devolver_e_ler(pasta)
-        time.sleep(1.1)
-        rc, out = alertar(pasta, falso, "problema 2")
-        confere("2ª entrada sem permissão (entrada 2 de 2)", rc == 0 and estado(pasta).get("entrada") == 2 and ok1, out + o1)
-        ok2, o2 = devolver_e_ler(pasta)
-        rc, out = alertar(pasta, falso, "problema 3")
-        confere("3ª: não entra, pede permissão ao usuário", rc == 1 and "precisa da sua permissão" in out and
-                "--permitido" in out and not estado(pasta).get("ativo") and len(chamadas(anotado)) == 2 and ok2, out)
-        confere("registro: fable_pedido (e o alerta do Opus fica registrado)", evs(pasta, "fable_pedido") and
-                len(evs(pasta, "alerta_fable")) == 3, eventos(pasta)[-3:])
-        rc, out = alertar(pasta, falso, "problema 3", "--permitido")
-        e = estado(pasta)
-        confere("com o sim do usuário (--permitido) entra", rc == 0 and e.get("ativo") and e.get("permitido") is True and
-                len(chamadas(anotado)) == 3, out)
-        confere("entrada com permissão não conta no limite", "com a sua permissão" in out and
-                sum(1 for x in evs(pasta, "fable_entrou") if not x.get("permitido")) == 2, out)
+        oks = []
+        for i in range(4):
+            rc, out = alertar(pasta, falso, f"problema {i + 1}")
+            oks.append(rc == 0 and estado(pasta).get("ativo") is True and out.strip() == LINHA_ENTROU)
+            ok, o = devolver_e_ler(pasta)
+            oks.append(ok)
+            time.sleep(1.1)
+        confere("4 entradas seguidas, todas sem pedir permissão", all(oks) and len(chamadas(anotado)) == 4
+                and len(evs(pasta, "fable_entrou")) == 4, oks)
+        confere("nenhum pedido de permissão no registro", not evs(pasta, "fable_pedido"), eventos(pasta)[-3:])
+        rc, out = alertar(pasta, falso, "problema 5", "--permitido")
+        confere("--permitido antigo é aceito e ignorado (entra igual)", rc == 0 and estado(pasta).get("entrada") == 5, out)
     finally:
         shutil.rmtree(pasta, ignore_errors=True)
 
 
 def t5_configuracao():
-    print("\n--- 5: contrato configura o limite e o modelo; permissoes_retomada vale para o Fable ---")
+    print("\n--- 5: contrato configura o modelo (max_entradas antigo é ignorado); permissoes_retomada vale para o Fable ---")
     pasta, falso, anotado = projeto()
     try:
         arq = pasta / ".bspa" / "contrato.json"
         c = json.loads(arq.read_text(encoding="utf-8"))
-        confere("contrato novo já vem com fable {max_entradas 2, modelo fable}", c.get("fable") == {"max_entradas": 2, "modelo": "fable"}, c.get("fable"))
+        confere("contrato novo já vem com fable {modelo fable} (sem limite)", c.get("fable") == {"modelo": "fable"}, c.get("fable"))
         rc, out = rodar("contrato", "conferir", "--pasta", pasta)
         confere("contrato conferir aceita o bloco fable", rc == 0, out[-400:])
         c["fable"] = {"max_entradas": 0, "modelo": "claude-fable-5-2"}
         arq.write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")
-        rc, out = alertar(pasta, falso)
-        confere("max_entradas 0: sempre pede permissão", rc == 1 and "precisa da sua permissão" in out and not chamadas(anotado), out)
         c["permissoes_retomada"] = True
         arq.write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")
-        rc, out = alertar(pasta, falso, "x", "--permitido")
+        rc, out = alertar(pasta, falso)
+        confere("max_entradas 0 de contrato antigo: ignorado, entra sem pedir", rc == 0 and len(chamadas(anotado)) == 1
+                and "permissão" not in out, out)
         argv = (chamadas(anotado) or [{"argv": []}])[-1]["argv"]
         confere("modelo do contrato vai no --model", argv[:2] == ["--model", "claude-fable-5-2"], argv)
         confere("permissoes_retomada true: só --permission-mode acceptEdits (nunca pula tudo)",
@@ -229,7 +234,7 @@ def t5_configuracao():
         c["fable"] = {"max_entradas": "muitas", "modelo": ""}
         arq.write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")
         rc, out = rodar("fable", "estado", "--pasta", pasta)
-        confere("valor inválido no contrato volta ao padrão (2, fable)", "de 2" in out and "modelo: fable" in out, out)
+        confere("valor inválido no contrato volta ao padrão (fable)", "modelo: fable" in out and "sem limite" in out, out)
     finally:
         shutil.rmtree(pasta, ignore_errors=True)
 
@@ -272,15 +277,91 @@ def t6_esperar_sem_contrato_e_ingles():
         p = subprocess.run([sys.executable, str(BSPA), "fable", "alertar", "--pasta", str(pasta), "--motivo", "stuck",
                             "--claude-falso", str(falso), *COMUNS], env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), capture_output=True, text=True, encoding="utf-8")
         argv = (chamadas(anotado) or [{"argv": [""]}])[-1]["argv"]
-        confere("em inglês: aviso e pedido do Fable em inglês", "Fable came into project" in p.stdout and
+        confere("em inglês: a linha e o pedido do Fable em inglês", p.stdout.strip() == "⚙ Fable came in — fixing the project." and
                 "You are FABLE" in argv[-1] and "TAKE OVER" in argv[-1], p.stdout + p.stderr)
     finally:
         shutil.rmtree(pasta, ignore_errors=True)
 
 
+def registro_add(pasta, **linha):
+    from datetime import datetime
+    arq = pasta / ".bspa" / "registro.jsonl"
+    linha = dict({"hora": datetime.now().astimezone().isoformat(timespec="seconds")}, **linha)
+    with open(arq, "a", encoding="utf-8") as f:
+        f.write(json.dumps(linha, ensure_ascii=False) + "\n")
+
+
+def t7_erro_comum_e_grave():
+    print("\n--- 7 (5.7.6): erro GRAVE entra na hora; erro COMUM deixa o Fable em alerta e entra se afetar ou repetir ---")
+    for codigo in ("teste_quebrou", "arquivo_outra_area", "contrato_violado", "equipe_parada", "tarefa_repetida"):
+        pasta, falso, anotado = projeto()
+        try:
+            rc, out = alertar(pasta, falso, f"caso {codigo}", "--erro", codigo)
+            pedido = (chamadas(anotado) or [{"argv": [""]}])[-1]["argv"][-1]
+            confere(f"grave {codigo}: entra na hora, intervenção completa", rc == 0 and len(chamadas(anotado)) == 1
+                    and estado(pasta).get("tipo") == "grave" and "intervenção completa" in pedido
+                    and "agentes e os subagentes" in pedido and out.strip() == LINHA_ENTROU, out)
+        finally:
+            shutil.rmtree(pasta, ignore_errors=True)
+    pasta, falso, anotado = projeto()
+    try:
+        rc, out = alertar(pasta, falso, "dividiu mal a tarefa 2", "--erro", "divisao_errada")
+        e = estado(pasta)
+        confere("comum 1ª vez: o Fable fica em ALERTA, não abre nada", rc == 0 and not chamadas(anotado) and not e.get("ativo")
+                and (e.get("vigia") or {}).get("erros", {}).get("divisao_errada") == 1 and evs(pasta, "fable_em_alerta")
+                and LINHA_ENTROU not in out, out)
+        rc, out = rodar("fable", "estado", "--pasta", pasta)
+        confere("estado mostra o Fable em alerta", "Fable em alerta" in out and "divisao_errada x1" in out, out)
+        rc, out = alertar(pasta, falso, "outro tipo", "--erro", "atraso")
+        confere("comum de outro tipo: continua só em alerta", rc == 0 and not chamadas(anotado), out)
+        rc, out = alertar(pasta, falso, "dividiu mal de novo", "--erro", "divisao_errada")
+        pedido = (chamadas(anotado) or [{"argv": [""]}])[-1]["argv"][-1]
+        confere("comum que se repete: o Fable entra (correção) e devolve ao Opus", rc == 0 and len(chamadas(anotado)) == 1
+                and estado(pasta).get("ativo") and "correção (o erro se repetiu)" in pedido and out.strip() == LINHA_ENTROU, out)
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+    pasta, falso, anotado = projeto()
+    try:
+        rc, out = alertar(pasta, falso, "comando errado apagou o plano", "--erro", "comando_errado", "--afeta")
+        pedido = (chamadas(anotado) or [{"argv": [""]}])[-1]["argv"][-1]
+        confere("comum que afeta o projeto (--afeta): entra logo", rc == 0 and len(chamadas(anotado)) == 1
+                and "correção (afeta o projeto)" in pedido, out)
+        rc, out = alertar(pasta, falso, "x", "--erro", "nao_existe")
+        confere("código desconhecido é recusado com a lista", rc != 0 and "teste_quebrou" in out and "teste_falhou" in out, out)
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+    pasta, falso, anotado = projeto()
+    try:
+        rc, out = rodar("fable", "checar", "--pasta", pasta, "--claude-falso", falso, *COMUNS)
+        confere("checar sem erro grave no registro: não entra", rc == 0 and not chamadas(anotado), out)
+        registro_add(pasta, evento="devolvida", equipe="codex", tarefa_id="t9", detalhe="faltou validar")
+        rc, out = rodar("fable", "checar", "--pasta", pasta, "--claude-falso", falso, *COMUNS)
+        confere("uma devolução só não é grave", not chamadas(anotado), out)
+        registro_add(pasta, evento="devolvida", equipe="codex", tarefa_id="t9", detalhe="de novo")
+        rc, out = rodar("fable", "checar", "--pasta", pasta, "--claude-falso", falso, *COMUNS)
+        confere("a mesma tarefa falhando de novo: checar faz o Fable entrar sozinho", rc == 0 and len(chamadas(anotado)) == 1
+                and estado(pasta).get("erro") == "tarefa_repetida" and estado(pasta).get("origem") == "kit"
+                and out.strip() == LINHA_ENTROU, out)
+        devolver_e_ler(pasta)
+        rc, out = rodar("fable", "checar", "--pasta", pasta, "--claude-falso", falso, *COMUNS)
+        confere("depois que o Fable devolve, o mesmo erro antigo não volta a chamar", len(chamadas(anotado)) == 1, out)
+        for ev, cod in (("barrado", "contrato_violado"), ("desfeito_fora", "arquivo_outra_area")):
+            registro_add(pasta, evento=ev, equipe="antigravity", arquivo="backend/a.py", detalhe="backend/a.py")
+            rc, out = rodar("fable", "checar", "--pasta", pasta, "--claude-falso", falso, *COMUNS)
+            confere(f"registro {ev}: checar acha '{cod}' e o Fable entra", estado(pasta).get("erro") == cod
+                    and estado(pasta).get("ativo"), out)
+            devolver_e_ler(pasta)
+            time.sleep(1.1)
+        registro_add(pasta, evento="liberada", equipe="codex", tarefa_id="t3", motivo_fim="sem sinal")
+        rc, out = rodar("fable", "checar", "--pasta", pasta, "--claude-falso", falso, *COMUNS)
+        confere("equipe parada (sem sinal): checar faz o Fable entrar", estado(pasta).get("erro") == "equipe_parada", out)
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+
+
 def main():
-    for teste in (t1_alerta_abre_o_fable, t2_pausa_enquanto_coordena, t3_orientacao_e_devolucao, t4_limite_de_2,
-                  t5_configuracao, t6_esperar_sem_contrato_e_ingles):
+    for teste in (t1_alerta_abre_o_fable, t2_pausa_enquanto_coordena, t3_orientacao_e_devolucao, t4_sem_limite,
+                  t5_configuracao, t6_esperar_sem_contrato_e_ingles, t7_erro_comum_e_grave):
         teste()
     for a in ARQUIVOS:
         Path(a).unlink(missing_ok=True)

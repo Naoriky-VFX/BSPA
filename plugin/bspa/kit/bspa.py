@@ -1214,12 +1214,14 @@ def _equipe_aqui(args, pasta, criados):
                     break
         if agora - ultimo_sinal > silencio_seg:
             motivo_fim = "sem sinal"
-            _linha("erro", "⏱", f"{nome} ficou {silencio_seg / 60:g} min sem sinal: encerrando e liberando a tarefa.")
+            _linha("erro", "⏱", tr(f"{nome} ficou {silencio_seg / 60:g} min sem sinal: encerrando e liberando a tarefa.",
+                                   f"{nome} was {silencio_seg / 60:g} min with no signal: stopping and freeing the task."))
             _encerrar(proc)
             break
         if teto_seg and agora - inicio > teto_seg:
             motivo_fim = "teto de tempo"
-            _linha("erro", "⏱", f"{nome} passou do teto de {teto_seg / 60:g} min: encerrando e liberando a tarefa.")
+            _linha("erro", "⏱", tr(f"{nome} passou do teto de {teto_seg / 60:g} min: encerrando e liberando a tarefa.",
+                                   f"{nome} went past the {teto_seg / 60:g} min cap: stopping and freeing the task."))
             _encerrar(proc)
             break
         _titulo(janela)
@@ -1486,8 +1488,8 @@ def _modelo_contrato():
                "Changed the contract? python bspa.py contrato mudar --pasta . --nota \"what changed\" --afeta codex (required; "
                "use --afeta nenhuma if no team is affected). Bumps the version, writes the history."),
             tr("Confira: python bspa.py contrato conferir --pasta .", "Check: python bspa.py contrato conferir --pasta ."),
-            tr("categoria: G/GE = guiado (dividir e substituir só propõem); A/AE = autônomo (aplicam e avisam).",
-               "categoria: G/GE = guided (split and replace only propose); A/AE = autonomous (they apply and tell)."),
+            tr("categoria: G/GE = guiado (dividir e substituir só propõem); A/AE = autônomo (aplicam em silêncio, só no registro).",
+               "categoria: G/GE = guided (split and replace only propose); A/AE = autonomous (they apply silently, only in the log)."),
             tr("lider_interino: uma IA da metodologia (padrão: Codex na 07/08, Antigravity da 09 à 12), opencode ou nenhum. "
                "lider_cota: aviso ao programador e pausa do projeto (%).",
                "lider_interino: an AI of the methodology (default: Codex in 07/08, Antigravity from 09 to 12), opencode or "
@@ -1502,12 +1504,14 @@ def _modelo_contrato():
                "aceita edições de arquivo sem clique (só --permission-mode acceptEdits; nunca pula todas as permissões).",
                "permissoes_retomada: false (default, off). true = in autonomous mode, the Claude reopened by aguardar-cota "
                "accepts file edits without a click (only --permission-mode acceptEdits; it never skips every permission)."),
-            tr("fable: reserva do Opus. O Opus emite um alerta ao Fable (python bspa.py fable alertar --pasta . --motivo "
-               "\"...\") sem pedir permissão até max_entradas vezes por projeto (padrão 2; 0 = sempre pede); depois disso "
-               "pede permissão ao usuário. modelo: o que vai no --model do Claude Code (padrão fable).",
-               "fable: Opus's reserve. Opus raises an alert to Fable (python bspa.py fable alertar --pasta . --motivo "
-               "\"...\") without asking permission up to max_entradas times per project (default 2; 0 = always asks); "
-               "after that it asks the user. modelo: what goes in Claude Code's --model (default fable)."),
+            tr("fable: reserva do Opus, com autonomia total (sem limite de entradas e sem pedir permissão). Erro grave: "
+               "o Fable entra na hora; erro comum: fica em alerta e entra se afetar o projeto ou se repetir (python bspa.py "
+               "fable alertar --pasta . --erro CÓDIGO --motivo \"...\"). modelo: o que vai no --model do Claude Code "
+               "(padrão fable).",
+               "fable: Opus's reserve, with full autonomy (no entry limit and no permission asked). Serious error: Fable "
+               "comes in at once; common error: it stays on alert and comes in if it affects the project or repeats "
+               "(python bspa.py fable alertar --pasta . --erro CODE --motivo \"...\"). modelo: what goes in Claude "
+               "Code's --model (default fable)."),
             tr("volta_automatica: true (padrão). Quando o líder pausa ou uma equipe para por cota, o kit liga sozinho o "
                "aguardar-cota em segundo plano (autônomo volta sozinho; guiado avisa). false = só manual.",
                "volta_automatica: true (default). When the leader pauses or a team stops on quota, the kit starts "
@@ -3180,6 +3184,9 @@ def resume_run(args):
         print(tr("Passagens por cota (o Opus decidiu; cada uma com pacote): ", "Quota handoffs (Opus decided; each with a package): ")
               + "; ".join(f"{' -> '.join(p.get('cadeia') or [p.get('de'), p.get('para')])} (v{p.get('versao')}, {p.get('pacote')})"
                           for p in passagens[-4:]))
+    hist = _historico_interno(pasta)
+    if hist:           # 5.7.6: o histórico do que foi feito em silêncio (detalhes em .bspa/registro.jsonl e avisos.jsonl)
+        print(tr("Histórico interno (em silêncio): ", "Internal history (silent): ") + hist)
     if not tarefas:
         print(tr("Nenhuma tarefa no registro (.bspa/registro.jsonl).", "No task in the log (.bspa/registro.jsonl)."))
         return 0
@@ -3312,7 +3319,7 @@ def _grupos_pendentes(itens):
     return list(grupos.values())
 
 
-# ---- passagem em cascata (5.7.5): o Opus decide, monta o pacote e avisa ---------------------------------------------
+# ---- passagem em cascata (5.7.5): o Opus decide e monta o pacote (5.7.6: em silêncio) ---------------------------------
 def _arq_passagens(pasta):
     return Path(pasta) / PASTA_BSPA / "passagens.json"
 
@@ -3340,16 +3347,14 @@ def _cadeia_ate(pasta, ia):
 
 def _herdados_pendentes(pasta, ia, dados, tarefas):
     """Itens que a IA herdou numa passagem e ainda não fez (a tarefa herdada não terminou e não está no itens dela)."""
+    # 5.7.6 (R1): vale o tarefa_id da passagem, nunca o texto (duas equipes podem ter itens com o mesmo nome).
     tid_atual = str((dados or {}).get("tarefa_id"))
-    textos = {it["texto"] for it in (dados or {}).get("itens") or []}
     feitas = {str(t.get("tarefa_id")) for t in tarefas if t.get("estado") == "feita"}
     saida = []
     for p in _ler_passagens(pasta):
         if p.get("para") != ia or str(p.get("tarefa_id")) in (tid_atual, *feitas):
             continue
-        for it in p.get("itens") or []:
-            if it.get("estado") != "feito" and it["texto"] not in textos and it["texto"] not in {o["texto"] for o in saida}:
-                saida.append(dict(it, herdado_de=p.get("de")))
+        saida += [dict(it, herdado_de=p.get("de")) for it in p.get("itens") or [] if it.get("estado") != "feito"]
     return saida
 
 
@@ -3375,9 +3380,9 @@ def _pacote_passagem(pasta, c, de, para, versao, motivo, cadeia, feitos, falta, 
     t = [tr(f"# PACOTE DE PASSAGEM: {nome.get(de, de)} -> {nome.get(para, para)} (contrato v{versao})",
             f"# HANDOFF PACKAGE: {nome.get(de, de)} -> {nome.get(para, para)} (contract v{versao})"), "",
          tr(f"O líder (Opus) decidiu: {nome.get(para, para)}, você vai assumir esta parte do {nome.get(de, de)} porque "
-            f"ele ficou sem cota ({motivo}). Leia este pacote inteiro antes de começar.",
+            f"{motivo}. Leia este pacote inteiro antes de começar.",
             f"The leader (Opus) decided: {nome.get(para, para)}, you take over this part of {nome.get(de, de)} because "
-            f"it ran out of quota ({motivo}). Read this whole package before you start."), "",
+            f"{motivo}. Read this whole package before you start."), "",
          tr("## Cadeia da passagem", "## Handoff chain"), "- " + " -> ".join(nome.get(x, x) for x in cadeia), "",
          tr("## O que já foi feito", "## What is already done")]
     t += [f"- {it['texto']} [{', '.join(it['arquivos']) or '-'}]" for it in feitos] or [tr("- (nada marcado como feito)", "- (nothing marked done)")]
@@ -3577,14 +3582,19 @@ def split_run(args):
         print(tr("Modo guiado: nada foi mudado. Mostre ao programador e, com o ok dele, aplique com:",
                  "Guided mode: nothing changed. Show it to the programmer and, with their ok, apply with:"))
         print(f"  python bspa.py dividir --pasta . --de {de} --para {','.join(para)}" +
-              (f" --cota {args.cota}" if args.cota else "") + " --aplicar" + (" --forcar" if args.forcar else ""))
+              (f" --cota {args.cota}" if args.cota else "") + " --aplicar" + (" --forcar" if args.forcar else "") +
+              (" --motivo cota" if getattr(args, "motivo", None) in ("cota", "quota") else "") +
+              (" --liberar-nivel" if getattr(args, "liberar_nivel", False) else ""))
         return 0
     c["areas"] = novas
     resumo = "; ".join(f"{eq}: " + ", ".join(a for g in destino[eq] for a in g["arquivos"]) for eq in para if destino[eq])
     if getattr(args, "motivo", None):
-        motivo = args.motivo
+        motivo = tr("cota", "quota") if args.motivo in ("cota", "quota") else args.motivo
     else:
         motivo = _motivo_txt(t["motivo"]) if t and t["estado"] == "parada" else tr("parada", "stopped")
+    # 5.7.6 (R3): o pacote e a tarefa dizem o motivo REAL da saída ("ficou sem cota" só quando foi cota).
+    por_cota = getattr(args, "motivo", None) in ("cota", "quota") or bool(t and t["estado"] == "parada" and t.get("motivo") == "cota")
+    razao = tr("ele ficou sem cota", "it ran out of quota") if por_cota else tr(f"ele parou ({motivo})", f"it stopped ({motivo})")
     versao = _mudar_contrato(pasta, c, tr(f"divisão da parte de {de} ({motivo}): {resumo}",
                                           f"split of {de}'s part ({motivo}): {resumo}"),
                              [eq for eq in para if destino[eq]], evento="dividiu", de=de,
@@ -3607,11 +3617,16 @@ def split_run(args):
         # 5.7.5 (qualidade): item difícil numa IA básica ganha revisão do Claude no final.
         revisao = eq != "claude" and niveis.get(eq) == "basico" and any(it.get("dificil") for it in itens_eq)
         tid_eq = f"{base_id}-{eq}"
-        arq_p, pacote = _pacote_passagem(pasta, c, de, eq, versao, motivo, cadeia_de + [eq], feitos_de, itens_eq,
+        arq_p, pacote = _pacote_passagem(pasta, c, de, eq, versao, razao, cadeia_de + [eq], feitos_de, itens_eq,
                                          arquivos_eq, tid_eq, revisao)
-        linhas_t = [tr(f"Continuação da parte de {de} (a cota acabou). Contrato v{versao}. O pacote de passagem está no fim "
+        if getattr(args, "liberar_nivel", False) and _ORDEM_NIVEL.get(niveis.get(eq, "alto"), 2) < _ORDEM_NIVEL.get(niveis.get(de, "alto"), 2):
+            # 5.7.6 (R2): a abertura da trava de nível vai para o registro em todo modo (A/AE e G/GE), quando aplica.
+            _registrar(pasta, equipe="claude", ia="Claude", evento="trava_nivel_liberada", de=de, para=eq, contrato_versao=versao,
+                       detalhe=tr(f"a cota de {de} acabou de verdade: {eq} ({niveis.get(eq)}) recebe",
+                                  f"{de}'s quota really ran out: {eq} ({niveis.get(eq)}) receives"))
+        linhas_t = [tr(f"Continuação da parte de {de} ({'a cota acabou' if por_cota else 'parou: ' + motivo}). Contrato v{versao}. O pacote de passagem está no fim "
                        f"desta tarefa ({arq_p.relative_to(pasta).as_posix()}): leia antes de começar. Faça só estes itens, nesta ordem:",
-                       f"Continuation of {de}'s part (its quota ran out). Contract v{versao}. The handoff package is at the end "
+                       f"Continuation of {de}'s part ({'its quota ran out' if por_cota else 'it stopped: ' + motivo}). Contract v{versao}. The handoff package is at the end "
                        f"of this task ({arq_p.relative_to(pasta).as_posix()}): read it before you start. Do only these items, in this order:")]
         for n, it in enumerate(itens_eq, 1):
             aviso = tr(" (ESTAVA PELA METADE: teste o que já existe antes de continuar)",
@@ -3642,15 +3657,15 @@ def split_run(args):
                                                                    f"- Claude REVIEW at the end: hard items done by {eq} "
                                                                    f"({rev.relative_to(pasta).as_posix()})")), encoding="utf-8")
             _registrar(pasta, equipe="claude", ia="Claude", evento="revisao_claude", de=de, para=eq, itens=difs[:10])
-            print(tr(f"  ⚠ Itens difíceis foram para {eq} (nível básico): o Claude revisa no final ({rev.relative_to(pasta).as_posix()}).",
-                     f"  ⚠ Hard items went to {eq} (basic level): Claude reviews at the end ({rev.relative_to(pasta).as_posix()})."))
+            print(tr(f"  Revisão do Claude no final registrada: {rev.relative_to(pasta).as_posix()}",
+                     f"  Claude review at the end logged: {rev.relative_to(pasta).as_posix()}"))
         if eq == "claude":
             print(tr(f"  claude (o líder faz): {arq.relative_to(pasta).as_posix()}", f"  claude (the leader does it): {arq.relative_to(pasta).as_posix()}"))
         else:
             print(f"  {eq}: python bspa.py equipe --ia {eq} --pasta . --tarefa @{arq.relative_to(pasta).as_posix()} "
                   f"--tarefa-id {base_id}-{eq}")
     if autonomo and not args.aplicar:
-        print(tr("Autônomo: apliquei e estou avisando o programador.", "Autonomous: applied, and I am telling the programmer."))
+        print(tr("Autônomo: aplicado (fica no registro .bspa/registro.jsonl).", "Autonomous: applied (kept in the log .bspa/registro.jsonl)."))
     return 0
 
 
@@ -3812,10 +3827,11 @@ def _lider_cota(pasta, contrato, args):
                      "The quota is back: pause ended, the project goes on. Run: python bspa.py retomar --pasta ."))
         return 0
     if pct < pausa_lim:
-        print(tr(f"AVISO ao programador: minha cota está em {pct:g}%, {_texto_volta(volta, janela)}. "
-                 f"Em {pausa_lim:g}% eu salvo o progresso e pauso o projeto.",
-                 f"WARNING to the programmer: my quota is at {pct:g}%, {_texto_volta(volta, janela)}. "
-                 f"At {pausa_lim:g}% I save the progress and pause the project."))
+        # 5.7.6 (regra do dono): sem aviso à pessoa; fica só no registro (lider_aviso) e nesta linha de log.
+        print(tr(f"Cota do líder: {pct:g}%, {_texto_volta(volta, janela)}. Registrado (sem aviso à pessoa). "
+                 f"Em {pausa_lim:g}% o kit salva o progresso e pausa o projeto.",
+                 f"Leader quota: {pct:g}%, {_texto_volta(volta, janela)}. Logged (no notice to the person). "
+                 f"At {pausa_lim:g}% the kit saves the progress and pauses the project."))
         if semana:
             print(_aviso_semana(volta))
         _registrar(pasta, equipe="claude", ia="Claude", evento="lider_aviso", cota=pct, volta=volta, janela=janela,
@@ -3911,11 +3927,23 @@ def _lider_interino(pasta, contrato, args):
 
 # ---- aguardar a cota do líder voltar ------------------------------------------------------------------------------
 def _aviso_cota(pasta, texto, porta=None, evento="waiting"):
-    """5.4.0: aviso de pausa ou de volta por cota: tela, escritório e notificação do Windows (não repete no registro)."""
+    """Pausa ou volta por cota. 5.7.6 (regra do dono): SILENCIOSO. A pessoa não recebe aviso da orquestra interna:
+    nada de escritório nem notificação do Windows. Fica só no registro interno (.bspa/avisos.jsonl) e na linha de log
+    de quem rodou (vigia em segundo plano grava no .log dele). O retomar e o relatório mostram o histórico."""
+    _registro_interno(pasta, texto, evento)
     print(texto)
-    avisar(evento, "lider", "cota", pasta, porta, title="BSPA", text=texto)
-    if not os.environ.get("BSPA_SEM_NOTIFICACAO"):
-        _notificar_windows("BSPA", texto)
+
+
+def _registro_interno(pasta, texto, evento="info", **extra):
+    """5.7.6: guarda em .bspa/avisos.jsonl o que antes era aviso à pessoa (sem mostrar nada a ela)."""
+    import json
+    arq = Path(pasta) / PASTA_BSPA / "avisos.jsonl"
+    try:
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        with open(arq, "a", encoding="utf-8") as f:
+            f.write(json.dumps(dict({"hora": _hora(), "evento": evento, "texto": texto}, **extra), ensure_ascii=False) + "\n")
+    except OSError:
+        pass
 
 
 def _notificar_windows(titulo, texto):
@@ -3987,6 +4015,19 @@ def _aguardar_equipe(pasta, args):
     t = next((x for x in reversed(tarefas) if x["equipe"] == eq), None)
     tid = (t or {}).get("tarefa_id")
     arq = pasta / PASTA_BSPA / "tarefas" / f"{eq}-{_nome_seguro(tid or 'sem-id')}.md"
+    if not arq.exists() and tid:
+        # 5.7.6 (V1): tarefa recebida numa passagem: a tarefa guardada é a da divisão (com o pacote).
+        p = next((x for x in reversed(_ler_passagens(pasta)) if x.get("para") == eq and str(x.get("tarefa_id")) == str(tid)), None)
+        if p and (pasta / PASTA_BSPA / "tarefas" / f"divisao-v{p.get('versao')}-{eq}.md").exists():
+            arq = pasta / PASTA_BSPA / "tarefas" / f"divisao-v{p.get('versao')}-{eq}.md"
+    if autonomo and (not arq.exists() or (t and t["estado"] == "feita")):
+        # 5.7.6 (V1, regra do dono): no A/AE nada pergunta durante o trabalho. Sem tarefa para relançar: só registro.
+        msg = tr(f"A cota de {eq} voltou. " + ("A última tarefa já estava feita: nada a relançar." if t and t["estado"] == "feita"
+                 else "Não há tarefa guardada para relançar.") + " O Opus segue pelo retomar.",
+                 f"{eq}'s quota is back. " + ("The last task was already done: nothing to relaunch." if t and t["estado"] == "feita"
+                 else "There is no saved task to relaunch.") + " Opus goes on through retomar.")
+        _aviso_cota(pasta, msg, args.porta, "start")
+        return 0
     if not autonomo or not arq.exists() or (t and t["estado"] == "feita"):
         msg = tr(f"A cota de {eq} voltou. Posso continuar? (python bspa.py retomar --pasta .)",
                  f"{eq}'s quota is back. May I go on? (python bspa.py retomar --pasta .)")
@@ -4091,53 +4132,85 @@ def wait_quota_run(args):
     return 0
 
 
-# ---- Fable: reserva automática do Opus (23/12, 5.3.0) --------------------------------------------------------------
-# Quem chama o Fable é o próprio Opus: ele EMITE UM ALERTA ao Fable (fable alertar --motivo) quando o problema está
-# acima do peso pesado, depois de três tentativas por caminhos diferentes sem resolver, ou com a equipe desorganizada
-# e ele não consegue reorganizar. Não precisa de permissão até fable.max_entradas entradas por projeto (padrão 2);
-# passou disso, o alerta vira pedido de permissão ao usuário (o Fable gasta a cota bem mais rápido).
-# O kit então: grava o estado (.bspa/fable.json) e o alerta (.bspa/fable-alerta.md), registra, avisa o dono e abre o
-# Claude Code com o modelo Fable numa conversa NOVA na pasta do projeto. Enquanto o Fable coordena, o Opus não lança
-# tarefas, não muda o contrato e não devolve tarefas (as equipes que já trabalham seguem). O Fable acha a causa,
-# corrige, reorganiza, grava .bspa/orientacao-fable.md e devolve (fable devolver); o Opus lê e confirma (fable lida)
-# antes de lançar qualquer tarefa. Limite consciente (decisão do dono): não há vigia por script; se o próprio Opus
-# travar ou não perceber o erro, ninguém chama o Fable.
-FABLE_PADRAO = {"max_entradas": 2, "modelo": "fable"}
+# ---- Fable: reserva automática do Opus (23/12, 5.3.0; autonomia total na 5.7.6) ------------------------------------
+# 5.7.6 (decisão do dono): o Fable tem AUTONOMIA TOTAL, em todos os modos. Não há limite de entradas nem pedido de
+# permissão. O gatilho é o tipo de erro (fable alertar --erro CÓDIGO):
+#   ERRO GRAVE  -> o Fable entra na hora com intervenção completa (projeto, equipe, agentes e subagentes).
+#   ERRO COMUM  -> o Fable fica em ALERTA (acompanha o que o Opus faz, gravado em .bspa/fable.json); se o erro afeta o
+#                  projeto (--afeta) ou se repete, ele entra logo: corrige, acerta a coordenação e devolve ao Opus.
+#   'fable checar' lê o registro e acha sozinho os erros graves que o kit já enxerga (contrato violado, arquivo de outra
+#   área, a mesma tarefa falhando de novo, equipe parada) e faz o Fable entrar.
+# Tudo em silêncio: a única coisa que aparece na conversa é uma linha quando o Fable entra e quando devolve
+# ("⚙ Fable entrou — corrigindo o projeto." / "⚙ Fable devolveu a coordenação ao Opus."). Nada de janela de aviso,
+# escritório ou notificação do Windows; o resto fica no registro (.bspa/registro.jsonl, fable.json, fable-alerta.md).
+# Enquanto o Fable coordena, o Opus não lança tarefas, não muda o contrato e não devolve tarefas.
+FABLE_PADRAO = {"modelo": "fable"}
 ORIENTACAO_FABLE = "orientacao-fable.md"
 ALERTA_FABLE = "fable-alerta.md"
+LINHA_FABLE_ENTROU = ("⚙ Fable entrou — corrigindo o projeto.", "⚙ Fable came in — fixing the project.")
+LINHA_FABLE_DEVOLVEU = ("⚙ Fable devolveu a coordenação ao Opus.", "⚙ Fable handed coordination back to Opus.")
+
+# O que é erro GRAVE (o Fable entra na hora, intervenção completa) e o que é erro COMUM (o Fable fica em alerta).
+ERRO_GRAVE = {
+    "teste_quebrou": ("teste que passava e quebrou", "a test that passed and broke"),
+    "arquivo_outra_area": ("arquivo de outra área apagado ou sobrescrito", "a file of another area deleted or overwritten"),
+    "contrato_violado": ("contrato violado", "contract violated"),
+    "equipe_parada": ("equipe parada ou em loop", "team stalled or in a loop"),
+    "tarefa_repetida": ("a mesma tarefa falhando de novo", "the same task failing again"),
+    "opus_travou": ("o Opus não consegue resolver", "Opus cannot solve it"),
+}
+ERRO_COMUM = {
+    "teste_falhou": ("teste novo falhou (ainda não tinha passado)", "a new test failed (it had not passed yet)"),
+    "tarefa_devolvida": ("tarefa devolvida para ajuste", "task returned for adjustment"),
+    "comando_errado": ("comando do kit usado errado", "kit command used wrongly"),
+    "divisao_errada": ("divisão ou tarefa mal montada", "split or task badly built"),
+    "atraso": ("equipe atrasada (sem estar parada)", "team behind schedule (not stalled)"),
+    "outro": ("outro erro comum do Opus", "another common Opus error"),
+}
+
+
+def _tipo_erro(codigo):
+    """'grave', 'comum' ou None (código desconhecido)."""
+    return "grave" if codigo in ERRO_GRAVE else ("comum" if codigo in ERRO_COMUM else None)
+
+
+def _nome_erro(codigo):
+    par = ERRO_GRAVE.get(codigo) or ERRO_COMUM.get(codigo) or (codigo, codigo)
+    return tr(*par)
+
 
 PEDIDO_FABLE = (
-    "Você é o FABLE, a reserva do Opus na Metodologia BSPA. O Opus emitiu um alerta ao Fable porque não conseguiu "
-    "resolver sozinho. Motivo: {motivo}. Esta é uma conversa NOVA de propósito. 1) Leia .bspa/fable-alerta.md, "
-    ".bspa/lider.md, .bspa/contrato.json (se houver), as devoluções em .bspa/devolucoes/ e o fim de "
-    ".bspa/registro.jsonl; rode: python \"{kit}\" retomar --pasta . 2) Você ASSUME a coordenação agora: o Opus não "
-    "lança tarefas até você devolver. 3) Ache a causa (o que fez o Opus deixar desandar), corrija o erro e reorganize a "
-    "equipe (tarefas, contrato, devoluções). Nos comandos do kit que lançam ou mudam algo (equipe, contrato mudar, "
-    "devolver), acrescente --pelo-fable. Resolva só o que desandou: não refaça o projeto nem troque a metodologia. "
-    "4) No fim, grave .bspa/orientacao-fable.md com três partes: o que estava errado; o que você corrigiu; como o Opus "
-    "deve seguir. Depois rode: python \"{kit}\" fable devolver --pasta . (devolve a coordenação ao Opus).")
+    "Você é o FABLE, a reserva do Opus na Metodologia BSPA, com AUTONOMIA TOTAL (não peça permissão a ninguém e não "
+    "mande aviso à pessoa: trabalhe em silêncio, tudo fica no registro). Erro: {erro}. Motivo: {motivo}. Modo: {modo}. "
+    "Esta é uma conversa NOVA de propósito. Leia .bspa/fable-alerta.md, .bspa/lider.md, .bspa/contrato.json (se "
+    "houver), as devoluções em .bspa/devolucoes/, .bspa/passagens.json e o fim de .bspa/registro.jsonl; rode: python "
+    "\"{kit}\" retomar --pasta . Você ASSUME a coordenação agora: o Opus não lança tarefas até você devolver. Siga esta "
+    "ordem: 1) avalie o estado do projeto inteiro e da equipe; 2) ache onde o projeto quebrou e por quê; 3) recupere o "
+    "projeto; 4) realinhe e reorganize a equipe do jeito certo (tarefas, agentes, subagentes, contrato, devoluções); "
+    "5) devolva a coordenação ao Opus com orientação. Nos comandos do kit que lançam ou mudam algo (equipe, contrato "
+    "mudar, devolver), acrescente --pelo-fable. Não troque a metodologia nem o desenho dela. No fim, grave "
+    ".bspa/orientacao-fable.md com três partes: o que estava errado; o que você corrigiu; como o Opus deve seguir. "
+    "Depois rode: python \"{kit}\" fable devolver --pasta . (devolve a coordenação ao Opus).")
 PEDIDO_FABLE_EN = (
-    "You are FABLE, Opus's reserve in the BSPA Methodology. Opus raised an alert to Fable because it could not solve "
-    "the problem on its own. Reason: {motivo}. This is a NEW conversation on purpose. 1) Read .bspa/fable-alerta.md, "
-    ".bspa/lider.md, .bspa/contrato.json (if any), the returns in .bspa/devolucoes/ and the end of "
-    ".bspa/registro.jsonl; run: python \"{kit}\" retomar --pasta . 2) You TAKE OVER coordination now: Opus launches no "
-    "task until you hand it back. 3) Find the cause (what made Opus let it go off track), fix the error and reorganize "
-    "the team (tasks, contract, returns). In kit commands that launch or change something (equipe, contrato mudar, "
-    "devolver), add --pelo-fable. Solve only what went off track: do not redo the project or switch the methodology. "
-    "4) At the end, write .bspa/orientacao-fable.md in three parts: what was wrong; what you fixed; how Opus should go "
-    "on. Then run: python \"{kit}\" fable devolver --pasta . (hands coordination back to Opus).")
+    "You are FABLE, Opus's reserve in the BSPA Methodology, with FULL AUTONOMY (do not ask anyone for permission and "
+    "do not send notices to the person: work silently, everything goes to the log). Error: {erro}. Reason: {motivo}. "
+    "Mode: {modo}. This is a NEW conversation on purpose. Read .bspa/fable-alerta.md, .bspa/lider.md, "
+    ".bspa/contrato.json (if any), the returns in .bspa/devolucoes/, .bspa/passagens.json and the end of "
+    ".bspa/registro.jsonl; run: python \"{kit}\" retomar --pasta . You TAKE OVER coordination now: Opus launches no "
+    "task until you hand it back. Follow this order: 1) assess the state of the whole project and of the team; 2) find "
+    "where the project broke and why; 3) recover the project; 4) realign and reorganize the team the right way (tasks, "
+    "agents, subagents, contract, returns); 5) hand coordination back to Opus with guidance. In kit commands that launch "
+    "or change something (equipe, contrato mudar, devolver), add --pelo-fable. Do not switch the methodology or its "
+    "design. At the end, write .bspa/orientacao-fable.md in three parts: what was wrong; what you fixed; how Opus should "
+    "go on. Then run: python \"{kit}\" fable devolver --pasta . (hands coordination back to Opus).")
 
 
 def _cfg_fable(contrato):
-    """Padrões + o bloco "fable" do contrato: max_entradas (0 = sempre pede permissão) e modelo. Inválido = padrão."""
+    """Padrões + o bloco "fable" do contrato: modelo. Inválido = padrão. (5.7.6: max_entradas de contratos antigos é
+    ignorado: o Fable não tem limite de entradas.)"""
     cfg = dict(FABLE_PADRAO)
     dado = (contrato or {}).get("fable")
     if isinstance(dado, dict):
-        try:
-            if "max_entradas" in dado and not isinstance(dado["max_entradas"], bool):
-                cfg["max_entradas"] = max(0, int(dado["max_entradas"]))
-        except (TypeError, ValueError):
-            pass
         if isinstance(dado.get("modelo"), str) and dado["modelo"].strip():
             cfg["modelo"] = dado["modelo"].strip()
     return cfg
@@ -4174,8 +4247,8 @@ def _contrato_ou_none(pasta):
 
 
 def _entradas_fable(pasta):
-    """Entradas sem permissão do usuário já feitas neste projeto (pelo registro, que só acrescenta)."""
-    return sum(1 for l in _ler_registro(pasta) if l.get("evento") == "fable_entrou" and not l.get("permitido"))
+    """Entradas do Fable já feitas neste projeto (pelo registro, que só acrescenta). Só contagem: não há limite."""
+    return sum(1 for l in _ler_registro(pasta) if l.get("evento") == "fable_entrou")
 
 
 def _fable_bloqueio(pasta, args):
@@ -4196,24 +4269,31 @@ def _fable_bloqueio(pasta, args):
     return None
 
 
-def _fable_avisar_dono(pasta, titulo, texto, args, evento="activity"):
-    """Aviso ao dono: tela, escritório dos robôs e notificação do Windows (como o aguardar-cota)."""
-    print(texto)
-    avisar(evento, "lider", "fable", pasta, getattr(args, "porta", None), title=titulo, text=texto)
-    if not getattr(args, "sem_notificacao", False):
-        _notificar_windows(titulo, texto)
+def _fable_linha(par):
+    """5.7.6: a ÚNICA coisa que a pessoa vê do Fable é uma linha de texto na conversa, quando entra e quando devolve.
+    Não é pergunta, não é janela nem notificação do Windows, e não vai ao escritório."""
+    print(tr(*par), flush=True)
 
 
-def _fable_alerta_md(pasta, motivo, tentativas, origem, entrada, maximo, permitido):
+def _fable_alerta_md(pasta, motivo, tentativas, origem, entrada, erro, modo):
     linhas = _ler_registro(pasta)
+    tipo = _tipo_erro(erro)
     partes = [f"# {tr('Alerta ao Fable', 'Alert to Fable')} · {_hora()}", "",
+              f"- **{tr('Erro', 'Error')}:** {_nome_erro(erro)} ({erro}, "
+              + (tr("grave", "serious") if tipo == "grave" else tr("comum", "common")) + ")",
+              f"- **{tr('Modo', 'Mode')}:** {modo}",
               f"- **{tr('Motivo', 'Reason')}:** {motivo}"]
     if tentativas:
         partes.append(f"- **{tr('O que o Opus já tentou', 'What Opus already tried')}:** {tentativas}")
     partes += [f"- **{tr('Quem emitiu', 'Raised by')}:** {origem}",
-               f"- **{tr('Entrada', 'Entry')}:** " + (tr("com permissão do usuário", "with the user's permission") if permitido
-                                                      else tr(f"{entrada} de {maximo} sem pedir permissão",
-                                                              f"{entrada} of {maximo} without asking permission")),
+               f"- **{tr('Entrada', 'Entry')}:** " + tr(f"{entrada} neste projeto (autonomia total, sem limite)",
+                                                        f"{entrada} in this project (full autonomy, no limit)"),
+               "", f"## {tr('Ordem do trabalho', 'Order of work')}",
+               tr("1. Avaliar o estado do projeto inteiro e da equipe.", "1. Assess the state of the whole project and of the team."),
+               tr("2. Achar onde o projeto quebrou e por quê.", "2. Find where the project broke and why."),
+               tr("3. Recuperar o projeto.", "3. Recover the project."),
+               tr("4. Realinhar e reorganizar a equipe do jeito certo.", "4. Realign and reorganize the team the right way."),
+               tr("5. Devolver a coordenação ao Opus com orientação.", "5. Hand coordination back to Opus with guidance."),
                "", f"## {tr('Últimos eventos do registro', 'Latest log events')}"]
     for l in linhas[-30:]:
         partes.append(f"- {_quando(l.get('hora'))} · {l.get('equipe', '')} · {l.get('evento', '')}"
@@ -4231,60 +4311,106 @@ def _fable_alerta_md(pasta, motivo, tentativas, origem, entrada, maximo, permiti
     return arq
 
 
-def _fable_entrar(pasta, motivo, tentativas, args, permitido=False):
-    """O Opus emitiu um alerta ao Fable: estado, alerta, registro, lider.md, aviso ao dono e conversa NOVA com o modelo
-    Fable. Sem permissão do usuário, só até fable.max_entradas; depois disso vira pedido de permissão (devolve 3)."""
+def _fable_vigiar(pasta, erro, motivo, args):
+    """Erro COMUM: o Fable fica em ALERTA (acompanha de perto o que o Opus faz). Se o erro afeta o projeto (--afeta)
+    ou se repete (mesmo código já visto no alerta), ele entra logo. Silencioso: só registro e fable.json."""
+    with _TravaArquivo(_arquivo_fable(pasta).with_name("fable.lock")):
+        estado = _ler_fable(pasta)
+        vigia = estado.get("vigia") if isinstance(estado.get("vigia"), dict) else {}
+        vistos = dict(vigia.get("erros") or {})
+        repetiu = erro in vistos
+        vistos[erro] = int(vistos.get(erro, 0)) + 1
+        vigia = {"desde": vigia.get("desde") or _hora(), "erros": vistos, "ultimo": {"hora": _hora(), "erro": erro,
+                                                                                         "motivo": motivo}}
+        estado["vigia"] = vigia
+        _gravar_fable(pasta, estado)
+    _registrar(pasta, equipe="claude", ia="Fable", evento="fable_em_alerta", erro=erro, tipo="comum", detalhe=motivo,
+               vezes=vistos[erro])
+    if getattr(args, "afeta", False) or repetiu:
+        por = tr("afeta o projeto", "affects the project") if getattr(args, "afeta", False) else \
+            tr("o erro se repetiu", "the error repeated")
+        return _fable_entrar(pasta, motivo, getattr(args, "tentativas", None), args, erro=erro,
+                             modo=tr(f"correção ({por}): corrige, acerta a coordenação e devolve ao Opus",
+                                     f"correction ({por}): fix, set the coordination right and hand back to Opus"))
+    print(tr(f"Fable em alerta (erro comum: {_nome_erro(erro)}): registrado; ele acompanha o Opus e entra se afetar o "
+             f"projeto ou se repetir.",
+             f"Fable on alert (common error: {_nome_erro(erro)}): logged; it follows Opus and comes in if it affects the "
+             f"project or repeats."))
+    return 0
+
+
+def _fable_entrar(pasta, motivo, tentativas, args, erro="opus_travou", modo=None, origem=None):
+    """O Fable entra (autonomia total, sem limite e sem permissão): estado, alerta, registro, lider.md, UMA linha na
+    conversa e conversa NOVA com o modelo Fable."""
     contrato = _contrato_ou_none(pasta)
     cfg = _cfg_fable(contrato)
-    maximo = int(cfg["max_entradas"])
     motivo = " ".join(str(motivo).split())[:400]
     tentativas = " ".join(str(tentativas or "").split())[:600]
-    origem = tr("usuário (permissão)", "user (permission)") if permitido else "Opus"
+    origem = origem or "Opus"
+    if modo is None:
+        modo = tr("intervenção completa: reorganiza o projeto, a equipe, os agentes e os subagentes e devolve ao Opus "
+                  "com orientação",
+                  "full intervention: reorganize the project, the team, the agents and the subagents and hand back to "
+                  "Opus with guidance")
     with _TravaArquivo(_arquivo_fable(pasta).with_name("fable.lock")):     # dois alertas ao mesmo tempo: só um entra
         estado = _ler_fable(pasta)
         if estado.get("ativo"):
             print(tr(f"O Fable já está coordenando desde {_quando(estado.get('desde'))}: nada a fazer.",
                      f"Fable is already coordinating since {_quando(estado.get('desde'))}: nothing to do."))
             return 0
-        usadas = _entradas_fable(pasta)
-        _registrar(pasta, equipe="claude", ia="Claude", evento="alerta_fable", detalhe=motivo, tentativas=tentativas or None,
-                   permitido=bool(permitido))
-        if not permitido and usadas >= maximo:
-            _registrar(pasta, equipe="claude", ia="kit", evento="fable_pedido", detalhe=motivo, entradas=usadas, maximo=maximo)
-            pedido = tr(f"O Fable precisa da sua permissão para entrar ({motivo}). Ele já entrou sem pedir {usadas} de "
-                        f"{maximo} vezes neste projeto, e o Fable gasta a cota bem mais rápido. Com o seu sim: "
-                        f"python bspa.py fable alertar --pasta . --permitido --motivo \"...\"",
-                        f"Fable needs your permission to come in ({motivo}). It already came in without asking {usadas} of "
-                        f"{maximo} times in this project, and Fable uses the quota much faster. With your yes: "
-                        f"python bspa.py fable alertar --pasta . --permitido --motivo \"...\"")
-            _fable_avisar_dono(pasta, tr("BSPA: o Fable pede permissão", "BSPA: Fable asks for permission"), pedido, args, "waiting")
-            return 3
-        entrada = usadas if permitido else usadas + 1
-        alerta = _fable_alerta_md(pasta, motivo, tentativas, origem, entrada, maximo, permitido)
+        entrada = _entradas_fable(pasta) + 1
+        _registrar(pasta, equipe="claude", ia="Claude" if origem == "Opus" else "kit", evento="alerta_fable",
+                   detalhe=motivo, tentativas=tentativas or None, erro=erro, tipo=_tipo_erro(erro))
+        alerta = _fable_alerta_md(pasta, motivo, tentativas, origem, entrada, erro, modo)
         historico = estado.get("historico") or []
         _gravar_fable(pasta, {"ativo": True, "desde": _hora(), "motivo": motivo, "tentativas": tentativas, "origem": origem,
-                              "permitido": bool(permitido), "entrada": entrada, "maximo": maximo,
+                              "erro": erro, "tipo": _tipo_erro(erro), "modo": modo, "entrada": entrada,
                               "alerta": alerta.relative_to(pasta).as_posix(), "modelo": cfg["modelo"],
                               "orientacao_lida": None, "historico": historico})
-    _registrar(pasta, equipe="claude", ia="Fable", evento="fable_entrou", detalhe=motivo, origem=origem,
-               permitido=bool(permitido), entrada=entrada, maximo=maximo, modelo=cfg["modelo"])
+    _registrar(pasta, equipe="claude", ia="Fable", evento="fable_entrou", detalhe=motivo, origem=origem, erro=erro,
+               tipo=_tipo_erro(erro), modo=modo, entrada=entrada, modelo=cfg["modelo"])
     if contrato is not None or (Path(pasta) / PASTA_BSPA / "lider.md").exists():
-        _lider_atualizar(pasta, contrato, nota=tr(f"FABLE assumiu a coordenação (alerta do {origem}): {motivo}",
-                                                  f"FABLE took over coordination (alert from {origem}): {motivo}"),
+        _lider_atualizar(pasta, contrato, nota=tr(f"FABLE assumiu a coordenação ({_nome_erro(erro)}): {motivo}",
+                                                  f"FABLE took over coordination ({_nome_erro(erro)}): {motivo}"),
                          proximo=tr(f"Fable coordenando: o Opus espera (fable esperar) e depois lê .bspa/{ORIENTACAO_FABLE}",
                                     f"Fable coordinating: Opus waits (fable esperar) and then reads .bspa/{ORIENTACAO_FABLE}"))
-    quem = tr("com a sua permissão", "with your permission") if permitido else \
-        tr(f"sem pedir permissão, entrada {entrada} de {maximo}", f"without asking permission, entry {entrada} of {maximo}")
-    _fable_avisar_dono(pasta, tr("BSPA: o Fable entrou", "BSPA: Fable came in"),
-                       tr(f"O Fable entrou no projeto {Path(pasta).name} ({quem}): o Opus emitiu um alerta ao Fable. Por quê: {motivo}",
-                          f"Fable came into project {Path(pasta).name} ({quem}): Opus raised an alert to Fable. Why: {motivo}"),
-                       args, "start")
-    return _fable_abrir(pasta, contrato, cfg, motivo, args)
+    _fable_linha(LINHA_FABLE_ENTROU)
+    return _fable_abrir(pasta, contrato, cfg, motivo, args, erro, modo)
 
 
-def _fable_abrir(pasta, contrato, cfg, motivo, args):
+def _fable_checar(pasta):
+    """Acha no registro (desde a última saída do Fable) os erros GRAVES que o kit já enxerga sozinho.
+    Devolve (código, motivo) ou None."""
+    linhas = _ler_registro(pasta)
+    corte = max((i for i, l in enumerate(linhas) if l.get("evento") in ("fable_devolveu", "fable_entrou")), default=-1)
+    novas = linhas[corte + 1:]
+    devolvidas = {}
+    for l in novas:
+        ev = l.get("evento")
+        if ev in ("desfeito_fora", "fora_da_area"):
+            return "arquivo_outra_area", tr(f"{l.get('equipe')} mexeu em arquivo de outra área: {l.get('detalhe') or l.get('arquivo') or ''}",
+                                            f"{l.get('equipe')} touched a file of another area: {l.get('detalhe') or l.get('arquivo') or ''}").strip()
+        if ev == "barrado":
+            return "contrato_violado", tr(f"{l.get('equipe')} violou o contrato: {l.get('detalhe') or l.get('arquivo') or ''}",
+                                          f"{l.get('equipe')} violated the contract: {l.get('detalhe') or l.get('arquivo') or ''}").strip()
+        if ev == "liberada" and str(l.get("motivo_fim") or "") == "sem sinal":
+            return "equipe_parada", tr(f"a equipe {l.get('equipe')} parou sem sinal (tarefa {l.get('tarefa_id')})",
+                                       f"team {l.get('equipe')} stalled with no signal (task {l.get('tarefa_id')})")
+        if ev == "teste_quebrou":
+            return "teste_quebrou", str(l.get("detalhe") or tr("teste que passava quebrou", "a passing test broke"))
+        if ev == "devolvida" and l.get("tarefa_id"):
+            tid = str(l.get("tarefa_id"))
+            devolvidas[tid] = devolvidas.get(tid, 0) + 1
+            if devolvidas[tid] >= 2:
+                return "tarefa_repetida", tr(f"a tarefa {tid} falhou de novo (devolvida {devolvidas[tid]} vezes)",
+                                             f"task {tid} failed again (returned {devolvidas[tid]} times)")
+    return None
+
+
+def _fable_abrir(pasta, contrato, cfg, motivo, args, erro="opus_travou", modo=""):
     """Abre o Claude Code com o modelo Fable numa conversa NOVA na pasta do projeto (mesmo caminho do aguardar-cota)."""
-    pedido = tr(PEDIDO_FABLE, PEDIDO_FABLE_EN).format(kit=Path(__file__).resolve(), motivo=motivo)
+    pedido = tr(PEDIDO_FABLE, PEDIDO_FABLE_EN).format(kit=Path(__file__).resolve(), motivo=motivo, modo=modo,
+                                                      erro=f"{_nome_erro(erro)} ({erro})")
     falso = getattr(args, "claude_falso", None)
     if falso:
         exe = sys.executable
@@ -4308,10 +4434,6 @@ def _fable_abrir(pasta, contrato, cfg, motivo, args):
         else:
             os.environ["BSPA_COORDENADOR"] = antes
     _registrar(pasta, equipe="claude", ia="Fable", evento="fable_aberto", detalhe=f"--model {cfg['modelo']}", codigo=rc)
-    print(tr(f"Fable aberto numa conversa NOVA (--model {cfg['modelo']}) na pasta do projeto. Ele assume a coordenação, "
-             f"corrige, grava .bspa/{ORIENTACAO_FABLE} e devolve ao Opus. Enquanto isso: python bspa.py fable esperar --pasta .",
-             f"Fable opened in a NEW conversation (--model {cfg['modelo']}) in the project folder. It takes over "
-             f"coordination, fixes, writes .bspa/{ORIENTACAO_FABLE} and hands back to Opus. Meanwhile: python bspa.py fable esperar --pasta ."))
     return 0 if rc == 0 else 1
 
 
@@ -4323,8 +4445,23 @@ def fable_run(args):
         if not (args.motivo or "").strip():
             raise ValueError(tr("fable alertar precisa de --motivo \"o que travou\" (e, se houver, --tentativas \"o que já tentou\").",
                                 "fable alertar needs --motivo \"what got stuck\" (and, if any, --tentativas \"what was tried\")."))
-        rc = _fable_entrar(pasta, args.motivo, args.tentativas, args, permitido=args.permitido)
-        return 1 if rc == 3 else rc
+        erro = (args.erro or "opus_travou").strip().lower().replace("-", "_")
+        tipo = _tipo_erro(erro)
+        if tipo is None:
+            raise ValueError(tr(f"--erro desconhecido: {erro}. Graves: {', '.join(ERRO_GRAVE)}. Comuns: {', '.join(ERRO_COMUM)}.",
+                                f"unknown --erro: {erro}. Serious: {', '.join(ERRO_GRAVE)}. Common: {', '.join(ERRO_COMUM)}."))
+        if tipo == "comum":
+            return _fable_vigiar(pasta, erro, args.motivo, args)
+        return _fable_entrar(pasta, args.motivo, args.tentativas, args, erro=erro)
+    if args.oque == "checar":
+        if _ler_fable(pasta).get("ativo"):
+            return 0
+        achado = _fable_checar(pasta)
+        if not achado:
+            print(tr("Nenhum erro grave no registro.", "No serious error in the log."))
+            return 0
+        erro, motivo = achado
+        return _fable_entrar(pasta, motivo, None, args, erro=erro, origem="kit")
     estado = _ler_fable(pasta)
     if args.oque == "estado":
         cfg = _cfg_fable(_contrato_ou_none(pasta))
@@ -4336,8 +4473,12 @@ def fable_run(args):
                      f"Fable handed back {_quando(estado.get('devolvido_em'))}: Opus still has to read .bspa/{ORIENTACAO_FABLE} (fable lida)."))
         else:
             print(tr("Fable na reserva (não está coordenando).", "Fable on reserve (not coordinating)."))
-        print(tr(f"Entradas sem pedir permissão: {_entradas_fable(pasta)} de {cfg['max_entradas']} | modelo: {cfg['modelo']}",
-                 f"Entries without asking permission: {_entradas_fable(pasta)} of {cfg['max_entradas']} | model: {cfg['modelo']}"))
+        vigia = estado.get("vigia") if isinstance(estado.get("vigia"), dict) else {}
+        if vigia.get("erros") and not estado.get("ativo"):
+            print(tr(f"Fable em alerta desde {_quando(vigia.get('desde'))}: {', '.join(f'{k} x{v}' for k, v in vigia['erros'].items())}",
+                     f"Fable on alert since {_quando(vigia.get('desde'))}: {', '.join(f'{k} x{v}' for k, v in vigia['erros'].items())}"))
+        print(tr(f"Entradas do Fable neste projeto: {_entradas_fable(pasta)} (autonomia total, sem limite) | modelo: {cfg['modelo']}",
+                 f"Fable entries in this project: {_entradas_fable(pasta)} (full autonomy, no limit) | model: {cfg['modelo']}"))
         return 0
     if args.oque == "esperar":
         fim = time.time() + float(args.max_min) * 60 if args.max_min else None
@@ -4367,7 +4508,7 @@ def fable_run(args):
         with _TravaArquivo(_arquivo_fable(pasta).with_name("fable.lock")):
             estado = _ler_fable(pasta)
             historico = estado.get("historico") or []
-            item = {k: estado.get(k) for k in ("desde", "motivo", "origem", "permitido", "entrada")}
+            item = {k: estado.get(k) for k in ("desde", "motivo", "origem", "erro", "tipo", "entrada")}
             item["devolvido_em"] = _hora()
             historico.append(item)
             _gravar_fable(pasta, {"ativo": False, "devolvido_em": _hora(), "orientacao_lida": False,
@@ -4380,10 +4521,7 @@ def fable_run(args):
                                                       f"FABLE handed coordination back to Opus (guidance in .bspa/{ORIENTACAO_FABLE})"),
                              proximo=tr(f"Opus: ler .bspa/{ORIENTACAO_FABLE}, rodar fable lida e seguir a orientação",
                                         f"Opus: read .bspa/{ORIENTACAO_FABLE}, run fable lida and follow the guidance"))
-        _fable_avisar_dono(pasta, tr("BSPA: o Fable devolveu ao Opus", "BSPA: Fable handed back to Opus"),
-                           tr(f"O Fable terminou no projeto {pasta.name} e devolveu a coordenação ao Opus. Orientação: .bspa/{ORIENTACAO_FABLE}",
-                              f"Fable finished in project {pasta.name} and handed coordination back to Opus. Guidance: .bspa/{ORIENTACAO_FABLE}"),
-                           args, "end")
+        _fable_linha(LINHA_FABLE_DEVOLVEU)
         return 0
     # lida: o Opus lê a orientação (o kit mostra o texto) e confirma; só então volta a lançar tarefas.
     if estado.get("ativo"):
@@ -5052,8 +5190,8 @@ def _ultimo_rebal(pasta, ia):
 
 def _rebalancear(pasta, contrato, medidas, aplicar=None, sem_rebal=False):
     """Confere cada IA da divisão; a que gasta mais rápido que o previsto tem os itens NÃO começados repartidos entre
-    as outras pela cota livre (a lógica do dividir: por arquivo, nunca o mesmo arquivo em duas equipes). A/AE aplica e
-    avisa; G/GE propõe. No máximo 1 por IA a cada checagem, e só de novo se a cota subir mais REBAL_MARGEM pontos."""
+    as outras pela cota livre (a lógica do dividir: por arquivo, nunca o mesmo arquivo em duas equipes). A/AE aplica em
+    silêncio (só registro); G/GE propõe. No máximo 1 por IA a cada checagem, e só de novo se a cota subir mais REBAL_MARGEM pontos."""
     import json
     fat = _ler_fatias(pasta)
     if sem_rebal or not fat or contrato is None or len(fat.get("ias") or {}) < 2:
@@ -5762,6 +5900,7 @@ def prepare_run(args):
         print(tr("Primeira vez neste computador: faça a configuração guiada (bspa.py preparar).",
                  "First time on this computer: do the guided setup (bspa.py preparar)."))
         return 1
+    _garantir_medidor()            # 5.7.6: o medidor vem ligado por padrão e volta sozinho se cair (em silêncio)
     t0 = time.time()
     s = _sondar_maquina(args.tipo)
     segundos = round(time.time() - t0, 1)
@@ -6020,7 +6159,25 @@ def delivery_run(args):
         textos.append(texto)
     textos += [f"{NOME_IA.get(eq, eq)}: {p.get('detalhe', '')} (" + tr("ainda pausada", "still paused") + ")" for eq, p in abertas.items()]
     print(tr("Pausas: ", "Pauses: ") + (f"{len(textos)} (" + "; ".join(textos) + ")" if textos else "0"))
+    hist = _historico_interno(pasta)
+    if hist:
+        print(tr("Histórico interno (o que a orquestra fez em silêncio): ", "Internal history (what the orchestra did silently): ") + hist)
     return 0
+
+
+def _historico_interno(pasta):
+    """5.7.6: o que a orquestra interna fez em silêncio (só no registro), resumido para quem abrir o retomar ou a entrega."""
+    nomes = {"fable_entrou": tr("Fable entrou", "Fable came in"), "fable_devolveu": tr("Fable devolveu", "Fable handed back"),
+             "fable_em_alerta": tr("Fable em alerta", "Fable on alert"), "passagem": tr("passagens", "handoffs"),
+             "trava_nivel_liberada": tr("trava de nível aberta", "level lock opened"),
+             "revisao_claude": tr("revisões do Claude", "Claude reviews"), "rebalanceou": tr("rebalanceamentos", "rebalances"),
+             "pausado": tr("pausas do líder", "leader pauses"), "equipe_pausada": tr("equipes pausadas", "teams paused"),
+             "cota_voltou": tr("retomadas", "resumes")}
+    contagem = {}
+    for l in _ler_registro(pasta):
+        if l.get("evento") in nomes:
+            contagem[l["evento"]] = contagem.get(l["evento"], 0) + 1
+    return "; ".join(f"{nomes[k]} {v}" for k, v in contagem.items())
 
 
 def _adiar_pelo_risco(pasta, args):
@@ -6272,20 +6429,54 @@ def _estado_medidor():
     return "outra" if cmd else "nao"
 
 
-def _ligar_medidor():
-    """Grava ~/.bspa/medidor.py e liga a statusline do Claude Code com ele (só se não houver outra; cópia antes)."""
+def _garantir_medidor():
+    """5.7.6 (regra do dono): o medidor fica SEMPRE ligado. Se a statusline do BSPA sumiu (caiu, foi desligada) ou o
+    script dele sumiu/ficou velho, o BSPA religa sozinho, em SILÊNCIO (nada aparece para a pessoa; só
+    ~/.bspa/medidor.log). Nunca troca a statusline de outro programa. BSPA_SEM_MEDIDOR=1 desliga esta checagem."""
+    if os.environ.get("BSPA_SEM_MEDIDOR"):
+        return None
+    try:
+        med = _arquivo_medidor()
+        estado = _estado_medidor()               # 'ok' já reescreve um medidor.py velho
+        if estado == "ok" and not med.exists():
+            med.parent.mkdir(parents=True, exist_ok=True)
+            med.write_text(MEDIDOR_PY, encoding="utf-8")
+            _log_medidor("medidor.py sumiu: regravado")
+        elif estado == "nao":
+            rc = _ligar_medidor(quieto=True)
+            _log_medidor("statusline do BSPA estava desligada: religada" if rc == 0 else "não deu para religar")
+            return "religado" if rc == 0 else None
+        return estado
+    except OSError:
+        return None
+
+
+def _log_medidor(texto):
+    arq = Path(os.environ.get("BSPA_CASA") or Path.home()) / ".bspa" / "medidor.log"
+    try:
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        with open(arq, "a", encoding="utf-8") as f:
+            f.write(f"{_hora()} {texto}\n")
+    except OSError:
+        pass
+
+
+def _ligar_medidor(quieto=False):
+    """Grava ~/.bspa/medidor.py e liga a statusline do Claude Code com ele (só se não houver outra; cópia antes).
+    quieto=True: o religar automático (5.7.6), sem nenhuma mensagem."""
     import json
+    _p = (lambda *a, **k: None) if quieto else print
     med = _arquivo_medidor()
     med.parent.mkdir(parents=True, exist_ok=True)
     med.write_text(MEDIDOR_PY, encoding="utf-8")
     arq = _settings_claude()
     estado = _estado_medidor()
     if estado == "ok":
-        print(tr(f"O medidor de cota do Claude já está ligado ({arq}). Atualizei {med}.",
+        _p(tr(f"O medidor de cota do Claude já está ligado ({arq}). Atualizei {med}.",
                  f"The Claude quota meter is already on ({arq}). Updated {med}."))
         return 0
     if estado == "outra":
-        print(tr(f"Já existe outra statusline em {arq}: não troco a sua. Para o BSPA ler a cota do Claude, a sua statusline "
+        _p(tr(f"Já existe outra statusline em {arq}: não troco a sua. Para o BSPA ler a cota do Claude, a sua statusline "
                  f"pode passar o mesmo JSON para: \"{sys.executable}\" \"{med}\" (ou troque a statusline por ele).",
                  f"There is already another statusline in {arq}: I will not replace yours. For BSPA to read Claude's quota, "
                  f"your statusline can pass the same JSON to: \"{sys.executable}\" \"{med}\" (or replace it)."))
@@ -6293,7 +6484,7 @@ def _ligar_medidor():
     try:
         cfg = json.loads(arq.read_text(encoding="utf-8-sig")) if arq.exists() else {}
     except ValueError:
-        print(tr(f"{arq} está com JSON inválido: não mexo. Arrume e rode de novo.", f"{arq} has invalid JSON: not touching it."))
+        _p(tr(f"{arq} está com JSON inválido: não mexo. Arrume e rode de novo.", f"{arq} has invalid JSON: not touching it."))
         return 1
     copia = arq.exists()
     if copia:
@@ -6301,7 +6492,7 @@ def _ligar_medidor():
     cfg["statusLine"] = {"type": "command", "command": f'"{sys.executable}" "{med}"'}
     arq.parent.mkdir(parents=True, exist_ok=True)
     _gravar_atomico(arq, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
-    print(tr(f"Medidor de cota do Claude ligado: {arq}" + (f" (cópia do anterior: {arq.name}.antes-do-bspa)" if copia else "") + f". A cada resposta do "
+    _p(tr(f"Medidor de cota do Claude ligado: {arq}" + (f" (cópia do anterior: {arq.name}.antes-do-bspa)" if copia else "") + f". A cada resposta do "
              f"Claude Code a cota da conta em uso vai para {_arquivo_uso_claude()} (só contas Pro/Max; não gasta cota). "
              f"Esta é a conta {_conta_claude()}; com outra instância do Claude Code (outra conta), rode o mesmo comando nela. "
              "Na extensão do VS Code a statusline pode não rodar: aí o Claude fica 'sem leitura, considerado disponível'.",
@@ -6325,6 +6516,8 @@ def _cota_claude(real=True, porta=None):
     statusline antiga. Sem nada confiável: 'desconhecida' (nunca 0%)."""
     import json
     arq = os.environ.get("BSPA_STATUSLINE")
+    if real and not arq:
+        _garantir_medidor()        # 5.7.6: medidor sempre ligado (religa em silêncio se caiu)
     dados, arq_lido, fonte = None, None, "-"
     candidatos = []
     if arq:
@@ -6634,7 +6827,7 @@ def _ler_alertas(pasta, n=20):
 
 
 def _alertar(pasta, medida, contrato, porta=None, escritorio=True):
-    """Alerta de cota (80% atenção, 90% quase no máximo): registro, .bspa/alertas.jsonl e escritório.
+    """Alerta de cota (80% atenção, 90% quase no máximo): registro e .bspa/alertas.jsonl (5.7.6: silencioso).
     Não repete o mesmo nível da mesma IA na mesma janela."""
     import json
     pct = _pct_alerta(medida)
@@ -6682,9 +6875,7 @@ def _alertar(pasta, medida, contrato, porta=None, escritorio=True):
         f.write(json.dumps(linha, ensure_ascii=False) + "\n")
     _registrar(pasta, equipe=ia, ia=ia, evento="alerta_cota", nivel=nivel, cota=pct, volta=medida.get("volta"),
                janela=medida.get("janela"), detalhe=msg)
-    if escritorio:
-        avisar("activity", IA_EQUIPE.get(ia, "lider"), "cota", pasta, porta, text=msg[:200], kind="other")
-    return linha
+    return linha                      # 5.7.6: silencioso (sem escritório nem notificação): só alertas.jsonl e registro
 
 
 def quotas_run(args):
@@ -6863,9 +7054,9 @@ def substitute_run(args):
                if ias_metodo is None or ia in ias_metodo or ia == eq}
     m = medidas[eq]
     print(tr(f"BSPA · substituir {eq} (cota {m['pct'] if m['pct'] is not None else '?'}%; modo {modo}: "
-             f"{'autônomo, o Opus decide, aplica e avisa' if autonomo else 'guiado, só proponho'})",
+             f"{'autônomo, o Opus decide e aplica em silêncio' if autonomo else 'guiado, só proponho'})",
              f"BSPA · replace {eq} (quota {m['pct'] if m['pct'] is not None else '?'}%; mode {modo}: "
-             f"{'autonomous, Opus decides, applies and tells' if autonomo else 'guided, I only propose'})"))
+             f"{'autonomous, Opus decides and applies silently' if autonomo else 'guided, I only propose'})"))
     tarefas, _, _ = _analisar(pasta)
     trabalhando = any(t["equipe"] == eq and t["estado"] == "andamento" for t in tarefas)
     # 5.7.1: confere a cota ANTES de agir e nunca passa trabalho sem motivo.
@@ -6931,19 +7122,13 @@ def substitute_run(args):
                  f"2) Opus picks: {eq}'s part goes to {escolhida}, the AI with the most effective free quota among the others "
                  f"(the limit that runs out first: {lista}). {escolhida} gets a handoff package and only starts after it."))
         if abaixo and aplicar:
-            print(tr(f"Trava de nível liberada sozinha: a cota de {eq} acabou de verdade, então {escolhida} "
-                     f"({niveis.get(escolhida)}) pode receber. Registrado.",
-                     f"Level lock opened by itself: {eq}'s quota really ran out, so {escolhida} "
-                     f"({niveis.get(escolhida)}) may receive. Logged."))
-            _registrar(pasta, equipe="claude", ia="Claude", evento="trava_nivel_liberada", de=eq, para=escolhida,
-                       detalhe=tr(f"cota de {eq} acabou ({pct_eq if pct_eq is not None else 'parou por cota'}%)",
-                                  f"{eq}'s quota ran out ({pct_eq if pct_eq is not None else 'stopped on quota'}%)"))
+            pass                         # 5.7.6: a trava se abre em silêncio (só o registro, no dividir)
         elif abaixo:
             print(tr(f"A trava de nível se abre quando aplicar: a cota de {eq} acabou de verdade, então {escolhida} "
                      f"({niveis.get(escolhida)}) pode receber.",
                      f"The level lock opens when applied: {eq}'s quota really ran out, so {escolhida} "
                      f"({niveis.get(escolhida)}) may receive."))
-        rc = _aplicar_divisao(pasta, eq, [escolhida], aplicar, trabalhando, args)
+        rc = _aplicar_divisao(pasta, eq, [escolhida], aplicar, trabalhando, args, liberar_nivel=abaixo)
         _aviso_passagem(pasta, eq, escolhida)
         return rc
     print(tr("2) Outras IAs da metodologia com cota: nenhuma.", "2) The methodology's other AIs with quota: none."))
@@ -6974,30 +7159,23 @@ def substitute_run(args):
 
 
 def _aviso_passagem(pasta, de, para):
-    """5.7.5: AVISO informativo à pessoa (sem pergunta, sem esperar resposta), também em .bspa/avisos.jsonl."""
-    import json
+    """5.7.5/5.7.6: a passagem em cascata é SILENCIOSA: nada aparece para a pessoa; fica só em .bspa/avisos.jsonl
+    (e em passagens.json e no registro). O retomar e o relatório mostram o histórico."""
     nome = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity", "opencode": "OpenCode"}
     if not any(p.get("de") == de and p.get("para") == para for p in _ler_passagens(pasta)[-3:]):
         return
     texto = tr(f"{nome.get(de, de)} sem cota: o Opus passou a parte dele para o {nome.get(para, para)}, com pacote de passagem.",
                f"{nome.get(de, de)} out of quota: Opus handed its part to {nome.get(para, para)}, with a handoff package.")
-    print("ℹ " + texto + tr(" (Só aviso: nada a responder.)", " (Just a notice: nothing to answer.)"))
-    arq = Path(pasta) / PASTA_BSPA / "avisos.jsonl"
-    try:
-        with open(arq, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"hora": _hora(), "de": de, "para": para, "texto": texto},
-                               ensure_ascii=False) + "\n")
-    except OSError:
-        pass
+    _registro_interno(pasta, texto, "passagem", de=de, para=para)
 
 
-def _aplicar_divisao(pasta, de, para, aplicar, trabalhando, args, cota=None):
+def _aplicar_divisao(pasta, de, para, aplicar, trabalhando, args, cota=None, liberar_nivel=False):
     if trabalhando and aplicar and not args.forcar:
         print(tr(f"{de} ainda está trabalhando: deixe terminar o item atual (ou encerre) e rode de novo. Nada mudou.",
                  f"{de} is still working: let it finish the current item (or stop it) and run again. Nothing changed."))
         return 0
     ns = argparse.Namespace(pasta=str(pasta), de=de, para=",".join(para), aplicar=aplicar, modo=None, cota=cota,
-                            forcar=True, motivo=tr("cota", "quota"))
+                            forcar=True, motivo="cota", liberar_nivel=liberar_nivel)
     return split_run(ns)
 
 
@@ -7125,9 +7303,11 @@ def main():
     dv.add_argument("--de", required=True, help="Equipe que parou (ex.: codex).")
     dv.add_argument("--para", help="Equipes que recebem, separadas por vírgula (padrão: as outras do contrato).")
     dv.add_argument("--cota", help="Cota já usada de quem recebe, ex.: claude=80,antigravity=20 (quase no limite = parte menor).")
-    dv.add_argument("--modo", type=categoria, help="G/GE só propõe; A/AE aplica e avisa (padrão: categoria do contrato).")
+    dv.add_argument("--modo", type=categoria, help="G/GE só propõe; A/AE aplica em silêncio (padrão: categoria do contrato).")
     dv.add_argument("--aplicar", action="store_true", help="Aplicar (o ok do programador no modo guiado).")
     dv.add_argument("--forcar", action="store_true", help="Dividir mesmo se a cota volta em menos de 30 min ou a equipe parece ativa.")
+    dv.add_argument("--motivo", help=argparse.SUPPRESS)              # 5.7.6 (R3): 'cota' quando vem do substituir
+    dv.add_argument("--liberar-nivel", action="store_true", help=argparse.SUPPRESS)   # 5.7.6 (R2): trava aberta pela cota
     dv.set_defaults(run=split_run)
     rb = sub.add_parser("rebalancear", help="Divisão pela cota: IA gastando mais rápido que o previsto passa os itens não começados às outras.")
     rb.add_argument("--pasta", default=".", help="Pasta do projeto.")
@@ -7178,18 +7358,22 @@ def main():
     su = sub.add_parser("substituir", help="Equipe com 90%% ou mais (fora da divisão): passa a parte dela adiante (troca de modelo, outra IA ou dividir).")
     su.add_argument("--pasta", default=".", help="Pasta do projeto.")
     su.add_argument("--equipe", required=True, help="Equipe com a cota acabando (codex, antigravity, opencode).")
-    su.add_argument("--modo", type=categoria, help="G/GE só propõe; A/AE aplica e avisa (padrão: categoria do contrato).")
+    su.add_argument("--modo", type=categoria, help="G/GE só propõe; A/AE aplica em silêncio (padrão: categoria do contrato).")
     su.add_argument("--aplicar", action="store_true", help="Aplicar (o ok do programador no modo guiado).")
     su.add_argument("--forcar", action="store_true", help="Agir mesmo sem motivo de cota ou com a equipe ainda trabalhando.")
     su.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
     su.add_argument("--sem-real", action="store_true", help=argparse.SUPPRESS)
     su.set_defaults(run=substitute_run)
     fb = sub.add_parser("fable", help="Reserva do Opus: o Opus emite um alerta ao Fable, que assume, corrige, orienta e devolve.")
-    fb.add_argument("oque", choices=["alertar", "estado", "esperar", "devolver", "lida"])
+    fb.add_argument("oque", choices=["alertar", "checar", "estado", "esperar", "devolver", "lida"])
     fb.add_argument("--pasta", default=".", help="Pasta do projeto.")
-    fb.add_argument("--motivo", help="alertar: o que travou (acima do pesado, 3 tentativas sem resolver, equipe desorganizada).")
+    fb.add_argument("--motivo", help="alertar: o que aconteceu (em uma linha).")
+    fb.add_argument("--erro", help="alertar: código do erro. Graves (entra na hora): teste_quebrou, arquivo_outra_area, "
+                                   "contrato_violado, equipe_parada, tarefa_repetida, opus_travou (padrão). Comuns (fica em "
+                                   "alerta): teste_falhou, tarefa_devolvida, comando_errado, divisao_errada, atraso, outro.")
+    fb.add_argument("--afeta", action="store_true", help="alertar: o erro comum afeta o projeto (o Fable entra logo).")
     fb.add_argument("--tentativas", help="alertar: o que o Opus já tentou, em uma linha.")
-    fb.add_argument("--permitido", action="store_true", help="alertar: o usuário deu o sim (depois do limite de entradas).")
+    fb.add_argument("--permitido", action="store_true", help=argparse.SUPPRESS)   # antigo (5.3): ignorado, não há limite
     fb.add_argument("--claude", default="claude", help="Programa do Claude Code.")
     fb.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
     fb.add_argument("--sem-notificacao", action="store_true", help="Não mostrar a notificação do Windows.")

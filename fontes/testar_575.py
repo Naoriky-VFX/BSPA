@@ -81,8 +81,9 @@ def t1_cascata_quatro_ias():
             and "backend/b.py" in c["areas"]["antigravity"] and c["areas"]["codex"] == [], out[-1500:])
     confere("autônomo: ninguém pergunta, nada de 'com o ok' para a pessoa", "com o ok" not in out
             and "Modo guiado: nada foi mudado" not in out and "Posso" not in out, out[-1500:])
-    confere("aviso informativo à pessoa, sem pergunta", "Codex sem cota: o Opus passou a parte dele para o Antigravity, "
-            "com pacote de passagem" in out and "nada a responder" in out, out[-800:])
+    avisos = (pasta / ".bspa" / "avisos.jsonl").read_text(encoding="utf-8") if (pasta / ".bspa" / "avisos.jsonl").exists() else ""
+    confere("5.7.6: passagem em SILÊNCIO (nada para a pessoa; só no registro interno)", "passou a parte dele" not in out
+            and "nada a responder" not in out and "Codex sem cota: o Opus passou a parte dele para o Antigravity" in avisos, out[-800:])
     pac = list((pasta / ".bspa" / "passagens").glob("pacote-v*-codex-para-antigravity.md"))
     texto = pac[0].read_text(encoding="utf-8") if pac else ""
     confere("pacote de passagem com feito, falta item por item, decisões, área, próximos passos e cadeia",
@@ -101,13 +102,14 @@ def t1_cascata_quatro_ias():
     confere("Antigravity zerado: o trabalho dele + o herdado do Codex vai para o OpenCode",
             "O Opus indica: a parte de antigravity vai para opencode" in out and "trabalho herdado" in out
             and all(a in c["areas"]["opencode"] for a in ("backend/b.py", "backend/c.py", "frontend/b.js")), out[-1800:])
-    confere("trava de nível liberada sozinha, registrada e avisada", "Trava de nível liberada sozinha" in out
+    confere("trava de nível liberada sozinha e registrada, em silêncio", "Trava de nível liberada" not in out
             and eventos(pasta, "trava_nivel_liberada"), out[-1500:])
     pac = list((pasta / ".bspa" / "passagens").glob("pacote-v*-antigravity-para-opencode.md"))
     texto = pac[0].read_text(encoding="utf-8") if pac else ""
     confere("pacote com a cadeia Codex -> Antigravity -> OpenCode e o item herdado marcado", "Codex -> Antigravity -> OpenCode" in texto
             and "(herdado de Codex)" in texto and "tela de busca" in texto, texto)
-    confere("item difícil numa IA básica: revisão do Claude no plano, com aviso", "o Claude revisa no final" in out
+    confere("item difícil numa IA básica: revisão do Claude no plano, sem aviso", "Revisão do Claude no final registrada" in out
+            and "⚠" not in out
             and list((pasta / ".bspa" / "tarefas").glob("revisao-v*-claude.md"))
             and "REVISÃO do Claude" in (pasta / ".bspa" / "lider.md").read_text(encoding="utf-8"), out[-800:])
     # Passo 3: o OpenCode bate no limite grátis. Ninguém mais tem cota: o Claude (líder) pega tudo, por último.
@@ -168,7 +170,7 @@ def t4_metodologia_e_ingles():
     rc, out = rodar("substituir", "--pasta", pasta, "--equipe", "antigravity", "--sem-real", "--en",
                     env=cotas(pasta, "e", gemini=0.05, pedidos=0))
     confere("12: OpenCode recebe a parte do Antigravity (não o Claude)", "Opus picks: antigravity's part goes to opencode" in out
-            and "Level lock opened by itself" in out and "Antigravity out of quota: Opus handed its part to OpenCode" in out, out[-1500:])
+            and "Level lock opened" not in out and "handed its part" not in out, out[-1500:])
     confere("--en sem 'livre' em português", "% livre" not in out and "% free" in out, out[-1500:])
     pac = list((pasta / ".bspa" / "passagens").glob("*.md"))
     confere("pacote em inglês com --en", pac and "# HANDOFF PACKAGE" in pac[0].read_text(encoding="utf-8"))

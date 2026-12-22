@@ -140,6 +140,20 @@ Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request 
 
 Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
 
+## Local test of 5.7.6 · Fable with full autonomy, silence and the meter always on (no AI)
+
+Done on 23/12/2026 with `python fontes/testar_576.py` (32 checks) and `python fontes/testar_fable.py` (66 checks): **behavior** tests. No AI was used, Fable was never actually opened (a fake command in place of Claude), no window opened, no notification. **All passed.** Still passing: the other 14 suites (571 43, 572 35, 573 21, 574 16, 575 26, presentation 34, community 29, fixes 40, split 24, prepare 50, recovery 81, risk 43, suggestions 48; 588 checks in all).
+
+| What was tested | Result |
+|---|---|
+| R1: an inherited item with the same name as one of the AI's own items goes along (the task number counts) | passed |
+| R2: in guided mode, the proposed command carries `--motivo cota --liberar-nivel` and, once applied, logs the lock | passed |
+| R3: the package says the real reason ("ran out of quota" or "stopped (sem login)") | passed |
+| V1: in A/AE the return watcher asks nothing and relaunches the handoff task; in G/GE it still asks | passed |
+| Meter: on by default in `preparar`, turned back on by itself and silently when it drops or gets old, another program's statusline untouched | passed |
+| Silence: cascade, lock, package, review, rebalancing, pause and resume with no office, no notification and no "just a notice"; only guided mode's "May I go on?" notifies | passed |
+| Fable: a serious error comes in at once (5 codes), a common error goes on alert and comes in if it repeats or with `--afeta`, `fable checar` finds serious errors in the log, no entry limit, only the two "⚙" lines show | passed |
+
 ## Local test of 5.7.5 · cascade handoff coordinated by Opus (no AI)
 
 Done on 23/12/2026 with `python fontes/testar_575.py`: **behavior** tests. No AI was used, no window opened, no notification. **26 checks, all passed.** Still passing: 574 16, 573 21, 572 35, 571 43, split 24, prepare 50, presentation 34, risk 43, fable 48, fixes 40, community 29, suggestions 48 and recovery 81 (14 suites, 538 checks).

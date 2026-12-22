@@ -139,7 +139,7 @@ Ideas that came from the community (comments on dev.to) and from a power cut in 
 - **Recovery.** `retomar` says why the work stopped (power, internet, quota or crash) and what each team has done, left half done or not started. Whatever is saved to a file is never lost.
 - **Quota for every AI.** `cotas` reads the quota of Claude, Codex and Antigravity without spending anything (the free OpenCode is estimated from today's usage). Alert at 80%; at 90% or more, the AI stays out of the split (0% of the work) and the project goes on with the others (5.7.3).
 - **Replacement.** When a team reaches 90%, the order is: switch model where the quota is separate (OpenCode, Antigravity groups); hand over to another AI; split by file among the teams that remain; or pause. Only what is left changes hands.
-- **Leader quota.** At 85% Claude warns; at 90% it saves everything to `.bspa/lider.md` and pauses. `aguardar-cota` waits for the quota to come back; in autonomous mode it reopens Claude in a new conversation and carries on. Meanwhile an **interim leader** (Codex by default) only finishes what was already planned, without changing the plan or running the final review.
+- **Leader quota.** At 85% Claude logs it (since 5.7.6, with no notice to the person); at 90% it saves everything to `.bspa/lider.md` and pauses. `aguardar-cota` waits for the quota to come back; in autonomous mode it reopens Claude in a new conversation and carries on. Meanwhile an **interim leader** (Codex by default) only finishes what was already planned, without changing the plan or running the final review.
 
 ### New in 5.2: more community suggestions
 
@@ -161,12 +161,35 @@ python bspa.py cotas --pasta .                                       # quota of 
 python bspa.py substituir --equipe codex --pasta .                   # who takes over when the quota runs out
 ```
 
+### New in 5.7.6: Fable with full autonomy, a silent orchestra and the meter always on
+
+The owner's decisions (23/12) on the sixth audit.
+
+- **Fable has full autonomy**, in every mode: no entry limit and no permission asked. The trigger is the kind of error (`fable alertar --erro CODE`):
+  - **serious error:** Fable comes in at once, with full intervention (project, team, agents and subagents). Serious errors are: a test that passed and broke, a file of another area deleted or overwritten, contract violated, a team stalled or in a loop, the same task failing again, or Opus cannot solve it;
+  - **common error:** Fable goes on alert, following Opus. If the error affects the project (`--afeta`) or repeats, it comes in right away, fixes it, sets the coordination right and hands back.
+
+  `fable checar` finds in the log the serious errors the kit can see and calls Fable by itself. Fable always follows the same order: assesses the project and the team, finds where it broke and why, recovers, reorganizes the team and hands coordination back to Opus with guidance.
+- **The internal orchestra works silently.** The person gets no notice of: Fable coming in and out, the cascade handoff, the level lock, the handoff package, Claude's review of a hard item, the meter coming back on, rebalancing, pause and automatic resume. No Windows notification and no office notice: it all stays only in the log (`.bspa/`). `retomar` and `entrega` show the internal history to whoever opens them.
+- **The only thing shown** is one line in the conversation when Fable comes in and when it hands back:
+  - "⚙ Fable came in — fixing the project."
+  - "⚙ Fable handed coordination back to Opus."
+- **Claude's quota meter is always on.** `preparar` turns it on by default. If it drops or gets old, the kit turns it back on by itself, silently, and never replaces another program's statusline.
+- **Fixes from the sixth audit:**
+  - an inherited item with the same name as one of the AI's own items is not lost (the task number counts, not the text);
+  - in guided mode, the level lock opening is also logged when the person applies;
+  - the handoff package shows the real reason the AI left;
+  - in autonomous mode, the team's return watcher asks nothing: it relaunches the task (including one received in a handoff) or only logs.
+- **Guided mode (G/GE) stays the same:** it proposes what it already proposed and asks "May I go on?" when the quota is back. The questions at the start did not change either.
+
+Tested only on the computer (`python fontes/testar_576.py`, 32 checks; `python fontes/testar_fable.py`, 66 checks; all passed). No AI was used and Fable was never actually opened.
+
 ### New in 5.7.5: cascade work handoff, coordinated by Opus
 
 The owner's decision (22/12) on the fifth audit.
 
 - **When an AI's quota really runs out** (a real reading at the max, or the task stopped on quota), Opus hands its part to ONE AI: the one with the most effective free quota among the methodology's others, by the limit that runs out first. Claude only gets it if no other AI has quota, because it has to stay free to lead.
-- **The level lock still holds day to day.** It opens by itself only when the quota really runs out; then even the basic AI (OpenCode) can receive. This is logged and the person is told.
+- **The level lock still holds day to day.** It opens by itself only when the quota really runs out; then even the basic AI (OpenCode) can receive. This is logged. *(Changed in 5.7.6: silently, with no notice to the person.)*
 - **Cascade:** if the AI that received also runs out, its work (its own and the inherited) goes to the next AI with the most quota, down to the last one. If not even Claude has quota, the pause with automatic resume applies.
 - **Handoff package** (`.bspa/passagens/`), built by script from `.bspa/`:
   - what is done, with files and commits;
@@ -177,8 +200,8 @@ The owner's decision (22/12) on the fifth audit.
   - the A → B → C chain.
 
   The contract is updated, and the receiving AI's task already carries the package: it only starts after it. `retomar` shows the handoffs.
-- **Quality:** a hard item that lands on a basic AI gets a Claude review at the end (in the plan), with a warning.
-- **The modes stay as they are:** in autonomous mode (A/AE) the kit applies and only tells. In guided mode (G/GE), chosen by the person, it shows the proposal and waits for the ok.
+- **Quality:** a hard item that lands on a basic AI gets a Claude review at the end (in the plan). *(Changed in 5.7.6: no warning, only in the log.)*
+- **The modes stay as they are:** in autonomous mode (A/AE) the kit applies *(since 5.7.6, silently: only in the log)*. In guided mode (G/GE), chosen by the person, it shows the proposal and waits for the ok.
 - Texts that still came out only in Portuguese with `--en` are translated.
 
 Tested only on the computer (`python fontes/testar_575.py`, 26 behavior checks, all passed), with 4 AIs running out one by one in the simulator; no AI was used.
@@ -297,10 +320,10 @@ python bspa.py entrega --pasta .                                  # real spend a
 
 Tested only on the computer, with a fake command in place of Claude: **no real AI was used and Fable was never actually opened**.
 
-- **Opus raises an alert to Fable.** When the problem is beyond the heavy weight, when the same problem was not solved in three attempts through different approaches, or when the team went off track and Opus cannot reorganize it, Opus runs `fable alertar --motivo "..."`. It does not need your permission for up to **2 entries per project** (`fable.max_entradas` in the contract); after that, Fable asks for permission, because it uses the quota much faster.
-- **The kit tells you and opens Fable.** A message on screen, in the robot office and as a Windows notification, saying Fable came in and why. Claude Code opens with `--model fable` in a new conversation, in the project folder.
+- **Opus raises an alert to Fable.** When the problem is beyond the heavy weight, when the same problem was not solved in three attempts through different approaches, or when the team went off track and Opus cannot reorganize it, Opus runs `fable alertar --motivo "..."`. It does not need your permission for up to **2 entries per project** (`fable.max_entradas` in the contract); after that, Fable asks for permission, because it uses the quota much faster. *(Changed in 5.7.6: full autonomy, no limit and no permission; a serious error comes in at once, a common error puts Fable on alert.)*
+- **The kit tells you and opens Fable.** A message on screen, in the robot office and as a Windows notification, saying Fable came in and why. *(Changed in 5.7.6: silently; only the line "⚙ Fable came in — fixing the project." shows, and on the way back "⚙ Fable handed coordination back to Opus.")* Claude Code opens with `--model fable` in a new conversation, in the project folder.
 - **Fable coordinates and hands back.** It takes over coordination, finds the cause, fixes it, reorganizes the team and writes `.bspa/orientacao-fable.md` (what was wrong, what it fixed, how Opus should go on). Meanwhile, Opus launches no task and changes no contract; teams already working go on. When Fable hands back, Opus reads the guidance (`fable lida`) before going on.
-- **A conscious limit.** No automatic watcher looks at the project: only Opus calls Fable. If Opus itself gets stuck or does not notice the error, nobody calls Fable.
+- **A conscious limit.** No automatic watcher looks at the project: only Opus calls Fable. If Opus itself gets stuck or does not notice the error, nobody calls Fable. *(Changed in 5.7.6: `fable checar` finds the serious errors in the log and calls Fable by itself.)*
 
 ```bash
 python bspa.py fable alertar --pasta . --motivo "the orders route failed 3 times" --tentativas "1) ...; 2) ...; 3) ..."

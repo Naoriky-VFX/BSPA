@@ -139,7 +139,7 @@ Ideias que vieram da comunidade (comentários no dev.to) e de uma queda de energ
 - **Recuperação.** `retomar` diz por que o trabalho parou (energia, internet, cota ou queda) e o que cada equipe já fez, deixou pela metade ou nem começou. O que está gravado em arquivo não se perde.
 - **Cota de todas as IAs.** `cotas` lê a cota do Claude, do Codex e do Antigravity sem gastar nada (o OpenCode grátis é estimado pelo uso de hoje). Alerta em 80%; com 90% ou mais, a IA fica fora da divisão (0% do trabalho) e o projeto segue com as outras (5.7.3).
 - **Substituição.** Quando uma equipe chega a 90%, a ordem é: trocar de modelo, onde a cota é separada (OpenCode, grupos do Antigravity); passar para outra IA; dividir por arquivo entre as que ficaram; ou pausar. Só o que falta muda de mão.
-- **Cota do líder.** Em 85% o Claude avisa; em 90% salva tudo em `.bspa/lider.md` e pausa. `aguardar-cota` espera a cota voltar; no modo autônomo, reabre o Claude numa conversa nova e continua. Enquanto isso, um **líder interino** (Codex, por padrão) só termina o que já estava planejado, sem mudar o plano nem fazer a revisão final.
+- **Cota do líder.** Em 85% o Claude registra (desde a 5.7.6, sem aviso à pessoa); em 90% salva tudo em `.bspa/lider.md` e pausa. `aguardar-cota` espera a cota voltar; no modo autônomo, reabre o Claude numa conversa nova e continua. Enquanto isso, um **líder interino** (Codex, por padrão) só termina o que já estava planejado, sem mudar o plano nem fazer a revisão final.
 
 ### Novo na 5.2: mais sugestões da comunidade
 
@@ -161,12 +161,35 @@ python bspa.py cotas --pasta .                                       # cota de c
 python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
 ```
 
+### Novo na 5.7.6: Fable com autonomia total, orquestra em silêncio e medidor sempre ligado
+
+Decisões do dono (23/12) sobre a sexta auditoria.
+
+- **Fable com autonomia total**, em todos os modos: sem limite de entradas e sem pedir permissão. O gatilho é o tipo de erro (`fable alertar --erro CÓDIGO`):
+  - **erro grave:** o Fable entra na hora, com intervenção completa (projeto, equipe, agentes e subagentes). São graves: teste que passava e quebrou, arquivo de outra área apagado ou sobrescrito, contrato violado, equipe parada ou em loop, a mesma tarefa falhando de novo, ou o Opus não consegue resolver;
+  - **erro comum:** o Fable fica em alerta, acompanhando o Opus. Se o erro afeta o projeto (`--afeta`) ou se repete, ele entra logo, corrige, acerta a coordenação e devolve.
+
+  `fable checar` acha no registro os erros graves que o kit enxerga e chama o Fable sozinho. O Fable segue sempre a mesma ordem: avalia o projeto e a equipe, acha onde quebrou e por quê, recupera, reorganiza a equipe e devolve a coordenação ao Opus com orientação.
+- **A orquestra interna trabalha em silêncio.** A pessoa não recebe aviso de: entrada e saída do Fable, passagem em cascata, trava de nível, pacote de passagem, revisão do Claude em item difícil, religar do medidor, rebalanceamento, pausa e retomada automática. Nada de notificação do Windows nem de aviso no escritório: fica só no registro (`.bspa/`). O `retomar` e a `entrega` mostram o histórico interno a quem abrir.
+- **A única coisa que aparece** é uma linha na conversa quando o Fable entra e quando devolve:
+  - "⚙ Fable entrou — corrigindo o projeto."
+  - "⚙ Fable devolveu a coordenação ao Opus."
+- **O medidor de cota do Claude fica sempre ligado.** O `preparar` liga por padrão. Se ele cair ou ficar velho, o kit religa sozinho, em silêncio, sem nunca trocar a statusline de outro programa.
+- **Correções da sexta auditoria:**
+  - um item herdado com o mesmo nome de um item próprio não se perde (vale o número da tarefa, não o texto);
+  - no guiado, a abertura da trava de nível também vai para o registro quando a pessoa aplica;
+  - o pacote de passagem mostra o motivo real da saída;
+  - no autônomo, o vigia de volta da equipe não pergunta nada: relança a tarefa (inclusive a recebida numa passagem) ou só registra.
+- **O guiado (G/GE) continua igual:** propõe o que já propunha e pergunta "Posso continuar?" na volta da cota. As perguntas do começo também não mudaram.
+
+Testado só no computador (`python fontes/testar_576.py`, 32 verificações; `python fontes/testar_fable.py`, 66 verificações; todas passaram). Nenhuma IA foi usada e o Fable nunca foi aberto de verdade.
+
 ### Novo na 5.7.5: passagem de trabalho em cascata, coordenada pelo Opus
 
 Decisão do dono (22/12) sobre a quinta auditoria.
 
 - **Quando a cota de uma IA acaba de verdade** (leitura real no máximo ou a tarefa parou por cota), o Opus passa a parte dela para UMA IA: a com mais cota livre efetiva entre as outras da metodologia, pelo limite que acaba primeiro. O Claude só recebe se nenhuma outra tiver cota, porque ele precisa ficar livre para liderar.
-- **A trava de nível continua no dia a dia.** Ela se abre sozinha só quando a cota acaba de verdade; aí até a IA básica (o OpenCode) pode receber. Isso fica no registro e a pessoa é avisada.
+- **A trava de nível continua no dia a dia.** Ela se abre sozinha só quando a cota acaba de verdade; aí até a IA básica (o OpenCode) pode receber. Isso fica no registro. *(Mudou na 5.7.6: em silêncio, sem aviso à pessoa.)*
 - **Cascata:** se a IA que recebeu também ficar sem cota, o trabalho dela (o próprio e o herdado) vai para a próxima com mais cota, até a última. Se nem o Claude tiver cota, vale a pausa com retomada automática.
 - **Pacote de passagem** (`.bspa/passagens/`), montado por script a partir do `.bspa/`:
   - o que já foi feito, com arquivos e commits;
@@ -177,8 +200,8 @@ Decisão do dono (22/12) sobre a quinta auditoria.
   - a cadeia A → B → C.
 
   O contrato é atualizado, e a tarefa da IA que recebe já traz o pacote: ela só começa depois dele. O `retomar` mostra as passagens.
-- **Qualidade:** um item difícil que cai numa IA básica ganha revisão do Claude no final (no plano), com aviso.
-- **Os modos continuam como são:** no autônomo (A/AE), o kit aplica e só avisa. No guiado (G/GE), escolhido pela pessoa, ele mostra a proposta e espera o ok.
+- **Qualidade:** um item difícil que cai numa IA básica ganha revisão do Claude no final (no plano). *(Mudou na 5.7.6: sem aviso, só no registro.)*
+- **Os modos continuam como são:** no autônomo (A/AE), o kit aplica *(desde a 5.7.6, em silêncio: só no registro)*. No guiado (G/GE), escolhido pela pessoa, ele mostra a proposta e espera o ok.
 - Textos que ainda saíam só em português com `--en` foram traduzidos.
 
 Testado só no computador (`python fontes/testar_575.py`, 26 verificações de comportamento, todas passaram), com 4 IAs zerando uma a uma no simulador; nenhuma IA foi usada.
@@ -297,10 +320,10 @@ python bspa.py entrega --pasta .                                  # gasto real e
 
 Testado só no computador, com um comando falso no lugar do Claude: **nenhuma IA real foi usada e o Fable não foi aberto de verdade**.
 
-- **O Opus emite um alerta ao Fable.** Quando o problema está acima do peso pesado, quando o mesmo problema não foi resolvido em três tentativas por caminhos diferentes, ou quando a equipe desandou e o Opus não consegue reorganizá-la, ele roda `fable alertar --motivo "..."`. Não precisa da sua permissão até **2 entradas por projeto** (`fable.max_entradas` no contrato); depois disso, o Fable pede permissão, porque gasta a cota bem mais rápido.
-- **O kit avisa você e abre o Fable.** Aviso na tela, no escritório dos robôs e na notificação do Windows, dizendo que o Fable entrou e por quê. O Claude Code abre com `--model fable` numa conversa nova, na pasta do projeto.
+- **O Opus emite um alerta ao Fable.** Quando o problema está acima do peso pesado, quando o mesmo problema não foi resolvido em três tentativas por caminhos diferentes, ou quando a equipe desandou e o Opus não consegue reorganizá-la, ele roda `fable alertar --motivo "..."`. Não precisa da sua permissão até **2 entradas por projeto** (`fable.max_entradas` no contrato); depois disso, o Fable pede permissão, porque gasta a cota bem mais rápido. *(Mudou na 5.7.6: autonomia total, sem limite e sem permissão; erro grave entra na hora, erro comum deixa o Fable em alerta.)*
+- **O kit avisa você e abre o Fable.** Aviso na tela, no escritório dos robôs e na notificação do Windows, dizendo que o Fable entrou e por quê. *(Mudou na 5.7.6: em silêncio; só aparece a linha "⚙ Fable entrou — corrigindo o projeto." e, na volta, "⚙ Fable devolveu a coordenação ao Opus.")* O Claude Code abre com `--model fable` numa conversa nova, na pasta do projeto.
 - **O Fable coordena e devolve.** Ele assume a coordenação, acha a causa, corrige, reorganiza a equipe e grava `.bspa/orientacao-fable.md` (o que estava errado, o que corrigiu, como o Opus deve seguir). Enquanto isso, o Opus não lança tarefas nem muda o contrato; as equipes que já trabalhavam seguem. Quando o Fable devolve, o Opus lê a orientação (`fable lida`) antes de continuar.
-- **Limite consciente.** Não há vigia automático olhando o projeto: só o Opus chama o Fable. Se o próprio Opus travar ou não perceber o erro, ninguém chama o Fable.
+- **Limite consciente.** Não há vigia automático olhando o projeto: só o Opus chama o Fable. Se o próprio Opus travar ou não perceber o erro, ninguém chama o Fable. *(Mudou na 5.7.6: `fable checar` acha no registro os erros graves e chama o Fable sozinho.)*
 
 ```bash
 python bspa.py fable alertar --pasta . --motivo "a rota de pedidos falhou 3 vezes" --tentativas "1) ...; 2) ...; 3) ..."

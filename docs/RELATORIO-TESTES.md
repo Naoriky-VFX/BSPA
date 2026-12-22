@@ -136,6 +136,20 @@ Os dois testes começaram do jeito que qualquer pessoa usa o plugin: `/bspa:bspa
 
 Limites: os dois testes são o mesmo tipo de projeto (site leve), feitos pelo autor, uma vez cada. O gasto de cota não foi medido com precisão nestes dois testes.
 
+## Teste local da 5.7.6 · Fable com autonomia total, silêncio e medidor sempre ligado (sem IA)
+
+Feito em 23/12/2026 com `python fontes/testar_576.py` (32 verificações) e `python fontes/testar_fable.py` (66 verificações): testes de **comportamento**. Nenhuma IA foi usada, o Fable nunca foi aberto de verdade (comando falso no lugar do Claude), nenhuma janela abriu, nenhuma notificação. **Todas passaram.** Continuaram passando: as outras 14 suítes (571 43, 572 35, 573 21, 574 16, 575 26, apresentação 34, comunidade 29, correções 40, divisão 24, preparar 50, recuperação 81, risco 43, sugestões 48; 588 verificações ao todo).
+
+| O que foi testado | Resultado |
+|---|---|
+| R1: item herdado com o mesmo nome de um item próprio vai junto (vale o número da tarefa) | passou |
+| R2: no guiado, o comando proposto leva `--motivo cota --liberar-nivel` e, aplicado, registra a trava | passou |
+| R3: o pacote diz o motivo real ("ficou sem cota" ou "parou (sem login)") | passou |
+| V1: no A/AE o vigia de volta não pergunta e relança a tarefa da passagem; no G/GE continua perguntando | passou |
+| Medidor: ligado por padrão no `preparar`, religado sozinho e calado quando cai ou fica velho, statusline de outro programa intocada | passou |
+| Silêncio: cascata, trava, pacote, revisão, rebalanceamento, pausa e retomada sem escritório, sem notificação e sem "só aviso"; só o "Posso continuar?" do guiado notifica | passou |
+| Fable: erro grave entra na hora (5 códigos), erro comum fica em alerta e entra se repetir ou com `--afeta`, `fable checar` acha os graves no registro, sem limite de entradas, só as duas linhas "⚙" aparecem | passou |
+
 ## Teste local da 5.7.5 · passagem em cascata coordenada pelo Opus (sem IA)
 
 Feito em 23/12/2026 com `python fontes/testar_575.py`: testes de **comportamento**. Nenhuma IA foi usada, nenhuma janela abriu, nenhuma notificação. **26 verificações, todas passaram.** Continuaram passando: 574 16, 573 21, 572 35, 571 43, divisão 24, preparar 50, apresentação 34, risco 43, fable 48, correções 40, comunidade 29, sugestões 48 e recuperação 81 (14 suítes, 538 verificações).
