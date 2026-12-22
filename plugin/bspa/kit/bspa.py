@@ -5,6 +5,7 @@
 'aguardar-cota' espera sem gastar cota e, no modo autônomo, abre o Claude numa conversa nova quando a cota volta.
 'fable alertar' (o Opus emite um alerta ao Fable) abre o Claude Code com o modelo Fable numa conversa nova.
 'risco' e 'entrega' só leem a cota (como o 'cotas') e o registro: não gastam cota.
+'preparar' confere o computador (programas, logins, plugins) sem instalar nada; quem instala é o Opus, com o sim da pessoa.
 'apresentar' monta o PDF da apresentação sem IA, no Edge ou Chrome já instalado (invisível); sem navegador, avisa e segue.
 Só 'conectar --provar' e 'equipe' chamam outra ferramenta (Codex, Antigravity, OpenCode), e apenas quando você pede.
 'equipe' e 'escritorio' avisam o escritório dos robôs, se ele estiver ligado neste computador (127.0.0.1)."""
@@ -4336,7 +4337,7 @@ def _ias_instaladas():
     return tem
 
 
-def _ideal_pelo_risco(avs, sugerida, instaladas):
+def _ideal_pelo_risco(avs, sugerida, instaladas, peso=None):
     """Metodologia ideal levando o risco em conta: a sugerida, se o risco dela é baixo; senão, entre as que dá para usar
     (IAs instaladas), a de menor risco, preferindo a que tira mais trabalho do Claude. O Claude/Opus sempre lidera."""
     usaveis = {mid: av for mid, av in avs.items() if all(instaladas.get(ia) for ia in av["gasto"])}
@@ -4344,6 +4345,14 @@ def _ideal_pelo_risco(avs, sugerida, instaladas):
         return sugerida
     if not usaveis:
         return sugerida
+    if sugerida not in usaveis:
+        # 5.6.0: recomendar só entre as possíveis com as IAs que a pessoa tem. Só com o Claude: projeto médio ou maior =
+        # a equipe do Claude com subagentes no modo econômico (06); leve = um agente autônomo (03).
+        so_claude = not any(instaladas.get(i) for i in ("codex", "antigravity", "opencode"))
+        if so_claude:
+            preferida = "03" if _peso(peso or "medio") == "leve" else "06"
+            if preferida in usaveis and usaveis[preferida]["risco"] != "alto":
+                return preferida
     return min(usaveis, key=lambda mid: (ORDEM_RISCO.get(usaveis[mid]["risco"] or "baixo", 0),
                                          usaveis[mid]["gasto"]["claude"][1], mid != sugerida, mid))
 
@@ -4511,6 +4520,466 @@ EXEMPLO_FICHA = {
 }
 
 
+# ---- primeira configuração: o computador pronto para a Metodologia BSPA (5.6.0) ----
+# Comandos oficiais de instalação (conferidos em 23/12/2026; fonte ao lado de cada um). O kit só MOSTRA: quem instala é o
+# Opus, e só depois do "sim" da pessoa para cada item. Senha e código de login a pessoa digita; o Opus nunca.
+INSTALAR = {
+    "python": {"win": "winget install Python.Python.3.12", "mac": "brew install python@3.12",
+               "linux": "sudo apt install python3", "site": "https://www.python.org/downloads/"},
+    "git": {"win": "winget install Git.Git", "mac": "xcode-select --install", "linux": "sudo apt install git",
+            "site": "https://git-scm.com/downloads"},
+    "node": {"win": "winget install OpenJS.NodeJS.LTS", "mac": "brew install node", "linux": "sudo apt install nodejs npm",
+             "site": "https://nodejs.org/en/download"},
+    # https://code.claude.com/docs/en/setup
+    "claude": {"win": "irm https://claude.ai/install.ps1 | iex", "mac": "curl -fsSL https://claude.ai/install.sh | bash",
+               "linux": "curl -fsSL https://claude.ai/install.sh | bash", "site": "https://code.claude.com/docs/en/setup",
+               "login": "claude  (e siga o navegador)", "atualizar": "claude update"},
+    # https://github.com/openai/codex (README)
+    "codex": {"win": "powershell -ExecutionPolicy ByPass -c \"irm https://chatgpt.com/codex/install.ps1 | iex\"",
+              "mac": "curl -fsSL https://chatgpt.com/codex/install.sh | sh", "linux": "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+              "npm": "npm install -g @openai/codex", "site": "https://github.com/openai/codex",
+              "login": "codex  (escolha \"Sign in with ChatGPT\")"},
+    # https://antigravity.google/docs/cli/install
+    "antigravity": {"win": "irm https://antigravity.google/cli/install.ps1 -OutFile install.ps1; powershell -ExecutionPolicy Bypass "
+                           "-File .\\install.ps1; del install.ps1",
+                    "mac": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+                    "linux": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+                    "site": "https://antigravity.google/docs/cli/install", "login": "agy login"},
+    # https://opencode.ai/docs/  (a página diz que gerenciadores de pacote do Windows não são suportados)
+    "opencode": {"win": "npm install -g @opencode/cli", "mac": "curl -fsSL https://opencode.ai/v2/install | bash",
+                 "linux": "curl -fsSL https://opencode.ai/v2/install | bash", "npm": "npm install -g @opencode/cli",
+                 "site": "https://opencode.ai/docs/", "login": "opencode  (digite /connect e escolha OpenCode)"},
+}
+# Assunto do tipo de projeto -> categorias do plugins.json. Qualidade, Segurança e Automação valem para todos.
+TIPOS_PLUGIN = {"web": ["Web / visual", "Testes no navegador"], "dados": ["Dados / dashboard"], "banco": ["Banco de dados"],
+                "teste": ["Testes", "Testes no navegador"], "android": ["Celular"], "busca": ["Código grande"],
+                "api": ["Documentação"], "pesquisa": ["Pesquisa web"], "docs": ["Documentos"], "jogo": ["Jogos"],
+                "publicar": ["Publicar", "Erros / uso"], "pagamento": ["Pagamentos"], "ia": ["Testes de IA"],
+                "economia": ["Automação / economia"], "video": ["Vídeo", "Vídeo: cortes", "Vídeo: montagem"]}
+PLUGIN_SEMPRE = ("Qualidade", "Segurança", "Automação")
+DISCO_MIN_GB = 2
+# Páginas oficiais de login e de recuperar a senha. O Opus abre só quando a pessoa pede; quem digita é a pessoa.
+LOGIN_PAGINAS = {
+    "claude": ("https://claude.ai/login", "https://support.claude.com"),
+    "codex": ("https://chatgpt.com/auth/login", "https://help.openai.com"),
+    "antigravity": ("https://accounts.google.com", "https://accounts.google.com/signin/recovery"),
+    "opencode": ("https://opencode.ai/auth", "https://opencode.ai/docs/"),
+}
+
+
+def _arquivo_preparado():
+    # Estado do usuário, fora da pasta do projeto: o kit lembra que esta máquina já foi configurada.
+    return Path(os.environ.get("BSPA_CASA") or Path.home()) / ".bspa" / "maquina.json"   # BSPA_CASA: só nos testes
+
+
+def _ler_maquina():
+    import json
+    try:
+        return json.loads(_arquivo_preparado().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _mudou_na_maquina(antes, itens):
+    """O que piorou desde a última checagem pronta: IA deslogada, ferramenta removida, versão velha, plugin faltando."""
+    velhos = (antes or {}).get("estados", {})
+    mudou = []
+    for x in itens:
+        if x["estado"] == "ok":
+            continue
+        era = velhos.get(x["item"])
+        if era is None or era[0] == "ok" or (era[0] != x["estado"] and x["estado"] == "falta"):
+            mudou.append(x)
+    return mudou
+
+
+def _so():
+    if sys.platform == "win32":
+        return "win"
+    return "mac" if sys.platform == "darwin" else "linux"
+
+
+def _versao_de(saida):
+    m = re.search(r"(\d+\.\d+(?:\.\d+)?)", saida or "")
+    return m.group(1) if m else None
+
+
+def _sondar_maquina(tipo=None):
+    """Tudo o que o kit consegue ver sem gastar cota e sem instalar nada. BSPA_SIM_MAQUINA (JSON) troca qualquer
+    resposta (só nos testes: simula um computador sem cada item)."""
+    import json
+    import platform
+    import socket
+    sim = {}
+    if os.environ.get("BSPA_SIM_MAQUINA"):
+        sim = json.loads(os.environ["BSPA_SIM_MAQUINA"])
+
+
+    def sistema():
+        nome = {"win": "Windows", "mac": "macOS", "linux": "Linux"}[_so()]
+        versao = platform.release()
+        if _so() == "win":
+            build = platform.version().split(".")[-1]
+            versao = ("11" if build.isdigit() and int(build) >= 22000 else platform.release()) + f" (build {build})"
+        elif _so() == "mac":
+            versao = platform.mac_ver()[0] or versao
+        return {"nome": nome, "versao": versao, "arq": platform.machine() or "?"}
+
+    def disco():
+        try:
+            return round(shutil.disk_usage(str(Path.home())).free / 1024 ** 3, 1)
+        except OSError:
+            return None
+
+    def internet():
+        try:
+            socket.create_connection(("api.anthropic.com", 443), timeout=3).close()
+            return True
+        except OSError:
+            return False
+
+    def instalador():
+        if _so() == "win":
+            admin = False
+            try:
+                import ctypes
+                admin = bool(ctypes.windll.shell32.IsUserAnAdmin())
+            except Exception:
+                pass
+            return {"nome": "winget", "tem": bool(shutil.which("winget")), "admin": admin}
+        if _so() == "mac":
+            return {"nome": "brew", "tem": bool(shutil.which("brew")), "admin": False}
+        gerente = next((g for g in ("apt", "dnf", "pacman", "zypper", "apk") if shutil.which(g)), None)
+        sudo = bool(shutil.which("sudo")) and _rodar(["sudo", "-n", "true"], 5)[0] == 0
+        return {"nome": gerente or "?", "tem": bool(gerente), "admin": sudo}
+
+    def versao_prog(nome, extras=(), arg="--version"):
+        exe = achar(nome, list(extras))
+        if not exe:
+            return None
+        rc, saida = _rodar([exe, arg], 8)
+        return _versao_de(saida) or "?"
+
+    def onde(nome):   # a mesma lista de lugares do conectar (CODEX_LUGARES / AGY_LUGARES)
+        return achar(nome, CODEX_LUGARES if nome == "codex" else AGY_LUGARES if nome == "agy" else [])
+
+    def login(cmd, ok=lambda rc, s: rc == 0):
+        exe = onde(cmd[0])
+        if not exe:
+            return None
+        rc, saida = _rodar([exe] + cmd[1:], 10)
+        return bool(rc is not None and ok(rc, saida))
+
+    def plugins():
+        exe = achar("claude", [])
+        if not exe:
+            return None
+        rc, saida = _rodar([exe, "plugin", "list", "--json"], 15)
+        try:
+            return [p.get("id", "") for p in json.loads(saida[saida.index("["):])] if rc == 0 else None
+        except ValueError:
+            return None
+
+    def codex_mcp():
+        exe = onde("codex")
+        if not exe:
+            return None
+        rc, saida = _rodar([exe, "mcp", "list", "--json"], 10)
+        try:
+            return len(json.loads(saida[saida.index("["):])) if rc == 0 else None
+        except ValueError:
+            return None
+
+    def navegador():
+        sys.path.insert(0, str(ROOT))
+        import apresentacao
+        return apresentacao.achar_navegador()
+
+    sondas = {
+        "sistema": sistema, "disco_gb": disco, "internet": internet, "instalador": instalador,
+        "python": lambda: ".".join(map(str, sys.version_info[:3])),
+        "git": lambda: versao_prog("git"), "node": lambda: versao_prog("node"), "npm": lambda: versao_prog("npm"),
+        "claude": lambda: versao_prog("claude"),
+        "claude_login": lambda: login(["claude", "auth", "status"], lambda rc, s: rc == 0 and '"loggedIn": true' in s),
+        "codex": lambda: versao_prog("codex", CODEX_LUGARES),
+        "codex_login": lambda: login(["codex", "login", "status"]),
+        "antigravity": lambda: versao_prog("agy", AGY_LUGARES),
+        "antigravity_login": lambda: login(["agy", "login", "--status"]),
+        "opencode": lambda: versao_prog("opencode"),
+        "opencode_login": lambda: login(["opencode", "auth", "list"], lambda rc, s: rc == 0 and "opencode" in s.lower()),
+        "navegador": navegador, "plugins": plugins, "codex_mcp": codex_mcp,
+    }
+    # Tudo em paralelo e com tempo curto em cada checagem: a varredura leva poucos segundos.
+    from concurrent.futures import ThreadPoolExecutor
+    res = {k: sim[k] for k in sondas if k in sim}
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        futuros = {k: pool.submit(f) for k, f in sondas.items() if k not in sim}
+        for k, fut in futuros.items():
+            try:
+                res[k] = fut.result()
+            except Exception:
+                res[k] = None
+    return res
+
+
+def _plugins_da_metodologia(tipo=None):
+    """Os plugins que a metodologia usa: Qualidade, Segurança e Automação sempre, mais os do tipo do projeto. Só os sem
+    conta nem chave (os outros a Claude decide no projeto, com a lista das chaves no fim)."""
+    import json
+    lista = json.loads((ROOT / "plugins.json").read_text(encoding="utf-8"))["plugins"]
+    tipos = set(PLUGIN_SEMPRE)
+    if tipo:
+        for p in regras()["projects"]:
+            if p[0] == tipo:
+                for assunto in p[5]:
+                    tipos.update(TIPOS_PLUGIN.get(assunto, []))
+    escolhidos = [x for x in lista if x["tipo"] in tipos and x.get("chave_conta", "—") in ("—", "", None)
+                  and x.get("origem") == "catalogo"]
+    return escolhidos
+
+
+def _nome_plugin(x):
+    fim = (x.get("caminho") or "").rstrip("/").split("/")[-1].lower()
+    if not fim or fim in ("claude", "plugin", "plugins"):
+        fim = re.sub(r"\s*\(.*?\)", "", x["plugin"]).strip().lower().replace(" ", "-")
+    return fim
+
+
+def _itens_preparo(s, tipo=None):
+    """A lista ✅/❌/⚠️ por etapas, com o que fica limitado dito em palavras (sem número de metodologia)."""
+    so = _so()
+    it = []
+
+    def add(etapa, chave, estado, texto, impacto="", instalar=None, login=None):
+        it.append({"etapa": etapa, "item": chave, "estado": estado, "texto": texto, "impacto": impacto,
+                   "instalar": instalar, "login": login})
+
+    comp = tr("Computador", "Computer")
+    si = s["sistema"]
+    add(comp, "sistema", "ok", tr(f"Sistema: {si['nome']} {si['versao']}, {si['arq']}", f"System: {si['nome']} {si['versao']}, {si['arq']}"))
+    d = s["disco_gb"]
+    if d is None:
+        add(comp, "disco", "aviso", tr("Espaço livre em disco: não consegui ler", "Free disk space: could not read"))
+    else:
+        add(comp, "disco", "ok" if d >= DISCO_MIN_GB else "falta",
+            tr(f"Espaço livre em disco: {d:g} GB", f"Free disk space: {d:g} GB"),
+            "" if d >= DISCO_MIN_GB else tr(f"com menos de {DISCO_MIN_GB} GB, as instalações e o projeto podem falhar; libere espaço",
+                                            f"with less than {DISCO_MIN_GB} GB, installs and the project may fail; free some space"))
+    add(comp, "internet", "ok" if s["internet"] else "falta", tr("Internet", "Internet"),
+        "" if s["internet"] else tr("sem internet, nenhuma IA funciona e nada pode ser instalado",
+                                    "with no internet, no AI works and nothing can be installed"))
+    ins = s["instalador"]
+    if so == "win":
+        add(comp, "instalador", "ok" if ins["tem"] else "aviso",
+            tr("Pode instalar programas: sim, pelo winget, na sua conta (sem administrador)" if ins["tem"] else
+               "Instalador winget não encontrado: as instalações serão pelo site oficial de cada programa",
+               "Can install programs: yes, with winget, in your account (no administrator)" if ins["tem"] else
+               "winget not found: installs will go through each program's official site"))
+    else:
+        add(comp, "instalador", "ok" if ins["tem"] else "aviso",
+            tr(f"Pode instalar programas: sim, pelo {ins['nome']}" + ("" if ins["admin"] or so == "mac" else
+               " (vai pedir a senha do computador: quem digita é você)") if ins["tem"] else
+               "Gerenciador de pacotes não encontrado: as instalações serão pelo site oficial",
+               f"Can install programs: yes, with {ins['nome']}" + ("" if ins["admin"] or so == "mac" else
+               " (it will ask for the computer password: you type it)") if ins["tem"] else
+               "No package manager found: installs will go through the official sites"))
+
+    fer = tr("Ferramentas", "Tools")
+    py = s["python"]
+    py_ok = bool(py) and tuple(int(x) for x in re.findall(r"\d+", py)[:2]) >= (3, 9)
+    add(fer, "python", "ok" if py_ok else "falta", f"Python {py or tr('não encontrado', 'not found')}",
+        "" if py_ok else tr("o kit da metodologia precisa do Python 3.9 ou mais novo", "the methodology kit needs Python 3.9 or newer"),
+        INSTALAR["python"])
+    add(fer, "git", "ok" if s["git"] else "aviso", "Git " + (s["git"] or tr("não encontrado", "not found")),
+        "" if s["git"] else tr("sem o Git não há histórico das mudanças nem desfazer seguro; no Windows ele também dá o Bash ao Claude",
+                               "without Git there is no change history or safe undo; on Windows it also gives Claude the Bash shell"),
+        None if s["git"] else INSTALAR["git"])
+    add(fer, "node", "ok" if s["node"] else "aviso", "Node.js " + (s["node"] or tr("não encontrado", "not found"))
+        + (f" · npm {s['npm']}" if s.get("npm") else ""),
+        "" if s["node"] else tr("só é preciso para instalar o OpenCode no Windows e para projetos em JavaScript",
+                                "only needed to install OpenCode on Windows and for JavaScript projects"),
+        None if s["node"] else INSTALAR["node"])
+
+    ias = tr("IAs", "AIs")
+    if not s["claude"]:
+        add(ias, "claude", "falta", tr("Claude Code: não encontrado no terminal", "Claude Code: not found in the terminal"),
+            tr("o Claude Code com o Opus lidera todas as metodologias; sem ele no terminal, o kit não consegue reabrir o líder sozinho",
+               "Claude Code with Opus leads every methodology; without it in the terminal, the kit cannot reopen the leader by itself"),
+            INSTALAR["claude"])
+    else:
+        lg = s["claude_login"]
+        add(ias, "claude", "ok" if lg is not False else "aviso", f"Claude Code {s['claude']}"
+            + ("" if lg is not False else tr(" · sem login", " · not signed in")),
+            "" if lg is not False else tr("faça o login para o líder trabalhar", "sign in so the leader can work"),
+            login=INSTALAR["claude"]["login"] if lg is False else None)
+    limites = {"codex": tr("sem o Codex, as metodologias com várias IAs que usam o Codex ficam indisponíveis",
+                           "without Codex, the multi-AI methodologies that use Codex are unavailable"),
+               "antigravity": tr("sem o Antigravity, as metodologias com várias IAs ficam indisponíveis (todas usam o Antigravity)",
+                                 "without Antigravity, the multi-AI methodologies are unavailable (they all use Antigravity)"),
+               "opencode": tr("sem o OpenCode, as metodologias com várias IAs que usam o OpenCode grátis ficam indisponíveis",
+                              "without OpenCode, the multi-AI methodologies that use free OpenCode are unavailable")}
+    for ia, nome in (("codex", "Codex"), ("antigravity", "Antigravity"), ("opencode", "OpenCode")):
+        if not s[ia]:
+            add(ias, ia, "falta", f"{nome}: " + tr("não instalado", "not installed"), limites[ia], INSTALAR[ia])
+            continue
+        lg = s[ia + "_login"]
+        add(ias, ia, "ok" if lg else "aviso", f"{nome} {s[ia]}" + ("" if lg else tr(" · instalado, sem login", " · installed, not signed in")),
+            "" if lg else limites[ia].replace(tr("sem o", "without"), tr("sem o login no", "without signing in to"), 1),
+            login=INSTALAR[ia]["login"] if not lg else None)
+    if s["codex"] and s.get("codex_mcp") is not None:
+        add(ias, "codex_mcp", "ok", tr(f"Conectores MCP do Codex: {s['codex_mcp']} configurados (o Claude diz na tarefa quais a equipe usa)",
+                                       f"Codex MCP connectors: {s['codex_mcp']} configured (Claude says in the task which ones the team uses)"))
+
+    apr = tr("Apresentação em PDF", "PDF presentation")
+    add(apr, "navegador", "ok" if s["navegador"] else "aviso",
+        tr("Navegador para a apresentação: ", "Browser for the presentation: ") + (Path(s["navegador"]).stem if s["navegador"] else tr("não encontrado", "not found")),
+        "" if s["navegador"] else tr("sem o Edge ou o Chrome, a apresentação em PDF fica de fora (o projeto funciona igual)",
+                                     "without Edge or Chrome, the PDF presentation is skipped (the project works the same)"),
+        None if s["navegador"] else {"win": "winget install Microsoft.Edge", "mac": "brew install --cask google-chrome",
+                                     "linux": "sudo apt install chromium", "site": "https://www.google.com/chrome/"})
+
+    plu = tr("Plugins do Claude Code", "Claude Code plugins")
+    instalados = s["plugins"]
+    if instalados is None:
+        add(plu, "plugins", "aviso", tr("Não consegui listar os plugins (claude plugin list)", "Could not list the plugins (claude plugin list)"))
+    else:
+        nomes = {p.split("@")[0].lower() for p in instalados}
+        lista = _plugins_da_metodologia(tipo)
+        faltam = [_nome_plugin(x) for x in lista if _nome_plugin(x) not in nomes]
+        tem = len(lista) - len(faltam)
+        if not faltam:
+            add(plu, "plugins", "ok", tr(f"Plugins da metodologia: os {tem} já estão instalados", f"Methodology plugins: all {tem} are installed"))
+        else:
+            add(plu, "plugins", "instalar", tr(f"Plugins da metodologia: {tem} de {len(lista)} instalados; faltam {', '.join(faltam)}",
+                                               f"Methodology plugins: {tem} of {len(lista)} installed; missing {', '.join(faltam)}"),
+                tr("entram só na pasta do projeto, quando ele começar", "they go only into the project folder, when it starts"),
+                {"todos": tr("claude plugin install <nome> --scope project (um por vez, na pasta do projeto)",
+                             "claude plugin install <name> --scope project (one at a time, in the project folder)")})
+    return it
+
+
+def _comando_para(instalar, so):
+    if not instalar:
+        return None
+    return instalar.get(so) or instalar.get("todos") or instalar.get("npm")
+
+
+def prepare_run(args):
+    import json
+    dados = _ler_maquina()
+    pronta = bool(dados and dados.get("resultado", "pronto") == "pronto")
+    if args.checar:
+        if pronta:
+            print(tr(f"Este computador já foi preparado para a Metodologia BSPA em {dados.get('data', '?')}.",
+                     f"This computer was already prepared for the BSPA Methodology on {dados.get('data', '?')}."))
+            return 0
+        print(tr("Este computador ainda não foi preparado para a Metodologia BSPA: rode bspa.py preparar.",
+                 "This computer has not been prepared for the BSPA Methodology yet: run bspa.py preparar."))
+        return 1
+    if args.abrir_login:
+        ia = args.abrir_login.lower()
+        if ia not in LOGIN_PAGINAS:
+            print(tr("Use claude, codex, antigravity ou opencode.", "Use claude, codex, antigravity or opencode."))
+            return 1
+        pagina, ajuda = LOGIN_PAGINAS[ia]
+        print(tr(f"Página oficial de login: {pagina} (esqueceu a senha? o caminho oficial: {ajuda})",
+                 f"Official sign-in page: {pagina} (forgot the password? the official way: {ajuda})"))
+        if not os.environ.get("BSPA_SEM_NAVEGADOR"):
+            import webbrowser
+            webbrowser.open(pagina)
+        return 0
+    if args.silencioso and not pronta:
+        print(tr("Primeira vez neste computador: faça a configuração guiada (bspa.py preparar).",
+                 "First time on this computer: do the guided setup (bspa.py preparar)."))
+        return 1
+    t0 = time.time()
+    s = _sondar_maquina(args.tipo)
+    segundos = round(time.time() - t0, 1)
+    itens = _itens_preparo(s, args.tipo)
+    so = _so()
+    if args.silencioso:
+        # Da segunda vez em diante: confere calado e só fala se algo piorou desde a última vez que estava pronta.
+        mudou = _mudou_na_maquina(dados, itens)
+        dados["ultima_checagem"] = time.strftime("%Y-%m-%d %H:%M")
+        _gravar_atomico(_arquivo_preparado(), json.dumps(dados, ensure_ascii=False))
+        if not mudou:
+            return 0
+        print(tr(f"Mudou desde a última checagem ({dados.get('data', '?')}):", f"Changed since the last check ({dados.get('data', '?')}):"))
+        for x in mudou:
+            linha = "  " + {"falta": "❌ ", "instalar": "➕ "}.get(x["estado"], "⚠️ ") + x["texto"]
+            print(linha + (f" — {x['impacto']}" if x["impacto"] else ""))
+            cmd = _comando_para(x["instalar"], so)
+            if cmd:
+                print("     " + tr("posso fazer por você, com o seu sim: ", "I can do it for you, with your yes: ") + cmd)
+            if x["login"]:
+                print("     " + tr("login (senha e código só você digita): ", "sign in (only you type passwords and codes): ") + x["login"])
+        print(tr(f"(conferido em {segundos:g} s, sem gastar cota)", f"(checked in {segundos:g} s, no quota spent)"))
+        return 3
+    if args.json:
+        print(json.dumps({"so": so, "segundos": segundos, "sondagem": s, "itens": itens}, ensure_ascii=False, indent=1))
+        return 0
+    marca = {"ok": "✅", "falta": "❌", "aviso": "⚠️", "instalar": "➕"}
+    print(tr("Para a Metodologia BSPA funcionar no seu computador, vamos conferir o que já está pronto, o que falta e por quê. "
+             "Nada é instalado sem a sua autorização.",
+             "For the BSPA Methodology to work on your computer, let's check what is ready, what is missing and why. "
+             "Nothing is installed without your permission."))
+    etapa = None
+    for x in itens:
+        if x["etapa"] != etapa:
+            etapa = x["etapa"]
+            print(f"\n{etapa}")
+        linha = f"  {marca[x['estado']]} {x['texto']}"
+        if x["impacto"]:
+            linha += f" — {x['impacto']}"
+        print(linha)
+    posso, voce = [], []
+    for x in itens:
+        if x["estado"] == "ok":
+            continue
+        cmd = _comando_para(x["instalar"], so)
+        if cmd and (x["item"] == "plugins" or so != "win" or s["instalador"]["tem"] or not cmd.startswith("winget")):
+            rotulo = x["texto"].split(":")[0].split(" · ")[0].replace(" não encontrado", "").replace(" not found", "")
+            posso.append(f"  • {rotulo}: {cmd}")
+        elif x["instalar"]:
+            voce.append("  • " + tr(f"baixar pelo site oficial: {x['instalar'].get('site', '')}", f"download from the official site: {x['instalar'].get('site', '')}"))
+        if x["login"]:
+            voce.append("  • " + tr("login (senha e código só você digita): ", "sign in (only you type passwords and codes): ") + x["login"])
+    if posso:
+        print("\n" + tr("Isso eu posso fazer por você (pelo terminal, um de cada vez, só com o seu sim):",
+                         "This I can do for you (in the terminal, one at a time, only with your yes):"))
+        print("\n".join(posso))
+    if voce:
+        print("\n" + tr("Isso precisa de você:", "This needs you:"))
+        print("\n".join(voce))
+    print(tr(f"\n(conferido em {segundos:g} s, sem gastar cota)", f"\n(checked in {segundos:g} s, no quota spent)"))
+    # Só trava a metodologia inteira o que o Claude precisa (internet, disco, Python, Claude Code); IA que falta só limita.
+    faltam = [x for x in itens if x["estado"] == "falta" and x["item"] in ("internet", "disco", "python", "claude")]
+    avisos = [x for x in itens if x["estado"] in ("aviso", "falta") and x not in faltam]
+    print()
+    if not faltam and not avisos:
+        print(tr("Seu computador está pronto para usar a Metodologia BSPA ✅", "Your computer is ready to use the BSPA Methodology ✅"))
+    elif not faltam:
+        print(tr("Seu computador está pronto para usar a Metodologia BSPA ✅", "Your computer is ready to use the BSPA Methodology ✅"))
+        print(tr("Fica limitado: ", "Limited: ") + "; ".join(x["impacto"] for x in avisos if x["impacto"]))
+    else:
+        print(tr("Ainda falta: ", "Still missing: ") + "; ".join(f"{x['texto']} ({x['impacto']})" for x in faltam))
+    if any(x["estado"] != "ok" for x in itens):
+        print(tr("Se travar em algum passo, mande um print da tela que eu te oriento.",
+                 "If you get stuck on any step, send a screenshot and I will guide you."))
+    arq = _arquivo_preparado()
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    agora = time.strftime("%Y-%m-%d %H:%M")
+    _gravar_atomico(arq, json.dumps({"data": agora, "ultima_checagem": agora, "so": so,
+                                     "resultado": "pronto" if not faltam else "falta",
+                                     "avisos": [x["item"] for x in avisos],
+                                     "estados": {x["item"]: [x["estado"], x["texto"]] for x in itens}}, ensure_ascii=False))
+    pasta = Path(args.pasta).resolve()
+    if (pasta / PASTA_BSPA).is_dir():
+        _registrar(pasta, equipe="claude", ia="kit", evento="preparar", faltam=[x["item"] for x in faltam],
+                   avisos=[x["item"] for x in avisos])
+    return 0 if not faltam else 2
+
+
 def risk_run(args):
     import json
     pasta = Path(args.pasta).resolve()
@@ -4531,7 +5000,7 @@ def risk_run(args):
     metodos = [args.metodo] if args.metodo and not args.todas else sorted(GASTO_BASE)
     avs = {mid: _avaliar_risco(pasta, mid, peso, cat, medidas=medidas) for mid in metodos}
     sugerida = args.metodo or (metodos[0] if len(metodos) == 1 else None)
-    ideal = _ideal_pelo_risco(avs, sugerida, instaladas) if args.todas else sugerida
+    ideal = _ideal_pelo_risco(avs, sugerida, instaladas, peso) if args.todas else sugerida
     if args.json:
         print(json.dumps({"ideal": ideal, "instaladas": instaladas, "avaliacoes": avs}, ensure_ascii=False, indent=1, default=str))
         return 0
@@ -4548,7 +5017,20 @@ def risk_run(args):
                 tr({"alto": "não cabe na cota agora", "medio": "pode pausar"}.get(av["risco"], "cabe na cota"),
                    {"alto": "does not fit the quota now", "medio": "may pause"}.get(av["risco"], "fits the quota"))
             print(f"  {sinal} {mid} · {texto} · " + " · ".join(_faixa_txt(i, f) for i, f in av["gasto"].items()))
-        if sugerida and ideal != sugerida:
+        if not any(instaladas.get(i) for i in ("codex", "antigravity", "opencode")):
+            print(tr("Aqui só tem o Claude, que sou eu. Vou trabalhar com a minha própria equipe (agentes e subagentes), "
+                     "com autonomia e economia.",
+                     "Only Claude is here, and that is me. I will work with my own team (agents and subagents), "
+                     "autonomously and economically."))
+        if any(not all(instaladas.get(i) for i in av["gasto"]) for av in avs.values()):
+            print(tr("As metodologias com ⚪ ficam indisponíveis por enquanto. Dá para liberar instalando a IA que falta "
+                     "(opcional, com a configuração guiada: bspa.py preparar).",
+                     "The methodologies with ⚪ are unavailable for now. They can be unlocked by installing the missing AI "
+                     "(optional, with the guided setup: bspa.py preparar)."))
+        if sugerida and ideal != sugerida and sugerida in avs and not all(instaladas.get(i) for i in avs[sugerida]["gasto"]):
+            print(tr(f"Ideal com as IAs que você tem: {ideal} (a {sugerida} precisa de uma IA que não está instalada).",
+                     f"Ideal with the AIs you have: {ideal} ({sugerida} needs an AI that is not installed)."))
+        elif sugerida and ideal != sugerida:
             print(tr(f"Ideal pelo risco: {ideal} (a {sugerida} pode pausar; a {ideal} divide o trabalho com IAs que têm cota; "
                      f"o Claude/Opus continua liderando).",
                      f"Ideal by risk: {ideal} ({sugerida} may pause; {ideal} shares the work with AIs that have quota; "
@@ -5429,6 +5911,15 @@ def main():
     ap.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
     ap.add_argument("--sem-real", action="store_true", help=argparse.SUPPRESS)
     ap.set_defaults(run=present_run)
+    pr = sub.add_parser("preparar", help="Primeira configuração: confere o computador para a Metodologia BSPA em segundos (sem gastar cota, sem instalar nada).")
+    pr.add_argument("--pasta", default=".", help="Pasta do projeto (só para o registro, se houver .bspa/).")
+    pr.add_argument("--tipo", help="Tipo do projeto (chave do cardápio): inclui os plugins daquele tipo na lista.")
+    pr.add_argument("--json", action="store_true", help="Resultado em JSON (para o Opus ler).")
+    pr.add_argument("--checar", action="store_true", help="Só diz se este computador já foi preparado (sem conferir de novo).")
+    pr.add_argument("--silencioso", action="store_true",
+                    help="Da segunda vez em diante: confere calado e só fala se algo mudou (código 3); primeira vez = código 1.")
+    pr.add_argument("--abrir-login", metavar="IA", help="Abre a página oficial de login (claude, codex, antigravity, opencode). Só quando a pessoa pedir.")
+    pr.set_defaults(run=prepare_run)
     o = sub.add_parser("escritorio", help="Avisar o escritório dos robôs: líder e ajudantes do Claude.")
     o.add_argument("evento", choices=["start", "prompt", "activity", "waiting", "idle", "end"])
     o.add_argument("--equipe", choices=sorted(EQUIPES), default="lider")

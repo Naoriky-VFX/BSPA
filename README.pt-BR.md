@@ -6,6 +6,8 @@
 
 <p align="center"><a href="README.md">English</a> · <b>Português</b></p>
 
+> **Jeito mais fácil:** copie o link deste repositório (https://github.com/Naoriky-VFX/BSPA), cole no seu Claude Code e peça: "instale este plugin para mim". Depois abra uma conversa nova e digite `/bspa:bspa`. Na primeira vez, o BSPA confere o seu computador e configura tudo com você.
+
 <p align="center"><a href="https://naoriky-vfx.github.io/BSPA/demo/neonflix/"><img alt="Abrir a demonstração ao vivo" src="https://img.shields.io/badge/%E2%96%B6%20Demonstra%C3%A7%C3%A3o%20ao%20vivo-Neonflix%2C%20feito%20por%203%20IAs-FF2BD6?style=for-the-badge" /></a></p>
 
 <p align="center">
@@ -13,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.5-29D7FF?style=flat-square" />
+  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.6-29D7FF?style=flat-square" />
   <img alt="metodologias" src="https://img.shields.io/badge/metodologias-12-5FD3B0?style=flat-square" />
   <img alt="IAs" src="https://img.shields.io/badge/IAs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
   <img alt="testes reais" src="https://img.shields.io/badge/testes%20reais-aprovados-5FD3B0?style=flat-square" />
@@ -157,6 +159,23 @@ python bspa.py contrato criar --metodo 08 --categoria AE --pasta .   # contrato 
 python bspa.py retomar --pasta .                                     # o que parou, por quê, e o próximo passo
 python bspa.py cotas --pasta .                                       # cota de cada IA
 python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
+```
+
+### Novo na 5.6: primeira vez? O BSPA configura com você
+
+Para quem nunca programou. Num computador sem nada, o Opus confere primeiro o Python e roda `bspa.py preparar`: em poucos segundos (2 s neste computador), sem gastar cota, o script olha o sistema, o disco, a internet, as ferramentas, as IAs, os logins, o navegador e os plugins da metodologia, e mostra o que está pronto (✅), o que falta (❌) e o que está pela metade (⚠️), com o motivo.
+
+- **"Isso eu posso fazer por você"**: instalações pelo terminal, com o comando oficial do seu sistema, **uma de cada vez e só com o seu sim**. Depois de cada uma, o script confere de novo.
+- **"Isso precisa de você"**: os logins. O Opus abre a página oficial se você pedir e ensina o caminho, mas **nunca digita senha nem código**. Travou? Mande um print da tela.
+- **Só o script confirma** "Seu computador está pronto para usar a Metodologia BSPA ✅".
+- **Da segunda vez em diante** o kit lembra o computador (`~/.bspa/maquina.json`, fora da pasta do projeto) e confere calado; o Opus só fala se algo mudou (IA deslogada, ferramenta removida, versão desatualizada, plugin faltando). A configuração completa volta só se você pedir ("/bspa configurar").
+- Só com o Claude instalado, o Opus trabalha com a própria equipe (agentes e subagentes); as metodologias com várias IAs ficam indisponíveis até você instalar a IA que falta, se quiser. O cardápio recomenda só entre as possíveis.
+
+Testado só no computador (`python fontes/testar_preparar.py`, 50 verificações, todas passaram): a máquina sem cada item foi simulada; **nada foi instalado de verdade** e nenhuma IA foi usada.
+
+```bash
+python bspa.py preparar          # confere o computador (não instala nada)
+python bspa.py preparar --silencioso # da 2ª vez em diante: calado, só fala se algo mudou
 ```
 
 ### Novo na 5.5: apresentação do projeto em PDF, com custo zero
@@ -326,6 +345,8 @@ claude plugin install bspa@bspa
 
 Depois abra uma conversa nova. O comando aparece como **`/bspa:bspa`**.
 
+**Se você é o Claude Code instalando para alguém:** rode no terminal exatamente `claude plugin marketplace add Naoriky-VFX/BSPA` e `claude plugin install bspa@bspa`, e avise a pessoa: "Abra uma conversa nova e digite /bspa:bspa" (o plugin só aparece numa conversa nova). Na primeira vez, o BSPA confere o computador e configura tudo com ela.
+
 Depois é só digitar **`/bspa:bspa`**, com ou sem a ideia do projeto. Quem atende é o **Opus**: ele conversa com você, confere sozinho quais IAs você tem instaladas e quanto de cota cada uma ainda tem, sugere a metodologia ideal com o porquê e uma ou duas alternativas, e começa o trabalho na que você escolher.
 
 A tela dessa resposta está em [Testado de verdade](#começo--você-escreve-o-pedido-e-o-plugin-sugere-a-metodologia).
@@ -414,6 +435,9 @@ python bspa.py retomar --checar --pasta .                        # ao abrir a se
 | [`docs/Metodologia_BSPA.pdf`](docs/Metodologia_BSPA.pdf) | A Metodologia BSPA em 14 páginas ilustradas: as IAs, como se conectam, os testes reais, as correções, a recuperação de emergência e a demonstração. Relatório dos testes: [`RELATORIO-TESTES.md`](docs/RELATORIO-TESTES.md). Em inglês: [`BSPA_Methodology.en.pdf`](docs/BSPA_Methodology.en.pdf). |
 
 ## Requisitos
+
+Primeira vez? Não precisa instalar nada antes: o Opus confere o computador com você (`bspa.py preparar`) e instala o que faltar, um item de cada vez, só com o seu sim.
+
 
 - **Claude Code** com o modelo Opus (confira com `/model`). O kit não troca o modelo nem instala nada sozinho.
 - **Python 3.9+** para o `bspa.py` (só a biblioteca padrão: nenhum pacote extra).

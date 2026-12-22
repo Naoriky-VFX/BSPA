@@ -15,6 +15,18 @@ O kit fica na pasta `kit` deste plugin. Comando base: `python "<raiz do plugin>/
 - **Líder = Claude com Opus.** Se o modelo atual não for Opus, avise e peça `/model opus`. O Fable é a reserva: emita um alerta ao Fable (`bspa.py fable alertar --pasta . --motivo "..." --tentativas "..."`) quando o problema estiver acima do peso pesado, depois de 3 tentativas por caminhos diferentes sem resolver, ou com a equipe desorganizada que você não consegue reorganizar. Sem pedir permissão até 2 vezes por projeto; depois, só com o sim da pessoa.
 - **Projeto em andamento?** Se a pasta tem `.bspa/`, rode `bspa.py retomar --pasta .`, leia `.bspa/lider.md` e continue de onde parou. Não comece outro projeto por cima.
 
+### Primeira vez neste computador: a configuração guiada
+
+Para quem nunca programou. Prepara o computador para a **Metodologia BSPA como um todo** (nunca cite números de metodologia nestes textos; diga em palavras o que fica limitado).
+
+1. **Python primeiro**, antes de usar o `bspa.py`: rode `python --version` (no Windows também `py -3 --version`; no Mac e no Linux `python3 --version`). Faltou ou é mais velho que 3.9: explique que o kit da metodologia precisa dele e ofereça instalar (Windows `winget install Python.Python.3.12`; Mac `brew install python@3.12`; Linux `sudo apt install python3`; ou https://www.python.org/downloads/).
+2. **O kit lembra a máquina** (`~/.bspa/maquina.json`, fora da pasta do projeto, com a data e o resultado da última checagem). Em toda sessão rode `bspa.py preparar --silencioso`: da segunda vez em diante ele confere calado e rápido. Código 0 e nada escrito = nada mudou: **não diga nada** e siga para o pedido. Código 3 = algo mudou (IA deslogada, ferramenta removida, versão desatualizada, plugin faltando para o tipo do projeto): fale só disso, em poucas linhas, e resolva com os passos 4 e 5. Código 1 = primeira vez: faça a configuração completa abaixo. A configuração completa com a pessoa só acontece na primeira vez ou quando ela pedir (ex.: "/bspa configurar", "configurar o computador"). Na configuração completa, diga em uma linha "Vou conferir rapidinho o seu computador (leva alguns segundos)." e rode `bspa.py preparar` (com `--tipo TIPO` se já souber o tipo do projeto). O **script** faz a varredura (zero tokens, poucos segundos): sistema e versão, arquitetura, espaço em disco, internet, se dá para instalar, Python, Git, Node, Claude Code, Codex, Antigravity, OpenCode, os logins, o navegador da apresentação e os plugins da metodologia. Leia o resultado; se faltar algo que o script não cobre, complete você mesmo com poucos comandos rápidos (sem subagente).
+3. Explique antes de qualquer ajuste: "Para a Metodologia BSPA funcionar no seu computador, vamos precisar fazer alguns ajustes. Vou te mostrar o que já está pronto, o que falta e por quê. Nada é instalado sem a sua autorização." Mostre a lista ✅/❌/⚠️ e as duas partes que o script dá: **"Isso eu posso fazer por você"** (instalações pelo terminal) e **"Isso precisa de você"** (login, senha, códigos).
+4. Se houver algo para instalar ou logar, pergunte: "Quer que eu te acompanhe em tempo real, passo a passo, na configuração?" Depois, **um item de cada vez**: diga o que é e para que serve, peça o sim, instale com o comando oficial que o script mostrou (só os comandos dele, adaptados ao sistema detectado) e rode `bspa.py preparar` de novo para confirmar. Nunca instale sem o sim. Plugins entram só na pasta do projeto, quando ele começar.
+5. **Login:** você nunca digita senha nem código. Ofereça: "Quer que eu abra a página de login para você?" e, com o sim, `bspa.py preparar --abrir-login claude|codex|antigravity|opencode` (página oficial). Ensine o comando de login que o script mostrou e o que vai aparecer; se a pessoa esqueceu a senha, o mesmo comando mostra o caminho oficial de recuperar. Depois confira com `bspa.py preparar`.
+6. Convide: "Se travar em algum passo, mande um print da tela que eu te oriento." (o Claude Code aceita imagem colada).
+7. **Só o script confirma** "Seu computador está pronto para usar a Metodologia BSPA ✅". Se a pessoa preferir pular o que falta, siga com o que já funciona: as metodologias que precisam da IA que falta ficam indisponíveis no cardápio.
+
 ## 2. O pedido (uma pergunta só, e só se faltar)
 
 - Se a pessoa não escreveu nada junto com o comando, pergunte **apenas**: "O que você quer criar? Cole o seu prompt ou escreva com as suas palavras." e espere.
@@ -43,16 +55,13 @@ Renova: Claude <data hora> · Codex <data hora> · Antigravity <data hora> · Op
 
 ⭐ METODOLOGIA IDEAL PARA ESTE PROJETO
 
-   NN · NOME    <bolinha> Gasto <nível>
+   <bolinha> NN · NOME   [<modo>]   Gasto <nível>
    IAs que vão trabalhar: <ex.: Claude (sozinho) | Claude (líder), Codex e Antigravity>
-   <o que ela faz, em uma linha>
+   <texto fixo da metodologia>
    Por quê: <o motivo, em uma linha, ligado a este projeto>
    Gasto estimado: Claude X a Y% · Codex X a Y% · Antigravity X a Y%
    🟢 Risco de pausa: baixo
    (ou, no médio/alto: 🟡/🔴 + "Este projeto pode pausar por limite de cota do <IA>. Se pausar, tudo fica salvo e ele continua sozinho quando a cota renovar (<IA>: <data e hora>).")
-
-   Modo: Autônomo e econômico
-   Faz o projeto inteiro sozinho, sem perguntas, gastando o mínimo de cota.
 
 O gasto é uma estimativa: o valor não é exato, é uma margem aproximada.
 No fim eu digo quanto gastou de verdade.
@@ -60,12 +69,14 @@ No fim eu digo quanto gastou de verdade.
 Se preferir outra metodologia:
 
 Um agente só
-<bolinha> NN · NOME: <texto fixo>. Gasto <nível>
+<bolinha> NN · NOME   [<modo>]  <texto fixo>. Gasto <nível>
 Equipe do Claude
-<bolinha> NN · NOME: <texto fixo>. Gasto <nível>
+<bolinha> NN · NOME   [<modo>]  <texto fixo>. Gasto <nível>
 Várias IAs juntas
-<bolinha> NN · NOME: <texto fixo>. Gasto <nível>
+<bolinha> NN · NOME   [<modo>]  <texto fixo>. Gasto <nível>
 ... (as outras 11, em ordem de número, dentro do seu bloco)
+Exemplo: 🟢 08 · MULTI-IA+   [Autônomo e econômico]  três equipes (Claude, Codex e Antigravity), cada IA com os seus ajudantes; até 9 agentes, 6 no modo econômico. Gasto baixo
+(quando não cabe: 🔴 NN · NOME   [<modo>]  <texto fixo>. Não cabe na cota agora)
 
 Os modos, explicados:
 
@@ -76,8 +87,8 @@ Os modos, explicados:
    Guiado e econômico: mostra o plano, espera a sua aprovação e gasta o mínimo.
 
 Para seguir com a ideal, responda: ok
-Para outra metodologia, responda o número. Exemplo: 08 (continua no modo autônomo e econômico)
-Para outro modo, escreva também o nome de um dos modos da lista acima.
+Para outra metodologia, responda o número (ela segue no modo entre colchetes).
+Para outro modo (ex.: guiado), escreva também o nome do modo. Exemplo: 12 guiado
 ```
 
 Texto fixo de cada metodologia (use **exatamente** estas frases, para todo mundo ver a mesma explicação; no bloco da ideal, use a mesma frase):
@@ -97,6 +108,8 @@ Texto fixo de cada metodologia (use **exatamente** estas frases, para todo mundo
 | Várias IAs juntas | 11 · MULTI-IA OC | o Claude lidera o Antigravity e o OpenCode, que é grátis; até 3 agentes |
 | Várias IAs juntas | 12 · MULTI-IA+ OC | três equipes (Claude, Antigravity e OpenCode), cada IA com os seus ajudantes; até 9 agentes, 6 no modo econômico |
 
+Modo entre colchetes (o que vale quando a pessoa só digita o número): 01 [Guiado] · 02 [Guiado] · 03 [Autônomo e econômico] · 04 [Autônomo e econômico] · 05 [Autônomo] · 06 [Autônomo e econômico] · 07 a 12 [Autônomo e econômico]. Ele aparece em **todas** as linhas, na ideal e nas outras 11. Se a pessoa escolheu outro modo, mostre o modo escolhido.
+
 Se a pessoa escolher um número com um modo que vira outra metodologia (a 01 autônoma é a 03; a 02 autônoma é a 04; a 05 econômica é a 06), avise em uma linha e siga com a que vale.
 
 Bolinhas (a conversa não tem cor de texto; use estes sinais):
@@ -109,14 +122,14 @@ Bolinhas (a conversa não tem cor de texto; use estes sinais):
 
 Regras do cardápio:
 
-- A ideal nunca pode ser ⚪; evite que seja 🔴 se houver outra que resolva.
+- A ideal nunca pode ser ⚪; evite que seja 🔴 se houver outra que resolva. **Recomende só entre as possíveis com as IAs que a pessoa tem** (`risco --todas` dá "Ideal com as IAs que você tem"). Só com o Claude, diga em uma linha: "Aqui só tem o Claude, que sou eu. Vou trabalhar com a minha própria equipe (agentes e subagentes), com autonomia e economia.", recomende entre as que usam só o Claude (projeto médio ou maior: a equipe do Claude com subagentes, no autônomo e econômico) e explique a sequência do que vai acontecer. As de várias IAs aparecem como indisponíveis, com uma linha: dá para liberar instalando a IA que falta (opcional, com a configuração guiada).
 - "IAs instaladas" lista só o que o `conectar` achou. "Cota disponível agora" é o que **sobra** do plano de cada IA (100% menos a janela mais cheia), lido na hora; "Renova" é a data e hora de cada janela. O gasto do projeto é a faixa do "Gasto estimado".
 - A ideal leva o risco em conta: use a "Ideal pelo risco" do `risco --todas`. Com pouca cota no Claude, ela passa para uma metodologia que divide o trabalho com as outras IAs instaladas; o Claude/Opus continua sempre liderando.
 - A linha do risco aparece **sempre**: "🟢 Risco de pausa: baixo" ou o aviso do médio/alto.
 - "IAs que vão trabalhar" na ideal: 01 a 04 = Claude (sozinho); 05 e 06 = Claude (líder) com a equipe de agentes do Claude; 07 e 08 = Claude (líder), Codex e Antigravity; 09 e 10 = Claude (líder) e Antigravity; 11 e 12 = Claude (líder), Antigravity e OpenCode.
 - **Nunca mostre siglas de modo (AE, A, GE, G) na tela**: escreva sempre o nome completo (autônomo e econômico, autônomo, guiado e econômico, guiado). As siglas confundem quem está começando; aceite-as se a pessoa usar, e use-as só nos comandos do kit (`--categoria AE`).
-- Entenda a resposta do jeito que vier: "ok", "pode", "08", "a oito", "08 guiado", "quero a 5 com aprovação". Só o número = essa metodologia no modo indicado.
-- O modo indicado é **sempre o autônomo e econômico**. O bloco "Os modos, explicados" aparece sempre inteiro, com as cinco linhas. Só indique outro se a pessoa pediu para aprovar o plano ou disse que não quer economizar; nesse caso ele sobe para o bloco da ideal e o autônomo econômico desce para a lista.
+- Entenda a resposta do jeito que vier: "ok", "pode", "08", "a oito", "08 guiado", "quero a 5 com aprovação". Só o número = essa metodologia no modo entre colchetes.
+- O modo indicado é o que aparece entre colchetes (o autônomo e econômico, salvo 01/02 guiado e 05 autônomo). O bloco "Os modos, explicados" aparece sempre inteiro, com as cinco linhas. Só indique outro se a pessoa pediu para aprovar o plano ou disse que não quer economizar; nesse caso, mostre entre colchetes o modo escolhido.
 - Se a conexão das multi-IA ainda não foi provada nesta pasta, diga isso em uma linha depois da lista.
 - Se a pessoa já escreveu a metodologia e o modo no pedido, pule o cardápio: confirme em uma linha e comece. Se escreveu só um dos dois, mostre só a parte que falta.
 - "ok" (ou "sim", "pode") = a ideal com o modo indicado. Depois da resposta, veja o risco da escolhida (`bspa.py risco --pasta . --metodo NN --peso P`):
@@ -193,6 +206,18 @@ The kit lives in this plugin's `kit` folder. Base command: `python "<plugin root
 - **Leader = Claude with Opus.** If the current model is not Opus, say so and ask for `/model opus`. Fable is the reserve: raise an alert to Fable (`bspa.py fable alertar --pasta . --motivo "..." --tentativas "..."`) when the problem is beyond the heavy weight, after 3 attempts along different paths without a fix, or with a disorganized team you cannot reorganize. No permission needed up to 2 times per project; after that, only with the person's yes.
 - **Project in progress?** If the folder has `.bspa/`, run `bspa.py retomar --pasta .`, read `.bspa/lider.md` and carry on from where it stopped. Do not start another project on top of it.
 
+### First time on this computer: the guided setup
+
+For people who never programmed. It prepares the computer for the **BSPA Methodology as a whole** (never mention methodology numbers in these texts; say in words what is limited).
+
+1. **Python first**, before using `bspa.py`: run `python --version` (on Windows also `py -3 --version`; on Mac and Linux `python3 --version`). Missing or older than 3.9: explain that the methodology kit needs it and offer to install it (Windows `winget install Python.Python.3.12`; Mac `brew install python@3.12`; Linux `sudo apt install python3`; or https://www.python.org/downloads/).
+2. **The kit remembers the machine** (`~/.bspa/maquina.json`, outside the project folder, with the date and result of the last check). In every session run `bspa.py preparar --silencioso --en`: from the second time on it checks quietly and fast. Exit code 0 and nothing printed = nothing changed: **say nothing** and go to the request. Code 3 = something changed (AI signed out, tool removed, outdated version, plugin missing for the project type): talk only about that, in a few lines, and fix it with steps 4 and 5. Code 1 = first time: do the full setup below. The full setup with the person happens only the first time or when they ask (e.g. "/bspa configurar", "set up the computer"). In the full setup, say in one line "I'll quickly check your computer (it takes a few seconds)." and run `bspa.py preparar --en` (with `--tipo TYPE` if you already know the project type). The **script** does the sweep (zero tokens, a few seconds): system and version, architecture, disk space, internet, whether installing is possible, Python, Git, Node, Claude Code, Codex, Antigravity, OpenCode, the sign-ins, the presentation browser and the methodology plugins. Read the result; if something the script does not cover is missing, complete it yourself with a few quick commands (no subagent).
+3. Explain before any change: "For the BSPA Methodology to work on your computer, we will need a few adjustments. I'll show you what is ready, what is missing and why. Nothing is installed without your permission." Show the ✅/❌/⚠️ list and the two parts the script gives: **"This I can do for you"** (installs in the terminal) and **"This needs you"** (sign-in, passwords, codes).
+4. If there is something to install or sign in to, ask: "Do you want me to walk you through the setup in real time, step by step?" Then, **one item at a time**: say what it is and what it is for, ask for the yes, install it with the official command the script showed (only its commands, adapted to the detected system) and run `bspa.py preparar` again to confirm. Never install without the yes. Plugins go only into the project folder, when it starts.
+5. **Sign-in:** you never type passwords or codes. Offer: "Do you want me to open the sign-in page for you?" and, with the yes, `bspa.py preparar --abrir-login claude|codex|antigravity|opencode` (official page). Teach the sign-in command the script showed and what will appear; if the person forgot the password, the same command shows the official recovery path. Then check with `bspa.py preparar`.
+6. Invite: "If you get stuck on any step, send a screenshot and I will guide you." (Claude Code accepts pasted images).
+7. **Only the script confirms** "Your computer is ready to use the BSPA Methodology ✅". If the person prefers to skip what is missing, go on with what already works: the methodologies that need the missing AI are unavailable in the menu.
+
 ## 2. The request (one question only, and only if missing)
 
 - If the person wrote nothing with the command, ask **only**: "What do you want to build? Paste your prompt or describe it in your own words." and wait.
@@ -221,16 +246,13 @@ Renews: Claude <date time> · Codex <date time> · Antigravity <date time> · Op
 
 ⭐ IDEAL METHODOLOGY FOR THIS PROJECT
 
-   NN · NAME    <dot> Spend <level>
+   <dot> NN · NAME   [<mode>]   Spend <level>
    AIs that will work: <e.g.: Claude (alone) | Claude (leader), Codex and Antigravity>
-   <what it does, in one line>
+   <the methodology's fixed text>
    Why: <the reason, in one line, tied to this project>
    Estimated spend: Claude X to Y% · Codex X to Y% · Antigravity X to Y%
    🟢 Pause risk: low
    (or, if medium/high: 🟡/🔴 + "This project may pause because of <AI>'s quota limit. If it pauses, everything is saved and it goes on by itself when the quota renews (<AI>: <date and time>).")
-
-   Mode: Autonomous and economy
-   Builds the whole project on its own, with no questions, spending as little quota as possible.
 
 The spend is an estimate: the figure is not exact, it is an approximate range.
 At the end I will tell you how much was actually spent.
@@ -238,24 +260,26 @@ At the end I will tell you how much was actually spent.
 If you prefer another methodology:
 
 A single agent
-<dot> NN · NAME: <fixed text>. Spend <level>
+<dot> NN · NAME   [<mode>]  <fixed text>. Spend <level>
 Claude's team
-<dot> NN · NAME: <fixed text>. Spend <level>
+<dot> NN · NAME   [<mode>]  <fixed text>. Spend <level>
 Several AIs together
-<dot> NN · NAME: <fixed text>. Spend <level>
+<dot> NN · NAME   [<mode>]  <fixed text>. Spend <level>
 ... (the other 11, in number order, inside their block)
+Example: 🟢 08 · MULTI-AI+   [Autonomous and economical]  three teams (Claude, Codex and Antigravity), each AI with its own helpers; up to 9 agents, 6 in economy mode. Spend low
+(when it does not fit: 🔴 NN · NAME   [<mode>]  <fixed text>. Does not fit the quota now)
 
 The modes, explained:
 
    Autonomous: runs the project 100%, without asking the project owner any questions. API keys are left for the end.
    Economy: spends as little quota as possible. Local scripts do the repetitive work, with fewer agents at once.
-   Autonomous and economy: both together. Does everything on its own, spending the minimum. This is the suggested one.
+   Autonomous and economical: both together. Does everything on its own, spending the minimum. This is the suggested one.
    Guided: shows the plan and waits for your approval before building.
-   Guided and economy: shows the plan, waits for your approval and spends the minimum.
+   Guided and economical: shows the plan, waits for your approval and spends the minimum.
 
 To go with the ideal one, reply: ok
-For another methodology, reply with its number. Example: 08 (it stays in autonomous and economy mode)
-For another mode, also write the name of one of the modes listed above.
+For another methodology, reply with its number (it keeps the mode in brackets).
+For another mode (e.g.: guided), also write the mode's name. Example: 12 guided
 ```
 
 Fixed text for each methodology (use **exactly** these sentences, so everyone sees the same explanation; in the ideal block, use the same sentence):
@@ -275,6 +299,8 @@ Fixed text for each methodology (use **exactly** these sentences, so everyone se
 | Several AIs together | 11 · MULTI-AI OC | Claude leads Antigravity and OpenCode, which is free; up to 3 agents |
 | Several AIs together | 12 · MULTI-AI+ OC | three teams (Claude, Antigravity and OpenCode), each AI with its own helpers; up to 9 agents, 6 in economy mode |
 
+Mode in brackets (the one that applies when the person types only the number): 01 [Guided] · 02 [Guided] · 03 [Autonomous and economical] · 04 [Autonomous and economical] · 05 [Autonomous] · 06 [Autonomous and economical] · 07 to 12 [Autonomous and economical]. It shows on **every** line, the ideal one and the other 11. If the person chose another mode, show the chosen mode.
+
 If the person picks a number with a mode that turns it into another methodology (autonomous 01 is 03; autonomous 02 is 04; economy 05 is 06), say so in one line and go with the one that applies.
 
 Dots (the chat has no text color; use these marks):
@@ -287,14 +313,14 @@ Dots (the chat has no text color; use these marks):
 
 Menu rules:
 
-- The ideal one can never be ⚪; avoid 🔴 if another one does the job.
+- The ideal one can never be ⚪; avoid 🔴 if another one does the job. **Recommend only among the ones possible with the AIs the person has** (`risco --todas` gives "Ideal with the AIs you have"). With Claude only, say in one line: "Only Claude is here, and that is me. I will work with my own team (agents and subagents), autonomously and economically.", recommend among the Claude-only ones (medium project or bigger: Claude's team with subagents, autonomous and economical) and explain the sequence of what will happen. The multi-AI ones show as unavailable, with one line: they can be unlocked by installing the missing AI (optional, with the guided setup).
 - "Installed AIs" lists only what `conectar` found. "Quota available now" is what is **left** of each AI's plan (100% minus the fullest window), read on the spot; "Renews" is the date and time of each window. The project's spend is the "Estimated spend" range.
 - The ideal one takes the risk into account: use the "Ideal by risk" from `risco --todas`. With little Claude quota, it moves to a methodology that shares the work with the other installed AIs; Claude/Opus always stays the leader.
 - The risk line **always** shows: "🟢 Pause risk: low" or the medium/high warning.
 - "AIs that will work" on the ideal one: 01 to 04 = Claude (alone); 05 and 06 = Claude (leader) with Claude's own team of agents; 07 and 08 = Claude (leader), Codex and Antigravity; 09 and 10 = Claude (leader) and Antigravity; 11 and 12 = Claude (leader), Antigravity and OpenCode.
-- **Never show mode abbreviations (AE, A, GE, G) on screen**: always write the full name (autonomous and economy, autonomous, guided and economy, guided). Abbreviations confuse newcomers; accept them if the person uses them, and use them only in the kit commands (`--categoria AE`).
-- Understand the reply however it comes: "ok", "go", "08", "number eight", "08 guided", "I want 5 with approval". Just the number = that methodology in the suggested mode.
-- The suggested mode is **always autonomous and economy**. The "The modes, explained" block always appears in full, with its five lines. Suggest another only if the person asked to approve the plan or said they do not want to save quota; in that case it moves up to the ideal block and autonomous economy moves down to the list.
+- **Never show mode abbreviations (AE, A, GE, G) on screen**: always write the full name (autonomous and economical, autonomous, guided and economical, guided). Abbreviations confuse newcomers; accept them if the person uses them, and use them only in the kit commands (`--categoria AE`).
+- Understand the reply however it comes: "ok", "go", "08", "number eight", "08 guided", "I want 5 with approval". Just the number = that methodology in the mode in brackets.
+- The suggested mode is the one in brackets (autonomous and economical, except 01/02 guided and 05 autonomous). The "The modes, explained" block always appears in full, with its five lines. Suggest another only if the person asked to approve the plan or said they do not want to save quota; in that case, show the chosen mode in brackets.
 - If the multi-AI connection has not been proven in this folder yet, say so in one line after the list.
 - If the person already wrote the methodology and the mode in the request, skip the menu: confirm in one line and start. If they wrote only one of the two, show only the missing part.
 - "ok" (or "yes", "go") = the ideal one with the suggested mode. After the reply, check the chosen one's risk (`bspa.py risco --pasta . --metodo NN --peso W`):

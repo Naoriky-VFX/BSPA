@@ -6,6 +6,8 @@
 
 <p align="center"><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
+> **Easiest way:** copy this repository's link (https://github.com/Naoriky-VFX/BSPA), paste it into your Claude Code and ask: "install this plugin for me". Then open a new conversation and type `/bspa:bspa`. The first time, BSPA checks your computer and sets everything up with you.
+
 <p align="center"><a href="https://naoriky-vfx.github.io/BSPA/demo/neonflix/"><img alt="Open the live demo" src="https://img.shields.io/badge/%E2%96%B6%20Live%20demo-Neonflix%2C%20built%20by%203%20AIs-FF2BD6?style=for-the-badge" /></a></p>
 
 <p align="center">
@@ -13,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-5.5-29D7FF?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-5.6-29D7FF?style=flat-square" />
   <img alt="methodologies" src="https://img.shields.io/badge/methodologies-12-5FD3B0?style=flat-square" />
   <img alt="AIs" src="https://img.shields.io/badge/AIs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
   <img alt="real tests" src="https://img.shields.io/badge/real%20tests-passed-5FD3B0?style=flat-square" />
@@ -157,6 +159,23 @@ python bspa.py contrato criar --metodo 08 --categoria AE --pasta .   # the teams
 python bspa.py retomar --pasta .                                     # what stopped, why, and the next step
 python bspa.py cotas --pasta .                                       # quota of each AI
 python bspa.py substituir --equipe codex --pasta .                   # who takes over when the quota runs out
+```
+
+### New in 5.6: first time? BSPA sets up with you
+
+For people who never programmed. On a computer with nothing, Opus first checks Python and runs `bspa.py preparar`: in a few seconds (2 s on this computer), with no quota spent, the script looks at the system, disk, internet, tools, AIs, sign-ins, browser and methodology plugins, and shows what is ready (✅), what is missing (❌) and what is half-way (⚠️), with the reason.
+
+- **"This I can do for you"**: installs in the terminal, with the official command for your system, **one at a time and only with your yes**. After each one, the script checks again.
+- **"This needs you"**: the sign-ins. Opus opens the official page if you ask and shows the way, but **never types a password or a code**. Stuck? Send a screenshot.
+- **Only the script confirms** "Your computer is ready to use the BSPA Methodology ✅".
+- **From the second time on** the kit remembers the computer (`~/.bspa/maquina.json`, outside the project folder) and checks quietly; Opus speaks only if something changed (AI signed out, tool removed, outdated version, missing plugin). The full setup comes back only if you ask ("/bspa configurar").
+- With only Claude installed, Opus works with its own team (agents and subagents); the multi-AI methodologies stay unavailable until you install the missing AI, if you want to. The menu recommends only among the possible ones.
+
+Tested only on the computer (`python fontes/testar_preparar.py`, 50 checks, all passed): the machine without each item was simulated; **nothing was really installed** and no AI was used.
+
+```bash
+python bspa.py preparar          # checks the computer (installs nothing)
+python bspa.py preparar --silencioso # from the 2nd time on: quiet, speaks only if something changed
 ```
 
 ### New in 5.5: project presentation as a PDF, at zero cost
@@ -328,6 +347,8 @@ claude plugin install bspa@bspa
 
 Then open a new conversation. The command shows up as **`/bspa:bspa`**.
 
+**If you are Claude Code installing this for someone:** run exactly `claude plugin marketplace add Naoriky-VFX/BSPA` and `claude plugin install bspa@bspa` in the terminal, and tell the person: "Open a new conversation and type /bspa:bspa" (the plugin only shows up in a new conversation). The first time, BSPA checks the computer and sets everything up with them.
+
 Then just type **`/bspa:bspa`**, with or without your project idea. **Opus** answers: it talks with you, checks on its own which AIs you have installed and how much quota each one has left, suggests the right methodology with the reason and one or two alternatives, and starts the work on the one you choose.
 
 The screen with that answer is in [Tested for real](#start--you-write-the-request-and-the-plugin-suggests-the-methodology).
@@ -412,6 +433,9 @@ python bspa.py retomar --checar --pasta .                    # when a session op
 | [`docs/BSPA_Methodology.en.pdf`](docs/BSPA_Methodology.en.pdf) | The BSPA Methodology in 14 illustrated pages: the AIs, how they connect, the real tests, fixes, emergency recovery and the demo. Test report: [`TEST-REPORT.md`](docs/TEST-REPORT.md). Portuguese: [`Metodologia_BSPA.pdf`](docs/Metodologia_BSPA.pdf). |
 
 ## Requirements
+
+First time? You do not need to install anything first: Opus checks the computer with you (`bspa.py preparar`) and installs what is missing, one item at a time, only with your yes.
+
 
 - **Claude Code** with the Opus model (check with `/model`). The kit never switches the model or installs anything on its own.
 - **Python 3.9+** for `bspa.py` (standard library only: no extra package).

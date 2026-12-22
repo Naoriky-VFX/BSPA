@@ -140,6 +140,24 @@ Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request 
 
 Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
 
+## Local test of 5.6.0 · first setup (nothing installed, no AI)
+
+Done on 23/12/2026 with `python fontes/testar_preparar.py`. The machine without each item was **simulated** (each check can have its answer swapped in the test); one run read this computer for real only to measure the time: **2 s**. Nothing was installed, no page was opened and no AI was used. **50 checks, all passed.** Still passing: presentation 33, risk 40, Fable 48, fixes 40, community 29, suggestions 48 and recovery 81.
+
+| What was tested | Result |
+|---|---|
+| The real computer: the 5 stages in a few seconds, starting with "Nothing is installed without your permission." | passed |
+| Raw machine (Python 3.8, no Claude Code, no internet, no AIs): "Still missing", official Windows commands and no methodology number in the texts | passed |
+| Without Codex, Antigravity, OpenCode, Git, Node or browser, one at a time: ❌/⚠️, the official command, what is limited in words, and still "ready" | passed |
+| AI installed but not signed in: ⚠️ and the sign-in under "This needs you"; less than 2 GB of disk blocks; the detected system shows | passed |
+| All ready: only the script says "Your computer is ready to use the BSPA Methodology ✅" and marks the computer (`--checar`); English | passed |
+| Official sign-in and password-recovery page only with `--abrir-login`; the check only reads (no install command) and runs in parallel | passed |
+| Second time: remembers the machine in `maquina.json`; nothing changed = silence (code 0); AI signed out, tool removed, old Python or plugin missing for the type = only what changed (code 3) | passed |
+| Menu: the SKILL's fixed format (header, ideal with [mode], the other 11 with [mode] and spend, the modes explained, "12 guided") in Portuguese and English | passed |
+| Claude only: the own-team sentence and the ideal among the possible ones (light 03, medium and heavy 06); Claude + Antigravity: nothing with Codex or OpenCode | passed |
+
+Not tested on a really raw machine, nor on Mac or Linux: the official install commands were checked on each vendor's page on 23/12/2026, but not run.
+
 ## Local test of 5.5.0 · project presentation as a PDF (no AI, no quota)
 
 Done on 23/12/2026 with `python fontes/testar_apresentacao.py`: sample quotas and the Edge already installed, invisible (`--headless --print-to-pdf`, no window, its own profile in a temporary folder); no PDF viewer was opened. **33 checks, all passed.** Still passing: testar_risco.py (40), testar_fable.py (48), testar_correcoes.py (40), testar_comunidade.py (29), testar_sugestoes.py (48) and testar_recuperacao.py (81).
@@ -257,6 +275,7 @@ Research done on December 18, 2026, based on what each project shows publicly. S
 - The 5.2.2 fixes (C1 to C6) were also tested only on the computer (`python fontes/testar_correcoes.py`, 21 checks, all passed; against the previous code the write-lock test fails, which confirms the bug). Finding Codex and opening the terminal on Mac and Linux were tested by simulating those systems on Windows.
 - The 5.2.3 finishing touches (A1 to A6) and the new menu were also tested only on the computer, with no real AI (`python fontes/testar_correcoes.py`, 40 checks, all passed). The `permissoes_retomada` field comes off and was not proven with a really reopened Claude.
 - The 5.2 improvements were tested only on the computer (simulator and real data, no quota spent), not with the real AIs yet.
+- The first setup (5.6.0) was tested only with a simulated machine (`python fontes/testar_preparar.py`, 50 checks, all passed); nothing was really installed.
 - The PDF presentation (5.5.0) was tested only on Windows, with an invisible Edge (`python fontes/testar_apresentacao.py`, 33 checks, all passed). Mac and Linux were not tested.
 - The pause risk and the automatic return (5.4.0) were tested only on the computer (`python fontes/testar_risco.py`, 40 checks, all passed). The spend range starts from a single real measurement (a light project) and the conversion to the week was not measured.
 - Fable as Opus's reserve (5.3.0) was tested only on the computer, with a fake command in place of Claude (`python fontes/testar_fable.py`, 48 checks, all passed). Fable was never actually opened. There is also no automatic watcher: if Opus gets stuck or does not notice the error, nobody calls Fable.
