@@ -137,7 +137,7 @@ Ideas that came from the community (comments on dev.to) and from a power cut in 
 - **Write lock.** If a team edits a file outside its area, the kit undoes it right away and logs "blocked".
 - **Log.** `.bspa/registro.jsonl` only gets new lines: who reserved a task, signs of life, blocked, done, released and the reason.
 - **Recovery.** `retomar` says why the work stopped (power, internet, quota or crash) and what each team has done, left half done or not started. Whatever is saved to a file is never lost.
-- **Quota for every AI.** `cotas` reads the quota of Claude, Codex and Antigravity without spending anything (the free OpenCode only warns when it hits the limit). Alert at 80%, "almost maxed out" at 90%.
+- **Quota for every AI.** `cotas` reads the quota of Claude, Codex and Antigravity without spending anything (the free OpenCode is estimated from today's usage). Alert at 80%; at 90% or more, the AI stays out of the split (0% of the work) and the project goes on with the others (5.7.3).
 - **Replacement.** When a team reaches 90%, the order is: switch model where the quota is separate (OpenCode, Antigravity groups); hand over to another AI; split by file among the teams that remain; or pause. Only what is left changes hands.
 - **Leader quota.** At 85% Claude warns; at 90% it saves everything to `.bspa/lider.md` and pauses. `aguardar-cota` waits for the quota to come back; in autonomous mode it reopens Claude in a new conversation and carries on. Meanwhile an **interim leader** (Codex by default) only finishes what was already planned, without changing the plan or running the final review.
 
@@ -161,6 +161,18 @@ python bspa.py cotas --pasta .                                       # quota of 
 python bspa.py substituir --equipe codex --pasta .                   # who takes over when the quota runs out
 ```
 
+### New in 5.7.3: the same rule everywhere
+
+Fixes from the third audit (23/12).
+
+- **The pillar holds everywhere.** In `cotas`, `risco`, the session hook, the alerts and the presentation, Claude with no reading or an old reading shows as "no current reading (considered available)". It never goes on the 80% list and the kit never says to replace Claude. With a high real reading, the kit reminds you of the leader's pause.
+- **A used-up AI = "stays OUT of the split (0% of the work)".** This holds in `cotas`, the alert, the hook and when launching the team. Its work goes to the others with `dividir`. The project goes on.
+- **`retomar` after the acting leader** shows the team's task details and the acting leader's, each with its next step.
+- **Free OpenCode with a ceiling:** if it would get too big a share, its share is limited by the free-limit estimate, with a warning; the rest goes to whoever has quota.
+- The old meter (5.7.1) updates itself; the presentation counts AIs not signed in; in rebalancing, another AI with no reading gets no work blindly; the "Renews" line does not use an ignored reading.
+
+Tested only on the computer (`python fontes/testar_573.py`, 21 behavior checks, all passed), with sample quotas, a fake office, the real hook and the teams in the simulator; no AI was used.
+
 ### New in 5.7.2: Claude is the pillar, the other AIs split by quota
 
 Fixes from the second audit (23/12), with the owner's rule about Claude.
@@ -181,7 +193,7 @@ Tested only on the computer (`python fontes/testar_572.py`, 35 behavior checks, 
 Fixes from the 22/12 audit, aimed at the real test of methodology 12 (Claude + Antigravity + OpenCode).
 
 - **Quota read on the spot, with the reading time.** Codex is read live through Codex itself (`codex app-server`, no quota spent), with the week and the 5-hour window apart. `cotas` shows when each number was read; a reading older than 30 min shows as **OLD** and is handled with care.
-- **An unknown Claude quota is not 0%.** With no reliable reading, the kit says "unknown", gives medium risk and never pauses or frees blindly. To read Claude's quota: `python bspa.py preparar --ligar-medidor` turns on a meter in Claude Code's statusline (only if you have no other one; it makes a copy first). In the VS Code extension the statusline may not run: then the quota stays "unknown".
+- **An unknown Claude quota is not 0%.** *(Changed in 5.7.2: Claude with no reading is now "considered available" and does not raise the risk; see above.)* With no reliable reading, the kit never pauses blindly. To read Claude's quota: `python bspa.py preparar --ligar-medidor` turns on a meter in Claude Code's statusline (only if you have no other one; it makes a copy first). In the VS Code extension the statusline may not run: then the quota stays "unknown".
 - **A half-done task does not become "done".** A team that quits leaving items not started stays INCOMPLETE, and `retomar` says to relaunch only what is left or split it.
 - **Only the methodology's AIs.** The contract starts with their areas only; `dividir` and `substituir` never send work outside them; the default acting leader comes from them (Antigravity from 09 to 12; OpenCode can be the acting leader too).
 - **`substituir` acts only with a reason:** quota at 90% (for OpenCode, by the estimate) or a task stopped on quota. A done task with nothing pending: it does nothing.

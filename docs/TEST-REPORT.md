@@ -140,6 +140,20 @@ Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request 
 
 Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
 
+## Local test of 5.7.3 · third audit: the same rule everywhere (no AI)
+
+Done on 23/12/2026 with `python fontes/testar_573.py`: **behavior** tests. The session hook ran for real, with sample quotas. No AI was used, no window opened, no notification. **21 checks, all passed.** Still passing: 572 35, 571 43, split 24, preparar 50, presentation 34, risk 43, fable 48, fixes 40, community 29, suggestions 48 and recovery 81.
+
+| What was tested | Result |
+|---|---|
+| `retomar` after the acting leader: the team's task details (item 2 not started, relaunch) and the acting leader's | passed |
+| Hook: old Claude reading off the 80% list and no "replace"; Codex at 100% = "Out of the split now (0% of the work)"; real Claude 88% = leader's pause reminder | passed |
+| `cotas`: old Claude = "no current reading (considered available)"; Codex 100% = "OUT OF THE SPLIT"; alert without "substituir"; old Claude makes no alert | passed |
+| Used-up Codex team: not launched, points to `dividir` | passed |
+| "Renews" without the ignored reading's time; old meter updated by itself | passed |
+| Presentation: Codex not signed in = "out now"; rebalancing gives no work to an AI with no reading | passed |
+| OpenCode with Antigravity out: share limited by the free-limit estimate, with a warning, adding up to 100% | passed |
+
 ## Local test of 5.7.2 · second audit and Claude as the pillar (no AI)
 
 Done on 23/12/2026 with `python fontes/testar_572.py`: **behavior** tests. Sample quotas, a fake Codex (a `.bat` that only records its arguments), a fake office on a local server with two Claude accounts and the teams in the simulator. No AI was used, no window opened, no notification. **35 checks, all passed.** Still passing: 571 43, split 24, preparar 50, presentation 34, risk 43, fable 48, fixes 40, community 29, suggestions 48 and recovery 81.

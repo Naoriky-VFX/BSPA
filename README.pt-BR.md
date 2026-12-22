@@ -137,7 +137,7 @@ Ideias que vieram da comunidade (comentários no dev.to) e de uma queda de energ
 - **Trava de escrita.** Se uma equipe edita um arquivo fora da sua área, o kit desfaz na hora e grava "barrado" no registro.
 - **Registro.** `.bspa/registro.jsonl` só recebe linhas novas: quem reservou, sinal de vida, barrado, feita, liberada e o motivo.
 - **Recuperação.** `retomar` diz por que o trabalho parou (energia, internet, cota ou queda) e o que cada equipe já fez, deixou pela metade ou nem começou. O que está gravado em arquivo não se perde.
-- **Cota de todas as IAs.** `cotas` lê a cota do Claude, do Codex e do Antigravity sem gastar nada (o OpenCode grátis só avisa quando bate o limite). Alerta em 80% e "quase no máximo" em 90%.
+- **Cota de todas as IAs.** `cotas` lê a cota do Claude, do Codex e do Antigravity sem gastar nada (o OpenCode grátis é estimado pelo uso de hoje). Alerta em 80%; com 90% ou mais, a IA fica fora da divisão (0% do trabalho) e o projeto segue com as outras (5.7.3).
 - **Substituição.** Quando uma equipe chega a 90%, a ordem é: trocar de modelo, onde a cota é separada (OpenCode, grupos do Antigravity); passar para outra IA; dividir por arquivo entre as que ficaram; ou pausar. Só o que falta muda de mão.
 - **Cota do líder.** Em 85% o Claude avisa; em 90% salva tudo em `.bspa/lider.md` e pausa. `aguardar-cota` espera a cota voltar; no modo autônomo, reabre o Claude numa conversa nova e continua. Enquanto isso, um **líder interino** (Codex, por padrão) só termina o que já estava planejado, sem mudar o plano nem fazer a revisão final.
 
@@ -161,6 +161,18 @@ python bspa.py cotas --pasta .                                       # cota de c
 python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
 ```
 
+### Novo na 5.7.3: a mesma regra em todo lugar
+
+Correções da terceira auditoria (23/12).
+
+- **O pilar vale em todo lugar.** No `cotas`, no `risco`, no gancho de abertura, nos alertas e na apresentação, o Claude sem leitura ou com leitura velha aparece como "sem leitura atual (considerado disponível)". Ele nunca entra na lista de 80% e o kit nunca manda substituir o Claude. Com leitura real alta, o kit lembra a pausa do líder.
+- **IA zerada = "fica FORA da divisão (0% do trabalho)".** Vale no `cotas`, no alerta, no gancho e ao lançar a equipe. O que era dela vai para as outras com `dividir`. O projeto segue.
+- **`retomar` depois do líder interino** mostra o detalhe da tarefa da equipe e o do interino, cada um com o próximo passo.
+- **OpenCode grátis com teto:** se ele ficaria com uma fatia grande demais, a fatia é limitada pela estimativa do limite grátis, com aviso; o resto vai para quem tem cota.
+- O medidor antigo (5.7.1) é atualizado sozinho; a apresentação leva em conta a IA sem login; no rebalanceamento, outra IA sem leitura não recebe trabalho às cegas; a linha "Renova" não usa leitura ignorada.
+
+Testado só no computador (`python fontes/testar_573.py`, 21 verificações de comportamento, todas passaram), com cotas de exemplo, escritório falso, o gancho de verdade e as equipes no simulador; nenhuma IA foi usada.
+
 ### Novo na 5.7.2: o Claude é o pilar, as outras IAs dividem pela cota
 
 Correções da segunda auditoria (23/12), com a regra do dono sobre o Claude.
@@ -181,7 +193,7 @@ Testado só no computador (`python fontes/testar_572.py`, 35 verificações de c
 Correções da auditoria de 22/12, pensando no teste real da metodologia 12 (Claude + Antigravity + OpenCode).
 
 - **Cota lida na hora, com a hora da leitura.** O Codex é lido ao vivo pelo próprio Codex (`codex app-server`, sem gastar cota), com a semana e a janela de 5 h separadas. O `cotas` mostra quando cada número foi lido; leitura com mais de 30 min aparece como **VELHA** e é tratada com cautela.
-- **Cota do Claude desconhecida não é 0%.** Sem leitura confiável, o kit diz "desconhecida", dá risco médio e não pausa nem libera às cegas. Para ler a cota do Claude: `python bspa.py preparar --ligar-medidor` liga um medidor na statusline do Claude Code (só se você não tiver outra; faz cópia antes). Na extensão do VS Code a statusline pode não rodar: aí a cota continua "desconhecida".
+- **Cota do Claude desconhecida não é 0%.** *(Mudou na 5.7.2: o Claude sem leitura agora é "considerado disponível" e não piora o risco; veja acima.)* Sem leitura confiável, o kit não pausa às cegas. Para ler a cota do Claude: `python bspa.py preparar --ligar-medidor` liga um medidor na statusline do Claude Code (só se você não tiver outra; faz cópia antes). Na extensão do VS Code a statusline pode não rodar: aí a cota continua "desconhecida".
 - **Tarefa pela metade não vira "feita".** A equipe que sai deixando item sem começar fica INCOMPLETA, e o `retomar` manda relançar só o que falta ou dividir.
 - **Só as IAs da metodologia.** O contrato nasce só com as áreas delas; `dividir` e `substituir` nunca mandam trabalho para fora; o líder interino padrão sai delas (Antigravity da 09 à 12; o OpenCode também pode ser interino).
 - **`substituir` só age com motivo:** cota em 90% (no OpenCode, pela estimativa) ou tarefa parada por cota. Tarefa feita sem nada pendente: não faz nada.

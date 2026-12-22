@@ -35,14 +35,25 @@ def main():
     retomar = rodar(["retomar", "--checar", "--pasta", str(pasta)], 18)
     # 5.7.1: a abertura de sessão só lê as cotas; rebalancear exige a checagem de verdade (bspa.py cotas).
     cotas = rodar(["cotas", "--pasta", str(pasta), "--sem-rebalancear"], 15)   # 5.7.2 (N2): 18 + 15 < 40 do gancho
-    altas = []
+    altas, fora, velhas, lider_pct = [], [], [], None
     for linha in cotas.splitlines():
-        # 5.7.2 (N8): também o OpenCode estimado ("~ 92%") e a leitura VELHA/OLD de qualquer IA.
+        # 5.7.2 (N8): também o OpenCode estimado ("~ 92%") e a leitura VELHA/OLD das outras IAs.
+        # 5.7.3 (M2): o Claude é o pilar: leitura velha ou ausente = considerado disponível (nunca entra na lista);
+        # com leitura real, vale a pausa do líder. IA zerada = fica FORA da divisão (0%), nunca "substituir".
         m = re.match(r"\s*(claude|codex|antigravity|opencode)\s+~?\s*(\d+(?:\.\d+)?)%", linha)
-        if m and float(m.group(2)) >= 80:
-            altas.append(f"{m.group(1)} {m.group(2)}%" + (" (estimado)" if "~" in linha.split("%")[0] else ""))
-        elif m and re.search(r"VELHA|OLD", linha):
-            altas.append(f"{m.group(1)}: leitura velha")
+        if not m:
+            continue
+        ia, pct = m.group(1), float(m.group(2))
+        if ia == "claude":
+            if pct >= 80 and not re.search(r"VELHA|OLD", linha):
+                lider_pct = m.group(2)
+            continue
+        if re.search(r"FORA DA DIVISÃO|OUT OF THE SPLIT", linha):
+            fora.append(ia)
+        elif re.search(r"VELHA|OLD", linha):
+            velhas.append(ia)
+        elif pct >= 80:
+            altas.append(f"{ia} {m.group(2)}%" + (" (estimado)" if "~" in linha.split("%")[0] else ""))
     parado = bool(retomar) and not re.search(r"nada parado|nothing stopped", retomar, re.I)
     lider = bspa / "lider.md"
     if EN:
@@ -53,9 +64,12 @@ def main():
                 + ("Read .bspa/lider.md first. " if lider.exists() else "")
                 + ("Something stopped mid-task: tell the programmer what stopped and why, then follow the next step shown by `retomar` "
                    "(guided categories G/GE: ask before acting; autonomous A/AE: act and report). " if parado else "Nothing stopped. ")
-                + ("Quota at or above 80%: " + ", ".join(altas) + ". Follow the replacement order (model, another AI, split by file, pause). " if altas else "")
+                + ("Out of the split now (0% of the work; tell the programmer and go on with the others): " + ", ".join(fora) + ". " if fora else "")
+                + ("Quota at or above 80% (heads-up; at 90% it leaves the split): " + ", ".join(altas) + ". " if altas else "")
+                + ("Old reading, be careful: " + ", ".join(velhas) + ". " if velhas else "")
+                + (f"Your own quota (leader) at {lider_pct}%: at 85% warn, at 90% pause (python bspa.py lider cota --pasta .). " if lider_pct else "")
                 + "Use /bspa:bspa to start or change the plan."]
-        aviso = "BSPA: " + ("work stopped mid-task, see the check" if parado else "nothing stopped") + (" · quota " + ", ".join(altas) if altas else "")
+        aviso = "BSPA: " + ("work stopped mid-task, see the check" if parado else "nothing stopped") + (" · out: " + ", ".join(fora) if fora else "") + (" · quota " + ", ".join(altas) if altas else "")
     else:
         ctx = ["Projeto BSPA nesta pasta (.bspa/). Conferência de abertura do plugin BSPA (não gastou cota):", retomar or "(retomar não respondeu)"]
         if cotas:
@@ -64,9 +78,12 @@ def main():
                 + ("Leia primeiro .bspa/lider.md. " if lider.exists() else "")
                 + ("Algo parou no meio: conte ao programador o que parou e por quê e siga o próximo passo que o `retomar` mostrou "
                    "(categorias guiadas G/GE: pergunte antes; autônomas A/AE: faça e avise). " if parado else "Nada parado. ")
-                + ("Cota em 80% ou mais: " + ", ".join(altas) + ". Siga a ordem de substituição (modelo, outra IA, dividir por arquivo, pausar). " if altas else "")
+                + ("Fora da divisão agora (0% do trabalho; avise o programador e siga com as outras): " + ", ".join(fora) + ". " if fora else "")
+                + ("Cota em 80% ou mais (atenção; em 90% ela sai da divisão): " + ", ".join(altas) + ". " if altas else "")
+                + ("Leitura velha, com cautela: " + ", ".join(velhas) + ". " if velhas else "")
+                + (f"A sua própria cota (líder) está em {lider_pct}%: em 85% avise, em 90% pause (python bspa.py lider cota --pasta .). " if lider_pct else "")
                 + "Use /bspa:bspa para começar ou mudar o plano."]
-        aviso = "BSPA: " + ("trabalho parado no meio, veja a conferência" if parado else "nada parado") + (" · cota " + ", ".join(altas) if altas else "")
+        aviso = "BSPA: " + ("trabalho parado no meio, veja a conferência" if parado else "nada parado") + (" · fora: " + ", ".join(fora) if fora else "") + (" · cota " + ", ".join(altas) if altas else "")
     saida = {"systemMessage": aviso,
              "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(ctx)}}
     sys.stdout.write(json.dumps(saida, ensure_ascii=True))

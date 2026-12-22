@@ -988,13 +988,15 @@ def _equipe_aqui(args, pasta, criados):
     if medida.get("velha") and not args.simulador:
         _linha("cinza", "·", tr(f"Cota do {args.ia}: leitura velha ({_idade_txt(medida.get('idade_min'))}); trate com cautela.",
                                 f"{args.ia} quota: old reading ({_idade_txt(medida.get('idade_min'))}); be careful."))
-    if _nivel_alerta(_pct_alerta(medida), contrato) == "maximo" and not getattr(args, "ignorar_cota", False):
+    if args.ia != "claude" and _nivel_alerta(_pct_alerta(medida), contrato) == "maximo" and not getattr(args, "ignorar_cota", False):
+        # 5.7.3: IA zerada fica FORA da divisão (0% do trabalho); o que é dela vai para as outras.
+        para = ",".join(_outras_equipes(contrato, args.ia)) or "claude"
         _linha("erro", "✖", tr(f"Cota do {args.ia} em {_pct_alerta(medida):g}%" + (" (estimado)" if medida.get("pct") is None else "")
-                               + f" (quase no máximo): não lanço. O líder decide: "
-                               f"python bspa.py substituir --pasta . --equipe {args.ia} (ou --ignorar-cota).",
+                               + f": fica FORA da divisão (0% do trabalho), não lanço. O projeto segue com as outras; o que é "
+                               f"dela vai para elas: python bspa.py dividir --pasta . --de {args.ia} --para {para} (ou --ignorar-cota).",
                                f"{args.ia} quota at {_pct_alerta(medida):g}%" + (" (estimated)" if medida.get("pct") is None else "")
-                               + f" (almost max): not launching. The leader decides: "
-                               f"python bspa.py substituir --pasta . --equipe {args.ia} (or --ignorar-cota)."))
+                               + f": stays OUT of the split (0% of the work), not launching. The project goes on with the others; "
+                               f"its work goes to them: python bspa.py dividir --pasta . --de {args.ia} --para {para} (or --ignorar-cota)."))
         esperar_enter("\nEnter para fechar.")
         return 1
     pct_inicio = medida.get("pct")
@@ -3097,8 +3099,13 @@ def resume_run(args):
     for a in _ler_alertas(pasta, 200):
         if (_segundos_desde(a.get("hora")) or 1e9) < 6 * 3600:
             ult_alerta[a.get("ia")] = a
-    alertas_txt = [f"{a['ia']} {a.get('pct', '?'):g}% (" + (tr("quase no máximo", "almost max") if a.get("nivel") == "maximo"
-                   else tr("atenção", "heads-up")) + ")" for a in ult_alerta.values()]
+    # 5.7.3: a mesma regra do cotas: zerada = fora da divisão (0%); o Claude é o líder (pausa do líder, nunca substituir).
+    alertas_txt = [f"{a['ia']} {a.get('pct', '?'):g}% (" + (
+        tr("fora da divisão, 0% do trabalho", "out of the split, 0% of the work") if "FORA da divisão" in str(a.get("mensagem"))
+        or "OUT of the split" in str(a.get("mensagem")) else
+        tr("líder: vale a pausa do líder", "leader: the leader's pause applies") if a.get("ia") == "claude" and a.get("nivel") == "maximo" else
+        tr("quase no máximo", "almost max") if a.get("nivel") == "maximo" else tr("atenção", "heads-up")) + ")"
+        for a in ult_alerta.values()]
     fable = _ler_fable(pasta)
     fable_txt = None
     if fable.get("ativo"):
@@ -3183,30 +3190,40 @@ def resume_run(args):
             papel = tr(" (líder interino)", " (acting leader)") if t.get("papel") == "interino" else ""
             print(tr(f"  Tarefa {t.get('tarefa_id') or '-'}{papel}: {rotulo[t['estado']]}{extra}",
                      f"  Task {t.get('tarefa_id') or '-'}{papel}: {rotulo[t['estado']]}{extra}"))
-        t = lista[-1]
-        passada = _tarefa_passada(linhas, t, tarefas)
-        if passada:
-            todas = all(st == "feita" for _, st in passada["destinos"])
-            print(tr("    próximo: ", "    next: ") + (tr("nada: quem assumiu terminou; entra na revisão final do líder.",
-                                                          "nothing: whoever took over finished; goes to the leader's final review.")
-                  if todas else tr("acompanhar quem assumiu (veja as equipes abaixo).", "follow whoever took over (see the teams below).")))
-            continue
-        dados = _ler_itens(pasta, "interino" if t.get("papel") == "interino" else eq)
-        itens = dados["itens"] if dados and (not dados.get("tarefa_id") or str(dados.get("tarefa_id")) == str(t.get("tarefa_id"))) else None
-        if itens:
-            feito, metade, nao = _resumo_itens(itens)
-            fmt = lambda xs: ", ".join(str(i["n"]) + (f" ({', '.join(i['arquivos'][:3])})" if i["arquivos"] else "") for i in xs) or "-"
-            print(tr(f"    feito: {fmt(feito)} | pela metade: {fmt(metade)} | não começado: {fmt(nao)}",
-                     f"    done: {fmt(feito)} | half-done: {fmt(metade)} | not started: {fmt(nao)}"))
-        elif t["estado"] != "feita":
-            print(tr(f"    itens: não marcados (sem .bspa/itens-{eq}.json para esta tarefa); veja a foto.",
-                     f"    items: not marked (no .bspa/itens-{eq}.json for this task); see the snapshot."))
-        foto = _ultima_foto(pasta, eq, t.get("tarefa_id") or t.get("sessao"))
-        if foto and t["estado"] != "feita":
-            mud = [m["arquivo"] + ("" if m["estado"] == "mudou" else f" ({m['estado']})") for m in foto.get("mudados") or []]
-            print(tr(f"    foto de {_hm(foto.get('hora'))}: ", f"    snapshot at {_hm(foto.get('hora'))}: ") +
-                  (", ".join(mud[:12]) + (" ..." if len(mud) > 12 else "") if mud else tr("nada mudou ainda", "nothing changed yet")))
-        print(tr("    próximo: ", "    next: ") + _proximo_passo(t, contrato, itens))
+        # 5.7.3 (M1): o interino roda como a mesma IA de uma equipe: mostra o detalhe da última tarefa da equipe E da
+        # última do interino, para o que falta da equipe nunca sumir depois do interino.
+        proprias = [x for x in lista if x.get("papel") != "interino"]
+        interinas = [x for x in lista if x.get("papel") == "interino"]
+        alvos = [x for x in ((proprias[-1] if proprias else None), (interinas[-1] if interinas else None)) if x]
+        for t in alvos:
+            if len(alvos) > 1:
+                papel_t = tr(" (líder interino)", " (acting leader)") if t.get("papel") == "interino" else ""
+                print(tr(f"  Detalhe da tarefa {t.get('tarefa_id') or '-'}{papel_t}:",
+                         f"  Details of task {t.get('tarefa_id') or '-'}{papel_t}:"))
+            passada = _tarefa_passada(linhas, t, tarefas)
+            if passada:
+                todas = all(st == "feita" for _, st in passada["destinos"])
+                print(tr("    próximo: ", "    next: ") + (tr("nada: quem assumiu terminou; entra na revisão final do líder.",
+                                                              "nothing: whoever took over finished; goes to the leader's final review.")
+                      if todas else tr("acompanhar quem assumiu (veja as equipes abaixo).", "follow whoever took over (see the teams below).")))
+                continue
+            chave = "interino" if t.get("papel") == "interino" else eq
+            dados = _ler_itens(pasta, chave)
+            itens = dados["itens"] if dados and (not dados.get("tarefa_id") or str(dados.get("tarefa_id")) == str(t.get("tarefa_id"))) else None
+            if itens:
+                feito, metade, nao = _resumo_itens(itens)
+                fmt = lambda xs: ", ".join(str(i["n"]) + (f" ({', '.join(i['arquivos'][:3])})" if i["arquivos"] else "") for i in xs) or "-"
+                print(tr(f"    feito: {fmt(feito)} | pela metade: {fmt(metade)} | não começado: {fmt(nao)}",
+                         f"    done: {fmt(feito)} | half-done: {fmt(metade)} | not started: {fmt(nao)}"))
+            elif t["estado"] != "feita":
+                print(tr(f"    itens: não marcados (sem .bspa/itens-{chave}.json para esta tarefa); veja a foto.",
+                         f"    items: not marked (no .bspa/itens-{chave}.json for this task); see the snapshot."))
+            foto = _ultima_foto(pasta, eq, t.get("tarefa_id") or t.get("sessao"))
+            if foto and t["estado"] != "feita":
+                mud = [m["arquivo"] + ("" if m["estado"] == "mudou" else f" ({m['estado']})") for m in foto.get("mudados") or []]
+                print(tr(f"    foto de {_hm(foto.get('hora'))}: ", f"    snapshot at {_hm(foto.get('hora'))}: ") +
+                      (", ".join(mud[:12]) + (" ..." if len(mud) > 12 else "") if mud else tr("nada mudou ainda", "nothing changed yet")))
+            print(tr("    próximo: ", "    next: ") + _proximo_passo(t, contrato, itens))
     print()
     print(tr("Limite honesto: o que está gravado em arquivo não se perde; o raciocínio que a IA não gravou se perde.",
              "Honest limit: what is saved in files is not lost; the reasoning the AI did not save is lost."))
@@ -4516,6 +4533,9 @@ def _renova_txt(m):
     if m["ia"] == "opencode":
         u = m.get("uso") or {}
         return f"{nome} " + (_quando(u["volta"]) if u.get("volta") else tr("limite diário, hora não publicada", "daily limit, time not published"))
+    if m["ia"] == "claude" and (m.get("pct") is None or m.get("velha")):
+        # 5.7.3 (M5): a leitura do Claude foi ignorada (velha ou ausente): a hora dela também não vale.
+        return f"{nome} " + tr("sem leitura atual (considerado disponível)", "no current reading (considered available)")
     js = [j for j in (m.get("janelas") or []) if j.get("volta")]
     if not js:
         return f"{nome} " + tr("sem hora", "no time")
@@ -4665,6 +4685,21 @@ def _fatias(av):
             pesos = {ia: (0.0 if ia in fora else float(b)) for ia, b in base.items()}
             total = sum(pesos.values()) or 1.0
         bruto = {ia: 100.0 * p / total for ia, p in pesos.items()}
+    aviso_oc = None
+    if "opencode" in bruto and "opencode" not in fora and bruto["opencode"] > 0:
+        # 5.7.3 (M9): o OpenCode grátis não carrega mais do que o limite grátis aguenta (estimativa): no máximo a parte
+        # dele vezes a folga que cabe nos pedidos de hoje (e nunca mais que o dobro da parte dele). O resto vai para
+        # as outras IAs com cota; se não houver, para o Claude, com aviso.
+        cap_oc = caps["opencode"][1]
+        teto = base["opencode"] * min(FATIA_TETO_FOLGA, cap_oc if cap_oc is not None else 1.0)
+        if bruto["opencode"] > teto + 0.5:
+            sobra = bruto["opencode"] - teto
+            quem = [ia for ia in bruto if ia not in ("claude", "opencode") and pesos.get(ia, 0) > 0] or ["claude"]
+            soma = sum(bruto[ia] for ia in quem) or 1.0
+            for ia in quem:
+                bruto[ia] += sobra * (bruto[ia] / soma if len(quem) > 1 else 1.0)
+            aviso_oc = (round(bruto["opencode"]), round(teto))
+            bruto["opencode"] = teto
     if bruto.get("claude", 0) < FATIA_MIN_LIDER:
         resto = sum(v for ia, v in bruto.items() if ia != "claude") or 1.0
         bruto = {ia: (FATIA_MIN_LIDER if ia == "claude" else v * (100 - FATIA_MIN_LIDER) / resto) for ia, v in bruto.items()}
@@ -4687,11 +4722,19 @@ def _fatias(av):
                 tr(", leitura velha", ", old reading") if m.get("velha") else "")
         if ia in fora:
             motivo = tr(f"fica fora ({fora[ia]}): 0% do trabalho", f"is out ({fora[ia]}): 0% of the work")
+        elif ia == "opencode" and aviso_oc:
+            motivo = tr(f"grátis: ficaria com {aviso_oc[0]}%, limitado a {aviso_oc[1]}% pela estimativa do limite grátis "
+                        f"({num}); o resto foi para quem tem cota",
+                        f"free: would get {aviso_oc[0]}%, limited to {aviso_oc[1]}% by the free-limit estimate ({num}); "
+                        f"the rest went to whoever has quota")
         elif ia == "claude":
             leit = tr("sem leitura, considerado disponível", "no reading, considered available") \
                 if m.get("pct") is None or m.get("velha") else num
             motivo = tr(f"lidera, planeja e revisa ({leit})", f"leads, plans and reviews ({leit})") if f == 100 or f >= base[ia] - 2 else \
                 tr(f"está com pouca cota ({leit}): lidera e revisa, constrói menos", f"is low on quota ({leit}): leads and reviews, builds less")
+            if f > base[ia] + 2 and f != 100:
+                motivo = tr(f"lidera e faz com a própria equipe o que as outras não aguentam agora ({leit})",
+                            f"leads and does with its own team what the others cannot take now ({leit})")
             if f == 100:
                 motivo = tr(f"faz tudo com a própria equipe ({leit}), porque as outras estão fora",
                             f"does everything with its own team ({leit}), because the others are out")
@@ -4848,7 +4891,11 @@ def _rebalancear(pasta, contrato, medidas, aplicar=None, sem_rebal=False):
                 livre, cap = None, None
             if cap is not None and cap < 0.5:
                 continue
-            livres[eq] = livre if livre is not None else 30.0
+            if livre is None and eq != "claude":
+                continue                 # 5.7.3 (M8): outra IA sem leitura nunca vale como livre (não recebe às cegas)
+            if _motivo_fora(eq, medidas.get(eq)):
+                continue                 # zerada: fica fora da divisão
+            livres[eq] = livre if livre is not None else 30.0   # o Claude sem leitura: considerado disponível
         if not livres:
             continue
         grupos = _grupos_pendentes(mover)
@@ -5002,7 +5049,8 @@ def _ficha_completa(pasta, ficha, args):
             eq[0]["papel"] = tr("Planeja, constrói, testa e revisa", "Plans, builds, tests and reviews") \
                 if mid in ("01", "02", "03", "04") else tr("Líder com ajudantes especializados (subagentes)", "Leader with specialized helpers (subagents)")
         f["equipes"] = eq
-    av = _avaliar_risco(pasta, mid, peso, cat, real=not args.sem_real, porta=args.porta)
+    av = _avaliar_risco(pasta, mid, peso, cat, real=not args.sem_real, porta=args.porta,
+                        sem_login=_ias_sem_login())   # 5.7.3 (M7): IA sem login não aparece disponível no PDF
     gasto = []
     for ia, (lo, hi) in av["gasto"].items():
         m = av["medidas"][ia]
@@ -5600,6 +5648,15 @@ def prepare_run(args):
     return 0 if not faltam else 2
 
 
+def _ias_sem_login():
+    """5.7.1/5.7.3: IAs instaladas SEM LOGIN na última checagem do 'preparar' (o Claude nunca entra: é o pilar)."""
+    saida = set()
+    for ia, (estado, texto) in ((_ler_maquina() or {}).get("estados") or {}).items():
+        if ia in ("codex", "antigravity", "opencode") and estado != "ok" and re.search(r"sem login|not signed in", str(texto), re.I):
+            saida.add(ia)
+    return saida
+
+
 def risk_run(args):
     import json
     pasta = Path(args.pasta).resolve()
@@ -5611,10 +5668,9 @@ def risk_run(args):
                                                           for ia in ("claude", "codex", "antigravity", "opencode")}
     instaladas["claude"] = True
     # 5.7.1: IA instalada SEM LOGIN (a última checagem do 'preparar') não conta como disponível no cardápio.
-    sem_login = set()
-    for ia, (estado, texto) in ((_ler_maquina() or {}).get("estados") or {}).items():
-        if ia in instaladas and ia != "claude" and estado != "ok" and re.search(r"sem login|not signed in", str(texto), re.I):
-            sem_login.add(ia)
+    sem_login = _ias_sem_login()
+    for ia in sem_login:
+        if ia in instaladas:
             instaladas[ia] = False
     medidas = {}
     contrato = _contrato_ou_none(pasta) if pasta.is_dir() else None
@@ -6000,6 +6056,14 @@ def _estado_medidor():
         cfg = {}
     cmd = str(((cfg.get("statusLine") or {}) if isinstance(cfg, dict) else {}).get("command") or "")
     if "medidor" in cmd and "bspa" in cmd.lower():
+        # 5.7.3 (M6): medidor de uma versão antiga (ex.: 5.7.1 gravava claude-uso.json sem a conta): atualiza sozinho,
+        # para a leitura por conta nunca sumir em silêncio. Só troca o script do BSPA, nunca a statusline da pessoa.
+        med = _arquivo_medidor()
+        try:
+            if med.exists() and med.read_text(encoding="utf-8") != MEDIDOR_PY:
+                med.write_text(MEDIDOR_PY, encoding="utf-8")
+        except OSError:
+            pass
         return "ok"
     return "outra" if cmd else "nao"
 
@@ -6374,6 +6438,8 @@ def _alertar(pasta, medida, contrato, porta=None, escritorio=True):
     if not nivel:
         return None
     ia = medida["ia"]
+    if medida.get("velha"):
+        return None                      # 5.7.3: leitura velha não gera alerta (o Claude é considerado disponível)
     est = medida.get("pct") is None
     if est:
         medida = dict(medida, janela=medida.get("janela_estimada") or "dia")
@@ -6385,11 +6451,22 @@ def _alertar(pasta, medida, contrato, porta=None, escritorio=True):
     atencao, maximo = _limites_alerta(contrato)
     volta = _texto_volta(medida.get("volta"), medida.get("janela"))
     marca_est = tr(" estimado", " estimated") if est else ""
-    if nivel == "maximo":
-        msg = tr(f"{ia}: cota QUASE NO MÁXIMO ({pct:g}%{marca_est}, janela {medida.get('janela')}, {volta}). "
-                 f"O líder decide: python bspa.py substituir --pasta . --equipe {ia}",
-                 f"{ia}: quota ALMOST AT THE MAX ({pct:g}%{marca_est}, window {medida.get('janela')}, {volta}). "
-                 f"The leader decides: python bspa.py substituir --pasta . --equipe {ia}")
+    fora = _motivo_fora(ia, medida)
+    if fora:
+        # 5.7.3 (M4): IA zerada fica FORA da divisão (0% do trabalho); o projeto segue com as outras.
+        msg = tr(f"{ia}: fica FORA da divisão (0% do trabalho): {fora}. O projeto segue com as outras; ela volta quando a cota renovar.",
+                 f"{ia}: stays OUT of the split (0% of the work): {fora}. The project goes on with the others; it comes back when the quota renews.")
+    elif nivel == "maximo" and ia == "claude":
+        # 5.7.3 (M2): o Claude é o líder: nunca 'substituir'; com leitura real vale a pausa do líder.
+        msg = tr(f"claude (líder): cota em {pct:g}% (janela {medida.get('janela')}, {volta}). A pausa do líder age com leitura real: "
+                 f"python bspa.py lider cota --pasta .",
+                 f"claude (leader): quota at {pct:g}% (window {medida.get('janela')}, {volta}). The leader's pause acts on a real reading: "
+                 f"python bspa.py lider cota --pasta .")
+    elif nivel == "maximo":
+        msg = tr(f"{ia}: cota QUASE NO MÁXIMO ({pct:g}%{marca_est}, janela {medida.get('janela')}, {volta}). Em {PAUSA_PCT:g}% ela "
+                 f"sai da divisão (0% do trabalho) e o projeto segue com as outras.",
+                 f"{ia}: quota ALMOST AT THE MAX ({pct:g}%{marca_est}, window {medida.get('janela')}, {volta}). At {PAUSA_PCT:g}% it "
+                 f"leaves the split (0% of the work) and the project goes on with the others.")
     else:
         msg = tr(f"{ia}: atenção, cota em {pct:g}%{marca_est} (janela {medida.get('janela')}, {volta}).",
                  f"{ia}: heads-up, quota at {pct:g}%{marca_est} (window {medida.get('janela')}, {volta}).")
@@ -6443,14 +6520,26 @@ def quotas_run(args):
             if m.get("pct_estimado") is not None:
                 nivel = _nivel_alerta(m["pct_estimado"], contrato)
                 marca = {"maximo": tr("  << QUASE NO MÁXIMO", "  << ALMOST MAX"), "atencao": tr("  < atenção", "  < heads-up")}.get(nivel, "")
+                if _motivo_fora(m["ia"], m):
+                    marca = tr("  << FORA DA DIVISÃO (0% do trabalho)", "  << OUT OF THE SPLIT (0% of the work)")
                 print(f"  {m['ia']:<12} ~{m['pct_estimado']:4.0f}% " + tr("(estimado, limite grátis ~", "(estimated, free limit ~")
                       + f"{_limite_opencode()}" + tr(" pedidos/dia)", " requests/day)") + f" · {m['fonte']}{extra}{marca}")
                 continue
             print(f"  {m['ia']:<12} " + (tr("sem leitura (considerado disponível)", "no reading (considered available)")
                                          if m["ia"] == "claude" else tr("sem número", "no number")) + f" · {m['fonte']}{extra}")
             continue
+        outras_txt = ", ".join(f"{j['janela']} {j['pct']:.0f}%" for j in m["janelas"])
+        if m["ia"] == "claude" and m.get("velha"):
+            # 5.7.3 (M3): o Claude é o pilar: leitura velha é ignorada e ele é considerado disponível (como no risco).
+            print(f"  {m['ia']:<12} " + tr(f"sem leitura atual (considerado disponível) · leitura de {_idade_txt(m.get('idade_min'))} "
+                                           f"ignorada ({outras_txt}) · {m['fonte']}",
+                                           f"no current reading (considered available) · reading {_idade_txt(m.get('idade_min'))} "
+                                           f"ignored ({outras_txt}) · {m['fonte']}"))
+            continue
         nivel = _nivel_alerta(m["pct"], contrato)
         marca = {"maximo": tr("  << QUASE NO MÁXIMO", "  << ALMOST MAX"), "atencao": tr("  < atenção", "  < heads-up")}.get(nivel, "")
+        if _motivo_fora(m["ia"], m):
+            marca = tr("  << FORA DA DIVISÃO (0% do trabalho)", "  << OUT OF THE SPLIT (0% of the work)")
         outras = ", ".join(f"{j['janela']} {j['pct']:.0f}%" + (tr(" volta ", " back ") + _quando(j["volta"]) if j.get("volta") else "")
                            for j in m["janelas"])
         lida = tr(" · lida ", " · read ") + _idade_txt(m.get("idade_min")) + (tr(" (VELHA: trate com cautela)", " (OLD: be careful)") if m.get("velha") else "")
@@ -6811,7 +6900,7 @@ def main():
     co.add_argument("--sem-real", action="store_true", help=argparse.SUPPRESS)
     co.add_argument("--sem-rebalancear", action="store_true", help="Só mede (não confere a divisão pela cota).")
     co.set_defaults(run=quotas_run)
-    su = sub.add_parser("substituir", help="Equipe com cota em 90%%: troca de modelo, outra IA, dividir ou pausar (nesta ordem).")
+    su = sub.add_parser("substituir", help="Equipe com 90%% ou mais (fora da divisão): passa a parte dela adiante (troca de modelo, outra IA ou dividir).")
     su.add_argument("--pasta", default=".", help="Pasta do projeto.")
     su.add_argument("--equipe", required=True, help="Equipe com a cota acabando (codex, antigravity, opencode).")
     su.add_argument("--modo", type=categoria, help="G/GE só propõe; A/AE aplica e avisa (padrão: categoria do contrato).")

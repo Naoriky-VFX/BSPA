@@ -136,6 +136,20 @@ Os dois testes começaram do jeito que qualquer pessoa usa o plugin: `/bspa:bspa
 
 Limites: os dois testes são o mesmo tipo de projeto (site leve), feitos pelo autor, uma vez cada. O gasto de cota não foi medido com precisão nestes dois testes.
 
+## Teste local da 5.7.3 · terceira auditoria: a mesma regra em todo lugar (sem IA)
+
+Feito em 23/12/2026 com `python fontes/testar_573.py`: testes de **comportamento**. O gancho de abertura rodou de verdade, com cotas de exemplo. Nenhuma IA foi usada, nenhuma janela abriu, nenhuma notificação. **21 verificações, todas passaram.** Continuaram passando: 572 35, 571 43, divisão 24, preparar 50, apresentação 34, risco 43, fable 48, correções 40, comunidade 29, sugestões 48 e recuperação 81.
+
+| O que foi testado | Resultado |
+|---|---|
+| `retomar` depois do interino: detalhe da tarefa da equipe (item 2 não começado, relançar) e do interino | passou |
+| Gancho: Claude velho fora da lista de 80% e sem "substituir"; Codex 100% = "Fora da divisão agora (0% do trabalho)"; Claude real 88% = lembra a pausa do líder | passou |
+| `cotas`: Claude velho = "sem leitura atual (considerado disponível)"; Codex 100% = "FORA DA DIVISÃO"; alerta sem "substituir"; Claude velho não gera alerta | passou |
+| Equipe Codex zerada: não lança e manda `dividir` | passou |
+| "Renova" sem a hora da leitura ignorada; medidor antigo atualizado sozinho | passou |
+| Apresentação: Codex sem login = "fora agora"; rebalanceamento não dá trabalho a IA sem leitura | passou |
+| OpenCode com Antigravity fora: fatia limitada pela estimativa do limite grátis, com aviso, soma 100% | passou |
+
 ## Teste local da 5.7.2 · segunda auditoria e o Claude como pilar (sem IA)
 
 Feito em 23/12/2026 com `python fontes/testar_572.py`: testes de **comportamento**. Cotas de exemplo, um Codex falso (um `.bat` que só grava os argumentos), um escritório falso num servidor local com duas contas do Claude e as equipes no simulador. Nenhuma IA foi usada, nenhuma janela abriu, nenhuma notificação. **35 verificações, todas passaram.** Continuaram passando: 571 43, divisão 24, preparar 50, apresentação 34, risco 43, fable 48, correções 40, comunidade 29, sugestões 48 e recuperação 81.
