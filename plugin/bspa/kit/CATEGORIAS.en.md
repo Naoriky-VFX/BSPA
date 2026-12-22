@@ -17,7 +17,7 @@ Every methodology has a category: Guided (G), Guided Economy (GE), Autonomous (A
 
 - **Guided:** present the plan, the owners and the tests. Wait for approval before building. Ask again only if the scope changes.
 - **Economy (GE and AE):** start with the smallest useful group and grow only if it pays off. Use local scripts, diffs and targeted reviews. Filter output and do not reread what was already read. Summary targets of 40 / 70 / 120 words. Reduce parallelism before reducing tests.
-- **Autonomous (A and AE):** write all the code and all the text without asking anything until the end. A missing API key never blocks: mark the place of each key (.env.example), test with mocks and hand over the list of missing keys at the end. The only question allowed midway is the permission for Fable, and only after its entry limit.
+- **Autonomous (A and AE):** write all the code and all the text without asking anything until the end. A missing API key never blocks: mark the place of each key (.env.example), test with mocks and hand over the list of missing keys at the end. The only question allowed midway is the permission for Fable, and only after its entry limit. Before starting, with a medium or high pause risk, ask yes or no.
 
 ## Active agent limits
 

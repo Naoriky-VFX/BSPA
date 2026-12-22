@@ -17,6 +17,7 @@ sys.path.insert(0, str(AQUI))
 sys.path.insert(0, str(RAIZ / "kit"))
 from testar_sugestoes import rodar, confere, equipe, eventos, falhas  # noqa: E402
 import bspa  # noqa: E402
+os.environ["BSPA_SEM_NOTIFICACAO"] = "1"  # testes: nenhuma notificação do Windows de verdade (vale para os subprocessos)
 
 
 def projeto():
@@ -124,7 +125,7 @@ def c4():
         codigo = ("import sys; sys.path.insert(0, sys.argv[1]); import bspa\n"
                   "for i in range(200): bspa._registrar(sys.argv[2], equipe=sys.argv[3], evento='teste', n=i, "
                   "detalhe='x' * 300)\n")
-        procs = [subprocess.Popen([sys.executable, "-c", codigo, str(RAIZ / "kit"), str(pasta), f"p{k}"])
+        procs = [subprocess.Popen([sys.executable, "-c", codigo, str(RAIZ / "kit"), str(pasta), f"p{k}"], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                  for k in range(4)]
         for p in procs:
             p.wait(timeout=120)
@@ -300,7 +301,7 @@ def a3():
     try:
         codigo = ("import sys; sys.path.insert(0, sys.argv[1]); import bspa\n"
                   "for i in range(40): bspa._gravar_cache_cotas(sys.argv[2], f'{sys.argv[3]}-{i}', pct=i)\n")
-        procs = [subprocess.Popen([sys.executable, "-c", codigo, str(RAIZ / "kit"), str(pasta), f"p{k}"])
+        procs = [subprocess.Popen([sys.executable, "-c", codigo, str(RAIZ / "kit"), str(pasta), f"p{k}"], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                  for k in range(4)]
         for pr in procs:
             pr.wait(timeout=180)

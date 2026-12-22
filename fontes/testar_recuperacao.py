@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+os.environ["BSPA_SEM_NOTIFICACAO"] = "1"  # testes: nenhuma notificação do Windows de verdade (vale para os subprocessos)
 
 RAIZ = Path(__file__).resolve().parent.parent
 BSPA = RAIZ / "kit" / "bspa.py"
@@ -28,6 +29,8 @@ ENV_LIMPO = ("BSPA_LANG", "BSPA_SIM_CENARIO", "BSPA_SIM_ECO", "BSPA_BOOT", "BSPA
 
 def ambiente(cenario=None, eco=None, extra=None):
     env = dict(os.environ, PYTHONIOENCODING="utf-8", HABBLAUD_PORT="9")   # escritório: porta fechada
+    env.setdefault("BSPA_SEM_VOLTA_AUTO", "1")     # 5.4.0: sem vigia de volta em segundo plano nestes testes
+    env.setdefault("BSPA_SEM_NOTIFICACAO", "1")
     for k in ENV_LIMPO:
         env.pop(k, None)
     if cenario is not None:
@@ -42,9 +45,9 @@ def rodar(*args, cenario=None, eco=None, extra=None, pasta=None, esperar=True):
     cmd = [sys.executable, str(BSPA)] + [str(a) for a in args]
     env = ambiente(cenario, eco, extra)
     if not esperar:
-        return subprocess.Popen(cmd, env=env, cwd=pasta, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        return subprocess.Popen(cmd, env=env, cwd=pasta, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, encoding="utf-8", errors="replace")
-    p = subprocess.run(cmd, env=env, cwd=pasta, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    p = subprocess.run(cmd, env=env, cwd=pasta, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=180)
     return p.returncode, p.stdout + p.stderr
 

@@ -160,6 +160,12 @@ For jobs that span several sessions:
   It keeps only errors, warnings and the ending, and hides the value of passwords and keys. The original log is untouched.
 - Version 5.1 adds the **Script Engine**: every repetitive task (reading, waiting, checking) becomes a local script shared by all agents.
 
+## 8b. Pause risk and automatic return (5.4)
+
+Before starting, `python bspa.py risco --pasta . --metodo NN --peso leve|medio|pesado|super --todas` reads every AI's quota on the spot (no quota spent) and shows what is left, when each quota renews, the methodology's estimated spend as a range, and one line that is always there: "🟢 Pause risk: low", or a warning that the project may pause because of one AI's quota. The ideal methodology takes the risk into account (with little Claude quota, it shares the work with the other installed AIs; Claude/Opus always leads). With a medium or high risk, Opus asks you yes or no before starting: yes = it starts, and if it pauses it resumes by itself at the renewal; no = the plan is saved and the project starts by itself when the quota renews (`risco --adiar`).
+
+If the leader or any team (Codex, Antigravity, OpenCode) stops on quota, the kit saves everything, tells you, and starts the return watcher in the background by itself. At the end, `python bspa.py entrega --pasta .` shows the real spend per AI and the pauses. The spend range is an estimate calibrated by one real measurement; free OpenCode has no published limit, so its numbers are marked as estimated.
+
 ## 9. Fable (Opus's reserve)
 
 Opus does almost everything. Since 5.3, Fable stays on reserve and comes in when Opus raises an alert to Fable (`python bspa.py fable alertar --pasta . --motivo "..." --tentativas "..."`): when the problem is beyond the heavy weight, when the same problem was not solved in three attempts through different approaches, or when the team went off track and Opus cannot reorganize it. Opus does not need your permission for up to 2 entries per project (`fable.max_entradas` in the contract); after that, Fable asks for your permission, because it uses the quota much faster.

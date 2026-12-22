@@ -136,9 +136,26 @@ Os dois testes começaram do jeito que qualquer pessoa usa o plugin: `/bspa:bspa
 
 Limites: os dois testes são o mesmo tipo de projeto (site leve), feitos pelo autor, uma vez cada. O gasto de cota não foi medido com precisão nestes dois testes.
 
+## Teste local da 5.4.0 · risco de pausa por cota e volta automática (sem IA, sem cota)
+
+Feito em 23/12/2026 com `python fontes/testar_risco.py`: cotas de exemplo (statusline do Claude, rollout do Codex, `agy usage` do Antigravity e um banco do OpenCode montado no teste), equipes no simulador e um comando falso no lugar do Claude. Tudo em segundo plano, sem abrir janela. **40 verificações, todas passaram.** Continuaram passando: testar_fable.py (48), testar_correcoes.py (40), testar_comunidade.py (29), testar_sugestoes.py (48) e testar_recuperacao.py (81).
+
+| O que foi testado | Resultado |
+|---|---|
+| Linha do risco sempre presente: 🟢 baixo, 🟡 médio e 🔴 alto, com a IA certa (inclusive equipe: Codex em 91%) e a data e hora da renovação | passou |
+| Cota disponível = 100% menos a janela mais cheia; leitura que falhou aparece como "não lida", sem número inventado | passou |
+| Gasto estimado em faixa (08 leve: Claude 2 a 4%, Codex 1 a 3%) e a foto das cotas do começo no registro | passou |
+| A ideal pelo risco: com pouca cota no Claude, sai da só-Claude para uma multi-IA; só-Claude com 🔴 "não cabe na cota agora"; sem as outras IAs instaladas, ⚪ | passou |
+| OpenCode grátis: pedidos e tokens de hoje pelo banco local (estimado); erro com `retryAfterMs` = no limite, com a hora da volta; `FreeUsageLimitError` e `GoUsageLimitError` reconhecidos | passou |
+| Resposta "não": pausa de início, plano no `lider.md` e o projeto começa sozinho na renovação (Claude falso aberto) | passou |
+| Claude (líder): pausa em 90% com o aviso, vigia de volta ligado sozinho, volta sozinho; `entrega` com o gasto real pela mesma janela e "Pausas: 1 (..., retomada automática)" | passou |
+| Codex, Antigravity e OpenCode param por cota, avisam e voltam sozinhos na renovação (tarefa relançada e terminada); guiado só avisa; `volta_automatica` false desliga | passou |
+
+Não foi testado com as IAs reais. Falta provar: a faixa de gasto em projetos médios e pesados de verdade (só há uma medição real, num projeto leve), a conversão da janela de 5 h para a semana (×0,2, não medida) e o vigia de volta reabrindo o Claude e as equipes de verdade numa renovação real.
+
 ## Teste local da 5.3.0 · o Fable como reserva do Opus (sem IA, sem cota)
 
-Feito em 23/12/2026 com `python fontes/testar_fable.py`. O Claude foi trocado por um comando falso (`--claude-falso`) que só anota os argumentos que receberia, e as equipes rodaram no simulador: o Fable **nunca foi aberto de verdade** e nada gastou cota. **50 verificações, todas passaram.** `testar_correcoes.py` (40), `testar_comunidade.py` (29), `testar_sugestoes.py` (48) e `testar_recuperacao.py` (81) continuaram passando.
+Feito em 23/12/2026 com `python fontes/testar_fable.py`. O Claude foi trocado por um comando falso (`--claude-falso`) que só anota os argumentos que receberia, e as equipes rodaram no simulador: o Fable **nunca foi aberto de verdade** e nada gastou cota. **48 verificações, todas passaram.** `testar_correcoes.py` (40), `testar_comunidade.py` (29), `testar_sugestoes.py` (48) e `testar_recuperacao.py` (81) continuaram passando.
 
 | O que foi testado | Resultado |
 |---|---|
@@ -220,7 +237,8 @@ Pesquisa feita em 18/12/2026, com base no que cada projeto mostra publicamente. 
 - As correções da 5.2.2 (C1 a C6) também foram testadas só no computador (`python fontes/testar_correcoes.py`, 21 verificações, todas passaram; contra o código anterior o teste da trava falha, o que confirma a falha). A busca do Codex e a abertura do terminal no Mac e no Linux foram testadas simulando esses sistemas no Windows.
 - Os acabamentos da 5.2.3 (A1 a A6) e o cardápio novo também foram testados só no computador, sem IA real (`python fontes/testar_correcoes.py`, 40 verificações, todas passaram). O campo `permissoes_retomada` vem desligado e não foi provado com o Claude reaberto de verdade.
 - As melhorias da 5.2 foram testadas só no computador (simulador e dados reais, sem gastar cota), ainda não com as IAs reais.
-- O Fable como reserva do Opus (5.3.0) foi testado só no computador, com um comando falso no lugar do Claude (`python fontes/testar_fable.py`, 50 verificações, todas passaram). O Fable nunca foi aberto de verdade. Também não há vigia automático: se o Opus travar ou não perceber o erro, ninguém chama o Fable.
+- O risco de pausa e a volta automática (5.4.0) foram testados só no computador (`python fontes/testar_risco.py`, 40 verificações, todas passaram). A faixa de gasto parte de uma só medição real (projeto leve) e a conversão para a semana não foi medida.
+- O Fable como reserva do Opus (5.3.0) foi testado só no computador, com um comando falso no lugar do Claude (`python fontes/testar_fable.py`, 48 verificações, todas passaram). O Fable nunca foi aberto de verdade. Também não há vigia automático: se o Opus travar ou não perceber o erro, ninguém chama o Fable.
 
 ---
 Metodologia BSPA · criada por Evandro Tavares (Naoriky) · [Licença Pública Livre BSPA 1.0](../LICENCA.md)

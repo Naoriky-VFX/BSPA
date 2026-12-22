@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+os.environ["BSPA_SEM_NOTIFICACAO"] = "1"  # testes: nenhuma notificação do Windows de verdade (vale para os subprocessos)
 
 RAIZ = Path(__file__).resolve().parent.parent
 BSPA = RAIZ / "kit" / "bspa.py"
@@ -20,6 +21,8 @@ falhas = []
 def rodar(*args, cenario=None, eco=None, esperar=True, pasta=None):
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     env.pop("BSPA_LANG", None)
+    env.setdefault("BSPA_SEM_VOLTA_AUTO", "1")    # 5.4.0: os testes antigos não ligam o vigia de volta em segundo plano
+    env.setdefault("BSPA_SEM_NOTIFICACAO", "1")
     if cenario is not None:
         env["BSPA_SIM_CENARIO"] = json.dumps(cenario)
     else:
@@ -28,9 +31,9 @@ def rodar(*args, cenario=None, eco=None, esperar=True, pasta=None):
         env["BSPA_SIM_ECO"] = str(eco)
     cmd = [sys.executable, str(BSPA)] + [str(a) for a in args]
     if not esperar:
-        return subprocess.Popen(cmd, env=env, cwd=pasta, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        return subprocess.Popen(cmd, env=env, cwd=pasta, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, encoding="utf-8", errors="replace")
-    p = subprocess.run(cmd, env=env, cwd=pasta, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    p = subprocess.run(cmd, env=env, cwd=pasta, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=120)
     return p.returncode, p.stdout + p.stderr
 

@@ -29,7 +29,7 @@ Do texto dela, tire sozinho, sem perguntar: o tipo de projeto (o mais próximo d
 | pesado | sistema com várias áreas, banco, API e painel; semanas de trabalho de uma pessoa |
 | super pesado | muitos módulos, várias integrações, trabalho longo e em etapas |
 
-Depois rode, sem perguntar: `bspa.py conectar` (quais IAs estão instaladas), `bspa.py cotas --pasta .` (cota de cada uma) e `bspa.py sugerir --projeto TIPO --tamanho pequeno|medio|grande` (leve = pequeno; médio = medio; pesado e super pesado = grande).
+Depois rode, sem perguntar: `bspa.py conectar` (quais IAs estão instaladas), `bspa.py sugerir --projeto TIPO --tamanho pequeno|medio|grande` (leve = pequeno; médio = medio; pesado e super pesado = grande) e `bspa.py risco --pasta . --metodo NN --peso leve|medio|pesado|super --todas` (NN = a sugerida). O `risco` lê a cota de cada IA **agora**, nas mesmas fontes que a pessoa vê, e não gasta cota: ele dá as linhas "Cota disponível agora", "Renova", "Gasto estimado" e a do risco, e diz a ideal pelo risco. Copie essas linhas como vieram; se uma leitura falhou, ele diz "não lida": nunca invente número.
 
 ## 3. O cardápio (sempre neste formato)
 
@@ -38,7 +38,8 @@ Mostre em uma mensagem só, nesta ordem. A ideal vem **separada em cima**; a lis
 ```
 O que entendi: <tipo de projeto> · peso <leve|médio|pesado|super pesado>
 IAs instaladas: Claude · Codex · Antigravity · OpenCode
-Suas cotas agora (quanto do seu plano já foi usado): Claude NN% · Codex NN% · Antigravity NN% · OpenCode grátis
+Cota disponível agora: Claude NN% · Codex NN% · Antigravity NN% · OpenCode grátis (com limite)
+Renova: Claude <data hora> · Codex <data hora> · Antigravity <data hora> · OpenCode <...>
 
 ⭐ METODOLOGIA IDEAL PARA ESTE PROJETO
 
@@ -46,6 +47,9 @@ Suas cotas agora (quanto do seu plano já foi usado): Claude NN% · Codex NN% ·
    IAs que vão trabalhar: <ex.: Claude (sozinho) | Claude (líder), Codex e Antigravity>
    <o que ela faz, em uma linha>
    Por quê: <o motivo, em uma linha, ligado a este projeto>
+   Gasto estimado: Claude X a Y% · Codex X a Y% · Antigravity X a Y%
+   🟢 Risco de pausa: baixo
+   (ou, no médio/alto: 🟡/🔴 + "Este projeto pode pausar por limite de cota do <IA>. Se pausar, tudo fica salvo e ele continua sozinho quando a cota renovar (<IA>: <data e hora>).")
 
    Modo: Autônomo e econômico
    Faz o projeto inteiro sozinho, sem perguntas, gastando o mínimo de cota.
@@ -99,21 +103,27 @@ Bolinhas (a conversa não tem cor de texto; use estes sinais):
 
 - 🟢 gasto muito baixo ou baixo
 - 🟡 gasto médio
-- 🔴 gasto alto ou muito alto, ou a metodologia usa uma IA com 80% de cota ou mais (diga qual)
+- 🔴 gasto alto ou muito alto, ou a metodologia usa uma IA com 80% de cota ou mais (diga qual); quando o `risco` diz "não cabe na cota agora", escreva isso na linha dela
 - ⚪ não dá para usar agora: falta instalar uma IA (diga qual). 07 e 08 precisam de Codex e Antigravity; 09 e 10, de Antigravity; 11 e 12, de Antigravity e OpenCode
 - ⭐ só na ideal
 
 Regras do cardápio:
 
 - A ideal nunca pode ser ⚪; evite que seja 🔴 se houver outra que resolva.
-- "IAs instaladas" lista só o que o `conectar` achou. "Suas cotas agora" é quanto do plano a pessoa **já tinha usado antes** de começar (não é o gasto do projeto); o gasto do projeto é a estimativa da metodologia.
+- "IAs instaladas" lista só o que o `conectar` achou. "Cota disponível agora" é o que **sobra** do plano de cada IA (100% menos a janela mais cheia), lido na hora; "Renova" é a data e hora de cada janela. O gasto do projeto é a faixa do "Gasto estimado".
+- A ideal leva o risco em conta: use a "Ideal pelo risco" do `risco --todas`. Com pouca cota no Claude, ela passa para uma metodologia que divide o trabalho com as outras IAs instaladas; o Claude/Opus continua sempre liderando.
+- A linha do risco aparece **sempre**: "🟢 Risco de pausa: baixo" ou o aviso do médio/alto.
 - "IAs que vão trabalhar" na ideal: 01 a 04 = Claude (sozinho); 05 e 06 = Claude (líder) com a equipe de agentes do Claude; 07 e 08 = Claude (líder), Codex e Antigravity; 09 e 10 = Claude (líder) e Antigravity; 11 e 12 = Claude (líder), Antigravity e OpenCode.
 - **Nunca mostre siglas de modo (AE, A, GE, G) na tela**: escreva sempre o nome completo (autônomo e econômico, autônomo, guiado e econômico, guiado). As siglas confundem quem está começando; aceite-as se a pessoa usar, e use-as só nos comandos do kit (`--categoria AE`).
 - Entenda a resposta do jeito que vier: "ok", "pode", "08", "a oito", "08 guiado", "quero a 5 com aprovação". Só o número = essa metodologia no modo indicado.
 - O modo indicado é **sempre o autônomo e econômico**. O bloco "Os modos, explicados" aparece sempre inteiro, com as cinco linhas. Só indique outro se a pessoa pediu para aprovar o plano ou disse que não quer economizar; nesse caso ele sobe para o bloco da ideal e o autônomo econômico desce para a lista.
 - Se a conexão das multi-IA ainda não foi provada nesta pasta, diga isso em uma linha depois da lista.
 - Se a pessoa já escreveu a metodologia e o modo no pedido, pule o cardápio: confirme em uma linha e comece. Se escreveu só um dos dois, mostre só a parte que falta.
-- "ok" (ou "sim", "pode") = a ideal com o modo indicado. Depois da resposta, **não faça mais perguntas**: comece o trabalho (nos modos guiados, a próxima parada é a aprovação do plano).
+- "ok" (ou "sim", "pode") = a ideal com o modo indicado. Depois da resposta, veja o risco da escolhida (`bspa.py risco --pasta . --metodo NN --peso P`):
+  - **Risco baixo:** comece direto, **sem mais perguntas** (nos modos guiados, a próxima parada é a aprovação do plano).
+  - **Risco médio ou alto:** pergunte, e espere a resposta (vale também no modo autônomo, porque é antes de começar): "Seu projeto pode pausar por limite de cota do <IA>. Se pausar, tudo fica salvo e ele continua sozinho quando a cota renovar (<data e hora>). Quer continuar assim mesmo? Responda sim ou não."
+    - **sim:** comece. Se pausar, o kit liga sozinho o vigia de volta e o projeto continua na renovação.
+    - **não:** não comece. Grave o plano (`bspa.py lider atualizar --pasta . --plano "..."`) e rode `bspa.py risco --pasta . --adiar --ia <ia>`: o projeto fica pronto e começa sozinho quando a cota renovar. Diga a data e a hora.
 
 É só indicação: qualquer metodologia serve para qualquer projeto. A pessoa escolhe.
 
@@ -130,8 +140,8 @@ Gasto do plano do Claude, por peso do projeto. Use as palavras, não invente por
 
 - Nas multi-IA, parte do trabalho sai do plano do Codex e do Antigravity, e o OpenCode com o modelo grátis não custa nada: por isso o Claude gasta menos nelas.
 - Modos econômicos (AE, GE) gastam menos que A e G: menos agentes ao mesmo tempo, resumos curtos e scripts locais no trabalho braçal.
-- Única medição real até agora: um site leve na 08 em AE gastou cerca de 3% da janela de 5 horas do Claude e 2% do Codex. Cite-a quando ajudar.
-- No começo e no fim do trabalho, rode `bspa.py cotas --pasta .`, anote em `.bspa/lider.md` e diga à pessoa quanto gastou de verdade.
+- Única medição real até agora: um site leve na 08 em AE gastou cerca de 3% da janela de 5 horas do Claude e 2% do Codex. As faixas do `risco` partem dela (por isso são faixas): cite-a quando ajudar.
+- O `risco` do começo guarda a foto das cotas. No fim, rode `bspa.py entrega --pasta .`: ele dá o gasto real de cada IA (a mesma janela do começo ao fim) e "Pausas: N (motivo, duração), retomada automática". Ponha as duas linhas na entrega.
 - Compare sempre a **mesma barra** de cada IA no começo e no fim (5 horas com 5 horas, semana com semana). O `cotas` destaca a barra mais cheia, e ela pode trocar no meio do trabalho; os dois números ficam entre parênteses, use esses. Se a barra de 5 horas zerou no meio, diga isso em vez de fazer a conta.
 
 ## 4. Execução
@@ -148,7 +158,8 @@ Gasto do plano do Claude, por peso do projeto. Use as palavras, não invente por
    - equipe em 90%: `bspa.py substituir --equipe NOME --pasta .` (trocar modelo onde a cota é separada, outra IA, dividir por arquivo, pausar);
    - a sua própria cota em 85%: avise; em 90%: `bspa.py lider cota --pasta . --volta HH:MM`, salve tudo em `lider.md` e pause; `bspa.py aguardar-cota --pasta .` retoma.
    - travou (acima do pesado, 3 tentativas sem resolver, equipe desorganizada): `bspa.py fable alertar --pasta . --motivo "..." --tentativas "..."`; o kit avisa a pessoa e abre o Fable. Enquanto ele coordena, não lance tarefas (`bspa.py fable esperar --pasta .`); quando ele devolver, rode `bspa.py fable lida --pasta .` e siga a orientação.
-4. Fim: teste integrado, **revisão final do Opus** sobre o trabalho de todas as equipes e, no autônomo, a lista das chaves de API que faltam.
+   - pausa por cota (líder ou qualquer equipe: Claude, Codex, Antigravity, OpenCode): o kit salva tudo, avisa ("PROJETO PAUSADO..." ou "EQUIPE ... PAUSADA") e liga sozinho o vigia de volta, sem gastar cota; na renovação, o autônomo continua sozinho ("A COTA DO ... RENOVOU") e o guiado avisa.
+4. Fim: teste integrado, **revisão final do Opus** sobre o trabalho de todas as equipes, `bspa.py entrega --pasta .` (gasto real e pausas) e, no autônomo, a lista das chaves de API que faltam.
 
 ## Regras
 
@@ -185,7 +196,7 @@ From their text, work out on your own, without asking: the project type (the clo
 | heavy | a system with several areas, database, API and dashboard; weeks of one person's work |
 | very heavy | many modules, several integrations, long work in stages |
 
-Then run, without asking: `bspa.py conectar` (which AIs are installed), `bspa.py cotas --pasta .` (each one's quota) and `bspa.py sugerir --projeto TYPE --tamanho pequeno|medio|grande --en` (light = pequeno; medium = medio; heavy and very heavy = grande).
+Then run, without asking: `bspa.py conectar` (which AIs are installed), `bspa.py sugerir --projeto TYPE --tamanho pequeno|medio|grande --en` (light = pequeno; medium = medio; heavy and very heavy = grande) and `bspa.py risco --pasta . --metodo NN --peso leve|medio|pesado|super --todas` (NN = the suggested one). `risco` reads each AI's quota **now**, from the same sources the person sees, and spends no quota: it gives the "Quota available now", "Renews", "Estimated spend" and risk lines, and the ideal one by risk. Copy those lines as they come; if a reading failed it says "not read": never make up a number.
 
 ## 3. The menu (always in this format)
 
@@ -194,7 +205,8 @@ Show it in a single message, in this order. The ideal one comes **on its own at 
 ```
 What I understood: <project type> · weight <light|medium|heavy|very heavy>
 Installed AIs: Claude · Codex · Antigravity · OpenCode
-Your quotas now (how much of your plan is already used): Claude NN% · Codex NN% · Antigravity NN% · OpenCode free
+Quota available now: Claude NN% · Codex NN% · Antigravity NN% · OpenCode free (limited)
+Renews: Claude <date time> · Codex <date time> · Antigravity <date time> · OpenCode <...>
 
 ⭐ IDEAL METHODOLOGY FOR THIS PROJECT
 
@@ -202,6 +214,9 @@ Your quotas now (how much of your plan is already used): Claude NN% · Codex NN%
    AIs that will work: <e.g.: Claude (alone) | Claude (leader), Codex and Antigravity>
    <what it does, in one line>
    Why: <the reason, in one line, tied to this project>
+   Estimated spend: Claude X to Y% · Codex X to Y% · Antigravity X to Y%
+   🟢 Pause risk: low
+   (or, if medium/high: 🟡/🔴 + "This project may pause because of <AI>'s quota limit. If it pauses, everything is saved and it goes on by itself when the quota renews (<AI>: <date and time>).")
 
    Mode: Autonomous and economy
    Builds the whole project on its own, with no questions, spending as little quota as possible.
@@ -255,21 +270,27 @@ Dots (the chat has no text color; use these marks):
 
 - 🟢 very low or low spend
 - 🟡 medium spend
-- 🔴 high or very high spend, or the methodology uses an AI at 80% quota or more (say which)
+- 🔴 high or very high spend, or the methodology uses an AI at 80% quota or more (say which); when `risco` says "does not fit the quota now", write that on its line
 - ⚪ cannot be used now: an AI needs to be installed (say which). 07 and 08 need Codex and Antigravity; 09 and 10, Antigravity; 11 and 12, Antigravity and OpenCode
 - ⭐ only on the ideal one
 
 Menu rules:
 
 - The ideal one can never be ⚪; avoid 🔴 if another one does the job.
-- "Installed AIs" lists only what `conectar` found. "Your quotas now" is how much of their plan the person **had already used before** starting (it is not the project's spend); the project's spend is the methodology's estimate.
+- "Installed AIs" lists only what `conectar` found. "Quota available now" is what is **left** of each AI's plan (100% minus the fullest window), read on the spot; "Renews" is the date and time of each window. The project's spend is the "Estimated spend" range.
+- The ideal one takes the risk into account: use the "Ideal by risk" from `risco --todas`. With little Claude quota, it moves to a methodology that shares the work with the other installed AIs; Claude/Opus always stays the leader.
+- The risk line **always** shows: "🟢 Pause risk: low" or the medium/high warning.
 - "AIs that will work" on the ideal one: 01 to 04 = Claude (alone); 05 and 06 = Claude (leader) with Claude's own team of agents; 07 and 08 = Claude (leader), Codex and Antigravity; 09 and 10 = Claude (leader) and Antigravity; 11 and 12 = Claude (leader), Antigravity and OpenCode.
 - **Never show mode abbreviations (AE, A, GE, G) on screen**: always write the full name (autonomous and economy, autonomous, guided and economy, guided). Abbreviations confuse newcomers; accept them if the person uses them, and use them only in the kit commands (`--categoria AE`).
 - Understand the reply however it comes: "ok", "go", "08", "number eight", "08 guided", "I want 5 with approval". Just the number = that methodology in the suggested mode.
 - The suggested mode is **always autonomous and economy**. The "The modes, explained" block always appears in full, with its five lines. Suggest another only if the person asked to approve the plan or said they do not want to save quota; in that case it moves up to the ideal block and autonomous economy moves down to the list.
 - If the multi-AI connection has not been proven in this folder yet, say so in one line after the list.
 - If the person already wrote the methodology and the mode in the request, skip the menu: confirm in one line and start. If they wrote only one of the two, show only the missing part.
-- "ok" (or "yes", "go") = the ideal one with the suggested mode. After the reply, **ask no more questions**: start the work (in guided modes, the next stop is the plan approval).
+- "ok" (or "yes", "go") = the ideal one with the suggested mode. After the reply, check the chosen one's risk (`bspa.py risco --pasta . --metodo NN --peso W`):
+  - **Low risk:** start right away, **with no more questions** (in guided modes, the next stop is the plan approval).
+  - **Medium or high risk:** ask, and wait for the answer (also in autonomous mode, because it is before starting): "Your project may pause because of <AI>'s quota limit. If it pauses, everything is saved and it goes on by itself when the quota renews (<date and time>). Do you want to go on anyway? Answer yes or no."
+    - **yes:** start. If it pauses, the kit starts the return watcher by itself and the project goes on at the renewal.
+    - **no:** do not start. Save the plan (`bspa.py lider atualizar --pasta . --plano "..."`) and run `bspa.py risco --pasta . --adiar --ia <ai>`: the project is ready and starts by itself when the quota renews. Say the date and time.
 
 It is only a suggestion: any methodology works for any project. The person chooses.
 
@@ -287,7 +308,7 @@ Spend from the Claude plan, by project weight. Use the words, do not invent perc
 - In multi-AI, part of the work comes out of the Codex and Antigravity plans, and OpenCode with the free model costs nothing: that is why Claude spends less in them.
 - Economy modes (AE, GE) spend less than A and G: fewer agents at once, short summaries and local scripts for the grunt work.
 - The only real measurement so far: a light site on 08 in AE used about 3% of Claude's 5-hour window and 2% of Codex's. Quote it when it helps.
-- At the start and at the end of the work, run `bspa.py cotas --pasta .`, note it in `.bspa/lider.md` and tell the person how much was actually spent.
+- The `risco` run at the start keeps a snapshot of the quotas. At the end, run `bspa.py entrega --pasta .`: it gives each AI's real spend (same window from start to end) and "Pauses: N (reason, duration), resumed automatically". Put both lines in the delivery.
 - Always compare the **same bar** of each AI at the start and at the end (5 hours with 5 hours, week with week). `cotas` highlights the fullest bar, and it can switch during the work; both numbers are in parentheses, use those. If the 5-hour bar reset in the middle, say so instead of doing the math.
 
 ## 4. Running it
@@ -304,7 +325,8 @@ Spend from the Claude plan, by project weight. Use the words, do not invent perc
    - a team at 90%: `bspa.py substituir --equipe NAME --pasta .` (switch model where the quota is separate, another AI, split by file, pause);
    - your own quota at 85%: warn; at 90%: `bspa.py lider cota --pasta . --volta HH:MM`, save everything to `lider.md` and pause; `bspa.py aguardar-cota --pasta .` resumes.
    - stuck (beyond heavy, 3 attempts without a fix, disorganized team): `bspa.py fable alertar --pasta . --motivo "..." --tentativas "..."`; the kit tells the person and opens Fable. While it coordinates, launch no task (`bspa.py fable esperar --pasta .`); when it hands back, run `bspa.py fable lida --pasta .` and follow the guidance.
-4. End: integrated test, **final review by Opus** of every team's work and, in autonomous mode, the list of missing API keys.
+   - quota pause (the leader or any team: Claude, Codex, Antigravity, OpenCode): the kit saves everything, warns ("PROJECT PAUSED..." or "TEAM ... PAUSED") and starts the return watcher by itself, with no quota spent; at the renewal, autonomous mode goes on by itself ("...'S QUOTA RENEWED") and guided mode notifies.
+4. End: integrated test, **final review by Opus** of every team's work, `bspa.py entrega --pasta .` (real spend and pauses) and, in autonomous mode, the list of missing API keys.
 
 ## Rules
 

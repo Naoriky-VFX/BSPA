@@ -16,8 +16,10 @@ AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parent
 sys.path.insert(0, str(AQUI))
 from testar_sugestoes import BSPA, rodar, confere, equipe, eventos, falhas  # noqa: E402
+os.environ["BSPA_SEM_NOTIFICACAO"] = "1"  # testes: nenhuma notificação do Windows de verdade (vale para os subprocessos)
 
 COMUNS = ("--sem-notificacao", "--porta", "9")
+ARQUIVOS = []  # Claude falso e anotações, apagados no fim
 
 
 def projeto(contrato=True):
@@ -32,6 +34,7 @@ def projeto(contrato=True):
         c["areas"] = {"claude": ["contratos/"], "codex": ["backend/"], "antigravity": ["frontend/"], "opencode": ["testes/"]}
         arq.write_text(json.dumps(c, ensure_ascii=False, indent=2), encoding="utf-8")
     falso = pasta.parent / (pasta.name + "-claude-falso.py")
+    ARQUIVOS.extend([falso, pasta.parent / (pasta.name + "-claude-falso.jsonl")])
     anotado = pasta.parent / (pasta.name + "-claude-falso.jsonl")
     falso.write_text("import json, os, sys\n"
                      f"with open(r'{anotado}', 'a', encoding='utf-8') as f:\n"
@@ -133,7 +136,7 @@ def t2_pausa_enquanto_coordena():
         confere("o Fable lança equipe com --pelo-fable", rc == 0 and (pasta / "backend" / "a.js").exists(), out[-300:])
         env = dict(os.environ, BSPA_COORDENADOR="fable", PYTHONIOENCODING="utf-8")
         p = subprocess.run([sys.executable, str(BSPA), "contrato", "mudar", "--pasta", str(pasta), "--nota", "rota só do codex",
-                            "--afeta", "codex"], env=env, capture_output=True, text=True, encoding="utf-8")
+                            "--afeta", "codex"], env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), capture_output=True, text=True, encoding="utf-8")
         confere("o Fable muda o contrato (BSPA_COORDENADOR=fable herdado da conversa dele)", p.returncode == 0 and json.loads(
             (pasta / ".bspa" / "contrato.json").read_text(encoding="utf-8"))["versao"] == 2, p.stdout + p.stderr)
         rc, out = rodar("devolver", "--pasta", pasta, "--equipe", "codex", "--tarefa-id", "t1", "--falhou", "faltou validar", "--pelo-fable")
@@ -267,7 +270,7 @@ def t6_esperar_sem_contrato_e_ingles():
     try:
         env = dict(os.environ, BSPA_LANG="en", PYTHONIOENCODING="utf-8")
         p = subprocess.run([sys.executable, str(BSPA), "fable", "alertar", "--pasta", str(pasta), "--motivo", "stuck",
-                            "--claude-falso", str(falso), *COMUNS], env=env, capture_output=True, text=True, encoding="utf-8")
+                            "--claude-falso", str(falso), *COMUNS], env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), capture_output=True, text=True, encoding="utf-8")
         argv = (chamadas(anotado) or [{"argv": [""]}])[-1]["argv"]
         confere("em inglês: aviso e pedido do Fable em inglês", "Fable came into project" in p.stdout and
                 "You are FABLE" in argv[-1] and "TAKE OVER" in argv[-1], p.stdout + p.stderr)
@@ -279,6 +282,8 @@ def main():
     for teste in (t1_alerta_abre_o_fable, t2_pausa_enquanto_coordena, t3_orientacao_e_devolucao, t4_limite_de_2,
                   t5_configuracao, t6_esperar_sem_contrato_e_ingles):
         teste()
+    for a in ARQUIVOS:
+        Path(a).unlink(missing_ok=True)
     print("\nRESULTADO: " + ("tudo passou" if not falhas else f"{len(falhas)} falha(s): " + "; ".join(falhas)))
     return 1 if falhas else 0
 

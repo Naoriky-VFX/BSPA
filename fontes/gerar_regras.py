@@ -69,7 +69,8 @@ autonomy = ("Autonomia total: faça todo o código e toda a escrita sem me pergu
             "Chave de API ou conta não trava o trabalho: deixe o lugar de cada chave marcado (.env.example), "
             "teste com simulação onde ela faltar e, só no fim, entregue a lista 'chaves que faltam' "
             "(qual, para quê, onde pegar, onde colar). A única pergunta permitida no meio é a permissão para o Fable, "
-            "e só depois do limite de entradas dele.")
+            "e só depois do limite de entradas dele. Antes de começar, se o risco de pausa por cota for médio ou alto, "
+            "pergunte sim ou não (sim = começa; não = começa sozinho quando a cota renovar).")
 
 leader = ("Liderança: Claude Code com Opus, sempre. Confira o modelo real com /model. Não troque de modelo sozinho. "
           "Fable, a reserva do Opus: se o problema estiver acima do peso pesado, se o mesmo problema não for resolvido "
@@ -391,7 +392,8 @@ data["en"] = {
  "autonomy": ("Full autonomy: write all the code and all the text without asking me anything until the end. "
               "An API key or account never blocks the work: mark the place of each key (.env.example), test with mocks where it is missing "
               "and, only at the end, hand over the list 'missing keys' (which, what for, where to get it, where to paste it). "
-              "The only question allowed midway is the permission for Fable, and only after its entry limit."),
+              "The only question allowed midway is the permission for Fable, and only after its entry limit. "
+              "Before starting, if the quota pause risk is medium or high, ask yes or no (yes = start; no = it starts by itself when the quota renews)."),
  "leader": ("Leadership: Claude Code with Opus, always. Check the real model with /model. Do not switch models on your own. "
             "Fable, Opus's reserve: if the problem is beyond the heavy weight, if the same problem is not solved in three attempts by different paths, "
             "or if the team goes off track and you cannot reorganize it, raise an alert to Fable without asking my permission, up to 2 times per project "

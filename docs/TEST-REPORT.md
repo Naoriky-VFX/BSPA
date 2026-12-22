@@ -140,9 +140,26 @@ Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request 
 
 Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
 
+## Local test of 5.4.0 · quota pause risk and automatic return (no AI, no quota)
+
+Done on 23/12/2026 with `python fontes/testar_risco.py`: sample quotas (Claude statusline, Codex rollout, Antigravity `agy usage` and an OpenCode database built in the test), teams on the simulator and a fake command in place of Claude. All in the background, no window opened. **40 checks, all passed.** Still passing: testar_fable.py (48), testar_correcoes.py (40), testar_comunidade.py (29), testar_sugestoes.py (48) and testar_recuperacao.py (81).
+
+| What was tested | Result |
+|---|---|
+| Risk line always shown: 🟢 low, 🟡 medium and 🔴 high, with the right AI (including a team: Codex at 91%) and the renewal date and time | passed |
+| Available quota = 100% minus the fullest window; a failed reading shows as "not read", with no made-up number | passed |
+| Estimated spend as a range (08 light: Claude 2 to 4%, Codex 1 to 3%) and the start snapshot of the quotas in the log | passed |
+| Ideal by risk: with little Claude quota, it moves from Claude-only to a multi-AI one; Claude-only ones get 🔴 "does not fit the quota now"; without the other AIs installed, ⚪ | passed |
+| Free OpenCode: today's requests and tokens from the local database (estimated); an error with `retryAfterMs` = at the limit, with the return time; `FreeUsageLimitError` and `GoUsageLimitError` recognized | passed |
+| "No" answer: start pause, plan in `lider.md` and the project starts by itself at the renewal (fake Claude opened) | passed |
+| Claude (leader): pause at 90% with the warning, return watcher started by itself, comes back by itself; `entrega` with the real spend on the same window and "Pauses: 1 (..., resumed automatically)" | passed |
+| Codex, Antigravity and OpenCode stop on quota, warn and come back by themselves at the renewal (task relaunched and finished); guided only notifies; `volta_automatica` false turns it off | passed |
+
+Not tested with the real AIs. Still to prove: the spend range on real medium and heavy projects (there is only one real measurement, on a light project), the 5-hour-to-week conversion (×0.2, not measured) and the return watcher really reopening Claude and the teams at a real renewal.
+
 ## Local test of 5.3.0 · Fable as Opus's reserve (no AI, no quota)
 
-Done on 23/12/2026 with `python fontes/testar_fable.py`. Claude was replaced by a fake command (`--claude-falso`) that only writes down the arguments it would receive, and the teams ran on the simulator: Fable **was never actually opened** and nothing spent quota. **50 checks, all passed.** `testar_correcoes.py` (40), `testar_comunidade.py` (29), `testar_sugestoes.py` (48) and `testar_recuperacao.py` (81) kept passing.
+Done on 23/12/2026 with `python fontes/testar_fable.py`. Claude was replaced by a fake command (`--claude-falso`) that only writes down the arguments it would receive, and the teams ran on the simulator: Fable **was never actually opened** and nothing spent quota. **48 checks, all passed.** `testar_correcoes.py` (40), `testar_comunidade.py` (29), `testar_sugestoes.py` (48) and `testar_recuperacao.py` (81) kept passing.
 
 | What was tested | Result |
 |---|---|
@@ -224,7 +241,8 @@ Research done on December 18, 2026, based on what each project shows publicly. S
 - The 5.2.2 fixes (C1 to C6) were also tested only on the computer (`python fontes/testar_correcoes.py`, 21 checks, all passed; against the previous code the write-lock test fails, which confirms the bug). Finding Codex and opening the terminal on Mac and Linux were tested by simulating those systems on Windows.
 - The 5.2.3 finishing touches (A1 to A6) and the new menu were also tested only on the computer, with no real AI (`python fontes/testar_correcoes.py`, 40 checks, all passed). The `permissoes_retomada` field comes off and was not proven with a really reopened Claude.
 - The 5.2 improvements were tested only on the computer (simulator and real data, no quota spent), not with the real AIs yet.
-- Fable as Opus's reserve (5.3.0) was tested only on the computer, with a fake command in place of Claude (`python fontes/testar_fable.py`, 50 checks, all passed). Fable was never actually opened. There is also no automatic watcher: if Opus gets stuck or does not notice the error, nobody calls Fable.
+- The pause risk and the automatic return (5.4.0) were tested only on the computer (`python fontes/testar_risco.py`, 40 checks, all passed). The spend range starts from a single real measurement (a light project) and the conversion to the week was not measured.
+- Fable as Opus's reserve (5.3.0) was tested only on the computer, with a fake command in place of Claude (`python fontes/testar_fable.py`, 48 checks, all passed). Fable was never actually opened. There is also no automatic watcher: if Opus gets stuck or does not notice the error, nobody calls Fable.
 
 ---
 BSPA Methodology · created by Evandro Tavares (Naoriky) · [BSPA Free Public License 1.0](../LICENSE)

@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.3-29D7FF?style=flat-square" />
+  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.4-29D7FF?style=flat-square" />
   <img alt="metodologias" src="https://img.shields.io/badge/metodologias-12-5FD3B0?style=flat-square" />
   <img alt="IAs" src="https://img.shields.io/badge/IAs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
   <img alt="testes reais" src="https://img.shields.io/badge/testes%20reais-aprovados-5FD3B0?style=flat-square" />
@@ -157,6 +157,24 @@ python bspa.py contrato criar --metodo 08 --categoria AE --pasta .   # contrato 
 python bspa.py retomar --pasta .                                     # o que parou, por quê, e o próximo passo
 python bspa.py cotas --pasta .                                       # cota de cada IA
 python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
+```
+
+### Novo na 5.4: risco de pausa por cota no cardápio
+
+Testado só no computador, com cotas de exemplo, o simulador de IA e um comando falso no lugar do Claude: **nenhuma IA real foi usada e nada gastou cota**.
+
+- **Cota disponível e quando renova.** O cardápio mostra o que sobra da cota de cada IA, lido na hora (as mesmas fontes que você vê), e a data e a hora em que cada uma renova.
+- **Risco de pausa, sempre.** `risco` compara o gasto estimado da metodologia (uma faixa, por peso do projeto) com a cota que sobra. Aparece sempre uma linha: "🟢 Risco de pausa: baixo", ou o aviso de que o projeto pode pausar pela cota de uma IA, com a data e a hora em que ela renova. A faixa parte da única medição real (site leve na 08: Claude ~3% e Codex ~2% da janela de 5 horas), por isso é estimativa.
+- **A ideal leva o risco em conta.** Com pouca cota no Claude, a ideal passa para uma metodologia que divide o trabalho com as outras IAs instaladas; o Claude/Opus continua liderando. As que não cabem na cota agora aparecem com 🔴.
+- **Sim ou não antes de começar.** Com risco médio ou alto, o Opus pergunta. Sim: começa, e se pausar volta sozinho. Não: o plano fica pronto e o projeto começa sozinho quando a cota renovar.
+- **Todas as equipes voltam sozinhas.** Antes, a volta dependia de alguém rodar `aguardar-cota`. Agora, quando o líder ou qualquer equipe (Codex, Antigravity, OpenCode) para por cota, o kit liga sozinho o vigia de volta, em segundo plano e sem gastar cota, e avisa na pausa e na volta.
+- **OpenCode grátis.** O limite do modelo grátis não é publicado. O kit conta os pedidos de hoje no banco local do OpenCode (marcado como estimado) e, quando o limite bate, lê no erro a hora exata da volta.
+- **Na entrega:** o gasto real de cada IA e "Pausas: N (motivo, duração), retomada automática".
+
+```bash
+python bspa.py risco --pasta . --metodo 08 --peso medio --todas   # cota disponível, renovação, gasto estimado e risco
+python bspa.py risco --pasta . --adiar --ia claude                # "não": começa sozinho na renovação
+python bspa.py entrega --pasta .                                  # gasto real e pausas
 ```
 
 ### Novo na 5.3: o Fable como reserva do Opus

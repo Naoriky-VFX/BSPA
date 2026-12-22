@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-5.3-29D7FF?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-5.4-29D7FF?style=flat-square" />
   <img alt="methodologies" src="https://img.shields.io/badge/methodologies-12-5FD3B0?style=flat-square" />
   <img alt="AIs" src="https://img.shields.io/badge/AIs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
   <img alt="real tests" src="https://img.shields.io/badge/real%20tests-passed-5FD3B0?style=flat-square" />
@@ -157,6 +157,24 @@ python bspa.py contrato criar --metodo 08 --categoria AE --pasta .   # the teams
 python bspa.py retomar --pasta .                                     # what stopped, why, and the next step
 python bspa.py cotas --pasta .                                       # quota of each AI
 python bspa.py substituir --equipe codex --pasta .                   # who takes over when the quota runs out
+```
+
+### New in 5.4: quota pause risk in the menu
+
+Tested only on the computer, with sample quotas, the AI simulator and a fake command in place of Claude: **no real AI was used and nothing spent quota**.
+
+- **Available quota and when it renews.** The menu shows what is left of each AI's quota, read on the spot (the same sources you see), and the date and time each one renews.
+- **Pause risk, always.** `risco` compares the methodology's estimated spend (a range, by project weight) with the quota left. One line always shows: "🟢 Pause risk: low", or the warning that the project may pause because of one AI's quota, with the date and time it renews. The range starts from the only real measurement (a light site on 08: Claude ~3% and Codex ~2% of the 5-hour window), so it is an estimate.
+- **The ideal one takes the risk into account.** With little Claude quota, the ideal moves to a methodology that shares the work with the other installed AIs; Claude/Opus still leads. The ones that do not fit the quota now show 🔴.
+- **Yes or no before starting.** With a medium or high risk, Opus asks. Yes: it starts, and if it pauses it comes back by itself. No: the plan is ready and the project starts by itself when the quota renews.
+- **Every team comes back by itself.** Before, the return depended on someone running `aguardar-cota`. Now, when the leader or any team (Codex, Antigravity, OpenCode) stops on quota, the kit starts the return watcher by itself, in the background and with no quota spent, and warns at the pause and at the return.
+- **Free OpenCode.** The free model's limit is not published. The kit counts today's requests in OpenCode's local database (marked as estimated) and, when the limit hits, reads the exact return time from the error.
+- **At delivery:** each AI's real spend and "Pauses: N (reason, duration), resumed automatically".
+
+```bash
+python bspa.py risco --pasta . --metodo 08 --peso medio --todas   # available quota, renewal, estimated spend and risk
+python bspa.py risco --pasta . --adiar --ia claude                # "no": starts by itself at the renewal
+python bspa.py entrega --pasta .                                  # real spend and pauses
 ```
 
 ### New in 5.3: Fable as Opus's reserve

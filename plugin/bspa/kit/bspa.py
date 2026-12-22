@@ -4,6 +4,7 @@
 (o 'cotas' só LÊ a cota: escritório, arquivos do Codex e 'agy usage', que não gastam tokens).
 'aguardar-cota' espera sem gastar cota e, no modo autônomo, abre o Claude numa conversa nova quando a cota volta.
 'fable alertar' (o Opus emite um alerta ao Fable) abre o Claude Code com o modelo Fable numa conversa nova.
+'risco' e 'entrega' só leem a cota (como o 'cotas') e o registro: não gastam cota.
 Só 'conectar --provar' e 'equipe' chamam outra ferramenta (Codex, Antigravity, OpenCode), e apenas quando você pede.
 'equipe' e 'escritorio' avisam o escritório dos robôs, se ele estiver ligado neste computador (127.0.0.1)."""
 from __future__ import annotations
@@ -1319,6 +1320,18 @@ def _equipe_aqui(args, pasta, criados):
         registrar("liberada", f"liberada (caiu, código {rc})", rc, motivo="caiu")
     else:
         registrar("feita", "feita", 0)
+    # 5.4.0: parou por cota? O vigia de volta desta equipe liga sozinho (autônomo relança; guiado avisa).
+    fim_ev = next((l for l in reversed(_ler_registro(pasta)) if l.get("sessao") == sessao and
+                   l.get("evento") in ("liberada", "feita")), None)
+    if fim_ev and fim_ev.get("evento") == "liberada" and fim_ev.get("motivo") == "cota" and not interino:
+        pid = _lancar_vigia_volta(pasta, args.ia)
+        volta_eq = fim_ev.get("volta")
+        _aviso_cota(pasta, tr(f"EQUIPE {nome.upper()} PAUSADA: a cota do {nome} chegou ao limite. Progresso salvo. Volta sozinha "
+                              + ("em " + _quando(volta_eq) + "." if volta_eq else f"quando a cota renovar (a IA não disse a hora; o kit confere a cada {INTERVALO_VOLTA} segundos).")
+                              + (f" Vigia de volta: PID {pid}." if pid else ""),
+                              f"TEAM {nome.upper()} PAUSED: {nome}'s quota reached its limit. Progress saved. Resumes by itself "
+                              + ("at " + _quando(volta_eq) + "." if volta_eq else f"when the quota renews (the AI did not say the time; the kit checks every {INTERVALO_VOLTA} seconds).")
+                              + (f" Return watcher: PID {pid}." if pid else "")), args.porta)
     print()
     _linha("ok" if rc == 0 and not motivo_fim else "erro", "■", f"{nome} encerrou com código {rc} em {minutos:.1f} min." +
            (f" Tarefa liberada ({motivo_fim})." if motivo_fim else "") +
@@ -1398,6 +1411,7 @@ def _ler_contrato(pasta):
     dados.setdefault("modelo_ativo", {})
     dados.setdefault("orcamento_api", 0)
     dados.setdefault("fable", dict(FABLE_PADRAO))
+    dados.setdefault("volta_automatica", True)
     return dados
 
 
@@ -1447,7 +1461,11 @@ def _modelo_contrato():
                "pede permissão ao usuário. modelo: o que vai no --model do Claude Code (padrão fable).",
                "fable: Opus's reserve. Opus raises an alert to Fable (python bspa.py fable alertar --pasta . --motivo "
                "\"...\") without asking permission up to max_entradas times per project (default 2; 0 = always asks); "
-               "after that it asks the user. modelo: what goes in Claude Code's --model (default fable).")],
+               "after that it asks the user. modelo: what goes in Claude Code's --model (default fable)."),
+            tr("volta_automatica: true (padrão). Quando o líder pausa ou uma equipe para por cota, o kit liga sozinho o "
+               "aguardar-cota em segundo plano (autônomo volta sozinho; guiado avisa). false = só manual.",
+               "volta_automatica: true (default). When the leader pauses or a team stops on quota, the kit starts "
+               "aguardar-cota in the background by itself (autonomous resumes by itself; guided notifies). false = manual only.")],
         "versao": 1,
         "historico": [{"versao": 1, "data": _hoje(), "mudou": tr("contrato criado", "contract created"), "afeta": []}],
         "areas": {"claude": ["contratos/", "README.md"], "codex": ["backend/"], "antigravity": ["frontend/"],
@@ -1467,6 +1485,7 @@ def _modelo_contrato():
         "orcamento_api": 0,
         "permissoes_retomada": False,
         "fable": dict(FABLE_PADRAO),
+        "volta_automatica": True,
     }
 
 
@@ -2339,7 +2358,8 @@ AVISOS_COTA = {
     "antigravity": [r"you.?ve reached your .{0,40}quota limit", r"usage limit reached", r"exhausted your (?:quota|capacity)",
                     r"resource_exhausted", r"quota[_ ]exceeded", r"prepaid balance is insufficient",
                     r"experiencing high traffic"],
-    "opencode": [r"free usage limit reached", r"freeusagelimiterror", r"usage limit reached", r"rate limit exceeded",
+    "opencode": [r"free usage limit reached", r"free usage exceeded", r"freeusagelimiterror", r"gousagelimiterror",
+                 r"usage limit reached", r"rate limit exceeded",
                  r"reached (?:your monthly|today's) .{0,60}(?:allowance|limit)", r"insufficient_quota", r"\b429\b",
                  r"resource_exhausted"],
 }
@@ -2375,6 +2395,9 @@ def _hora_volta(texto, agora=None):
     """Quando a cota volta, pelo texto do aviso da IA. Devolve a hora (ISO) ou None se a IA não disse."""
     import datetime
     agora = agora or datetime.datetime.now().astimezone()
+    ms = re.search(r'retryAfterMs\\?"?\s*[:=]\s*(\d+)', texto or "")      # OpenCode: o erro traz a espera em ms
+    if ms:
+        return (agora + datetime.timedelta(milliseconds=int(ms.group(1)))).isoformat(timespec="seconds")
     m = VOLTA.search(texto or "")
     if not m:
         return None
@@ -3494,8 +3517,19 @@ def _lider_cota(pasta, contrato, args):
              f"current item and stop. Quota: {_texto_volta(volta, janela)} (window {janela})."))
     if semana:
         print(_aviso_semana(volta))
-    print(tr("Para voltar sozinho quando a cota renovar: python bspa.py aguardar-cota --pasta .",
-             "To come back by itself when the quota renews: python bspa.py aguardar-cota --pasta ."))
+    pid = _lancar_vigia_volta(pasta, None)       # 5.4.0: a volta é automática (sem o líder precisar lembrar)
+    if pid:
+        print(tr(f"Vigia de volta ligado em segundo plano (PID {pid}): sem gastar cota.",
+                 f"Return watcher on in the background (PID {pid}): no quota spent."))
+    else:
+        print(tr("Para voltar sozinho quando a cota renovar: python bspa.py aguardar-cota --pasta .",
+                 "To come back by itself when the quota renews: python bspa.py aguardar-cota --pasta ."))
+    _aviso_cota(pasta, tr(f"PROJETO PAUSADO: a cota do Claude chegou a {pct:g}%. Progresso salvo. "
+                          + (f"Volta sozinho em {_quando(volta)}." if volta else
+                             f"Volta sozinho quando a cota renovar (o kit confere a cada {INTERVALO_VOLTA} segundos, sem gastar cota)."),
+                          f"PROJECT PAUSED: Claude's quota reached {pct:g}%. Progress saved. "
+                          + (f"Resumes by itself at {_quando(volta)}." if volta else
+                             f"Resumes by itself when the quota renews (the kit checks every {INTERVALO_VOLTA} seconds, no quota spent).")), args.porta)
     return 0
 
 
@@ -3551,9 +3585,17 @@ def _lider_interino(pasta, contrato, args):
 
 
 # ---- aguardar a cota do líder voltar ------------------------------------------------------------------------------
+def _aviso_cota(pasta, texto, porta=None, evento="waiting"):
+    """5.4.0: aviso de pausa ou de volta por cota: tela, escritório e notificação do Windows (não repete no registro)."""
+    print(texto)
+    avisar(evento, "lider", "cota", pasta, porta, title="BSPA", text=texto)
+    if not os.environ.get("BSPA_SEM_NOTIFICACAO"):
+        _notificar_windows("BSPA", texto)
+
+
 def _notificar_windows(titulo, texto):
     """Notificação do Windows pelo PowerShell (sem pacote extra). Devolve True se mandou."""
-    if os.name != "nt":
+    if os.name != "nt" or os.environ.get("BSPA_SEM_NOTIFICACAO"):   # testes: nenhuma notificação de verdade
         return False
     seguro = lambda s: str(s).replace("'", "''")[:200]
     ps = ("[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null;"
@@ -3591,6 +3633,17 @@ def _aguardar_equipe(pasta, args):
     modo = (args.modo or (contrato or {}).get("categoria") or "G").upper()
     autonomo = modo in ("A", "AE")
     volta, janela = (_ler_volta(args.volta), None) if args.volta else _volta_da_equipe(pasta, eq, contrato)
+    if not volta and eq == "opencode":
+        volta = (_uso_opencode(modelo_opencode()) or {}).get("volta")
+    if not volta:
+        # 5.4.0: a IA não disse a hora. Estimativa honesta: a menor janela de cota é de 5 h, contada da parada.
+        parada = next((l.get("hora") for l in reversed(_ler_registro(pasta)) if l.get("equipe") == eq and
+                       l.get("evento") in ("liberada", "equipe_pausada", "aviso")), None)
+        if parada and _data(parada):
+            import datetime
+            volta = (_data(parada) + datetime.timedelta(hours=5)).isoformat(timespec="seconds")
+            print(tr(f"A IA não disse quando a cota de {eq} volta: estimei 5 h depois da parada ({_quando(volta)}).",
+                     f"The AI did not say when {eq}'s quota is back: estimated 5 h after the stop ({_quando(volta)})."))
     if not volta:
         print(tr(f"Não sei quando a cota de {eq} volta. Informe: --volta HH:MM", f"I don't know when {eq}'s quota is back. Give it: --volta HH:MM"))
         return 1
@@ -3627,6 +3680,9 @@ def _aguardar_equipe(pasta, args):
         rc = 0
     print(tr(f"A cota de {eq} voltou: relancei a tarefa {tid or '-'} (o item pela metade é testado primeiro).",
              f"{eq}'s quota is back: relaunched task {tid or '-'} (the half-done item is tested first)."))
+    _aviso_cota(pasta, tr(f"A COTA DO {NOME_IA.get(eq, eq).upper()} RENOVOU. Equipe retomada automaticamente (tarefa {tid or '-'}).",
+                          f"{NOME_IA.get(eq, eq).upper()}'S QUOTA RENEWED. Team resumed automatically (task {tid or '-'})."),
+               args.porta, "start")
     return rc
 
 
@@ -3700,6 +3756,13 @@ def wait_quota_run(args):
     print(tr("A cota voltou: pausa encerrada e o Claude aberto numa conversa NOVA na pasta do projeto, com a ordem de ler "
              ".bspa/lider.md e rodar retomar.", "The quota is back: pause ended and Claude opened in a NEW conversation in "
              "the project folder, told to read .bspa/lider.md and run retomar."))
+    quem = NOME_IA.get(pausa.get("ia") or "claude", "Claude")
+    if pausa.get("inicio"):
+        _aviso_cota(pasta, tr(f"A COTA DO {quem.upper()} RENOVOU. Projeto começou automaticamente.",
+                              f"{quem.upper()}'S QUOTA RENEWED. Project started automatically."), args.porta, "start")
+    else:
+        _aviso_cota(pasta, tr(f"A COTA DO {quem.upper()} RENOVOU. Projeto retomado automaticamente.",
+                              f"{quem.upper()}'S QUOTA RENEWED. Project resumed automatically."), args.porta, "start")
     return 0
 
 
@@ -4016,6 +4079,470 @@ def fable_run(args):
     return 0
 
 
+# ---- 5.4.0: risco de pausa por cota (cardápio) e volta automática de todas as equipes -------------------------------
+# risco: lê a cota REAL agora (as mesmas fontes do 'cotas': statusline/escritório do Claude, rate_limits do Codex,
+# 'agy usage' do Antigravity e o banco local do OpenCode), estima o gasto da metodologia pelo peso do projeto e compara
+# com o que sobra até o ponto de pausa (90%). Zero IA, zero cota. A estimativa é calibrada pela única medição real que
+# temos (site leve na 08 em autônomo econômico: Claude ~3% e Codex ~2% da janela de 5 h) e sai SEMPRE como faixa.
+PAUSA_PCT = 90.0                 # o kit pausa o líder e substitui a equipe em 90%: o que sobra para o projeto vai até aqui
+PESOS = {"leve": 1.0, "medio": 2.5, "pesado": 6.0, "super": 12.0}
+PESO_ALIAS = {"médio": "medio", "super pesado": "super", "super-pesado": "super", "superpesado": "super",
+              "pequeno": "leve", "grande": "pesado"}
+# Gasto em pontos (%) da janela de 5 h de cada IA, projeto LEVE em modo econômico (A/G gastam ~1,4x).
+# Âncora: 08 AE, site leve: Claude ~3% e Codex ~2% (medido). O resto é proporção pelo número de agentes de cada IA.
+GASTO_BASE = {
+    "01": {"claude": (4, 7)}, "02": {"claude": (5, 8)}, "03": {"claude": (4, 7)}, "04": {"claude": (5, 8)},
+    "05": {"claude": (10, 16)}, "06": {"claude": (6, 10)},
+    "07": {"claude": (2, 4), "codex": (1, 3), "antigravity": (2, 4)},
+    "08": {"claude": (2, 4), "codex": (1, 3), "antigravity": (2, 5)},
+    "09": {"claude": (2, 4), "antigravity": (3, 6)},
+    "10": {"claude": (2, 4), "antigravity": (4, 7)},
+    "11": {"claude": (2, 4), "antigravity": (2, 4), "opencode": (20, 60)},
+    "12": {"claude": (2, 4), "antigravity": (2, 5), "opencode": (30, 90)},
+}
+INTERVALO_VOLTA = 30             # segundos entre as conferências do vigia de volta (aguardar-cota)
+SEMANA_FATOR = 0.2               # estimado: 1 ponto da janela de 5 h ~ 0,2 ponto da semana (não medido)
+OPENCODE_LIMITE_VISTO = 250      # pedidos/dia em que o limite grátis já bateu nesta máquina (não publicado; varia)
+NOME_IA = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity", "opencode": "OpenCode"}
+ORDEM_RISCO = {"baixo": 0, "medio": 1, "alto": 2}
+
+
+def _peso(valor):
+    v = " ".join(str(valor or "medio").lower().split())
+    v = PESO_ALIAS.get(v, v)
+    if v not in PESOS:
+        raise ValueError(tr("peso: use leve, medio, pesado ou super.", "peso: use leve, medio, pesado or super."))
+    return v
+
+
+def _gasto_estimado(mid, peso, categoria=None):
+    """{ia: (min, max)}: pontos (%) da janela de 5 h; OpenCode em pedidos do dia (grátis, sem porcentagem)."""
+    fator = PESOS[_peso(peso)] * (1.0 if (categoria or "AE").upper() in ("AE", "GE") else 1.4)
+    return {ia: (round(lo * fator, 1), round(hi * fator, 1)) for ia, (lo, hi) in GASTO_BASE[mid].items()}
+
+
+# ---- OpenCode: o banco local (~/.local/share/opencode/opencode.db) guarda cada resposta com o modelo, os tokens e o
+# erro de limite (provider.free-limit, com retryAfterMs). Lido só para leitura; as tabelas de conta e chave não são lidas.
+def _opencode_db():
+    env = os.environ.get("BSPA_OPENCODE_DB")
+    if env is not None:
+        return Path(env) if env and Path(env).is_file() else None
+    for base in (os.environ.get("XDG_DATA_HOME"), str(Path.home() / ".local" / "share")):
+        if base and (Path(base) / "opencode" / "opencode.db").is_file():
+            return Path(base) / "opencode" / "opencode.db"
+    return None
+
+
+def _achar_chave(obj, chave, fundo=0):
+    if fundo > 6:
+        return None
+    if isinstance(obj, dict):
+        if chave in obj:
+            return obj[chave]
+        for v in obj.values():
+            r = _achar_chave(v, chave, fundo + 1)
+            if r is not None:
+                return r
+    elif isinstance(obj, list):
+        for v in obj:
+            r = _achar_chave(v, chave, fundo + 1)
+            if r is not None:
+                return r
+    elif isinstance(obj, str) and chave in obj and obj.lstrip().startswith("{"):
+        try:
+            import json
+            return _achar_chave(json.loads(obj), chave, fundo + 1)
+        except ValueError:
+            return None
+    return None
+
+
+def _uso_opencode(modelo=None):
+    """Uso do modelo do OpenCode hoje (pedidos e tokens) e o último erro de limite, pelo banco local. None se não der."""
+    import datetime
+    import json
+    import sqlite3
+    db = _opencode_db()
+    if not db:
+        return None
+    prov, _, mid = (modelo or modelo_opencode()).partition("/")
+    meia_noite = datetime.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+    desde_ms = int((meia_noite - datetime.timedelta(days=1)).timestamp() * 1000)
+    try:
+        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=2)
+        try:
+            linhas = con.execute("select time_created, data from session_message where type = 'assistant' "
+                                 "and time_created >= ? order by time_created", (desde_ms,)).fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return None
+    hoje_ms = int(meia_noite.timestamp() * 1000)
+    uso = {"pedidos": 0, "tokens": 0, "limitado": False, "volta": None, "ultimo_erro": None}
+    for criado, bruto in linhas:
+        try:
+            d = json.loads(bruto)
+        except ValueError:
+            continue
+        m = d.get("model") or {}
+        if m.get("providerID") != prov or m.get("id") != mid:
+            continue
+        erro = d.get("error")
+        if erro and "limit" in json.dumps(erro).lower():
+            espera = _achar_chave(erro, "retryAfterMs")
+            try:
+                volta = (criado + int(espera)) / 1000.0 if espera is not None else None
+            except (TypeError, ValueError):
+                volta = None
+            uso["ultimo_erro"] = _iso_de_segundos(criado / 1000.0)
+            uso["volta"] = _iso_de_segundos(volta) if volta else None
+            uso["limitado"] = bool(volta and volta > time.time())
+            continue
+        if criado >= hoje_ms:
+            t = d.get("tokens") or {}
+            uso["pedidos"] += 1
+            uso["tokens"] += int(t.get("input") or 0) + int(t.get("output") or 0)
+    if uso["volta"] and not uso["limitado"]:
+        uso["volta"] = None
+    return uso
+
+
+def _disponivel(m):
+    """Texto da cota disponível de uma IA (100 - usado na janela mais cheia) ou o motivo de não haver número."""
+    if m["ia"] == "opencode":
+        u = m.get("uso")
+        if u is None:
+            return tr("OpenCode grátis (com limite; uso não lido)", "OpenCode free (limited; usage not read)")
+        if u["limitado"]:
+            return tr(f"OpenCode grátis: NO LIMITE agora (volta {_quando(u['volta'])})",
+                      f"OpenCode free: AT THE LIMIT now (back {_quando(u['volta'])})")
+        return tr(f"OpenCode grátis (com limite; hoje {u['pedidos']} pedidos, estimado)",
+                  f"OpenCode free (limited; {u['pedidos']} requests today, estimated)")
+    if m["pct"] is None:
+        return tr(f"{NOME_IA[m['ia']]} não lida", f"{NOME_IA[m['ia']]} not read")
+    return f"{NOME_IA[m['ia']]} {max(0.0, 100 - m['pct']):.0f}%"
+
+
+def _risco_ia(m, faixa):
+    """(risco, volta, detalhe) de uma IA: compara a faixa de gasto com o que sobra até 90% em cada janela."""
+    lo, hi = faixa
+    if m["ia"] == "opencode":
+        u = m.get("uso")
+        if u is None:
+            return "baixo", None, tr("estimado: o OpenCode grátis não informa a cota", "estimated: free OpenCode reports no quota")
+        if u["limitado"]:
+            return "alto", u["volta"], tr("no limite grátis agora", "at the free limit now")
+        if u["pedidos"] + hi > OPENCODE_LIMITE_VISTO:
+            return ("alto" if u["pedidos"] + lo > OPENCODE_LIMITE_VISTO else "medio"), None, \
+                tr(f"estimado: hoje {u['pedidos']} pedidos; o limite grátis já bateu perto de {OPENCODE_LIMITE_VISTO}",
+                   f"estimated: {u['pedidos']} requests today; the free limit has hit near {OPENCODE_LIMITE_VISTO}")
+        return "baixo", None, tr(f"estimado: hoje {u['pedidos']} pedidos", f"estimated: {u['pedidos']} requests today")
+    if m["pct"] is None:
+        return None, None, tr("cota não lida", "quota not read")
+    pior, volta = "baixo", None
+    for j in m.get("janelas") or []:
+        livre = PAUSA_PCT - float(j["pct"])
+        f = SEMANA_FATOR if j["janela"] == "semana" else 1.0
+        r = "baixo" if hi * f <= livre else "medio" if lo * f <= livre else "alto"
+        if ORDEM_RISCO[r] > ORDEM_RISCO[pior] or (r == pior and r != "baixo" and not volta):
+            pior, volta = r, j.get("volta")
+    return pior, volta, ""
+
+
+def _avaliar_risco(pasta, mid, peso, categoria=None, real=True, porta=None, medidas=None):
+    contrato = _contrato_ou_none(pasta) if pasta and Path(pasta).is_dir() else None
+    gasto = _gasto_estimado(mid, peso, categoria)
+    ias = ["claude", "codex", "antigravity", "opencode"]
+    if medidas is None:
+        medidas = {}
+        for ia in ias:
+            m = _cota_de(ia, pasta, real=real, porta=porta, contrato=contrato)
+            if ia == "opencode":
+                m["uso"] = _uso_opencode(modelo_opencode())
+            medidas[ia] = m
+    por_ia = {}
+    for ia, faixa in gasto.items():
+        r, volta, detalhe = _risco_ia(medidas[ia], faixa)
+        por_ia[ia] = {"risco": r, "volta": volta, "detalhe": detalhe, "faixa": faixa}
+    lidos = [x for x in por_ia.values() if x["risco"]]
+    geral = max((x["risco"] for x in lidos), key=lambda r: ORDEM_RISCO[r], default=None)
+    culpadas = [ia for ia, x in por_ia.items() if geral and x["risco"] == geral and geral != "baixo"]
+    nao_lidas = [ia for ia, x in por_ia.items() if x["risco"] is None]
+    return {"metodo": mid, "peso": _peso(peso), "categoria": (categoria or "AE").upper(), "medidas": medidas,
+            "gasto": gasto, "por_ia": por_ia, "risco": geral, "culpadas": culpadas, "nao_lidas": nao_lidas}
+
+
+def _faixa_txt(ia, faixa):
+    lo, hi = faixa
+    if ia == "opencode":
+        return tr(f"OpenCode {lo:.0f} a {hi:.0f} pedidos (grátis)", f"OpenCode {lo:.0f} to {hi:.0f} requests (free)")
+    n = (lambda x: f"{x:g}") if EN else (lambda x: f"{x:g}".replace(".", ","))
+    return tr(f"{NOME_IA[ia]} {n(lo)} a {n(hi)}%", f"{NOME_IA[ia]} {n(lo)} to {n(hi)}%")
+
+
+def _renova_txt(m):
+    """Quando cada janela da IA renova (data e hora), pela mesma leitura."""
+    nome = NOME_IA[m["ia"]]
+    if m["ia"] == "opencode":
+        u = m.get("uso") or {}
+        return f"{nome} " + (_quando(u["volta"]) if u.get("volta") else tr("limite diário, hora não publicada", "daily limit, time not published"))
+    js = [j for j in (m.get("janelas") or []) if j.get("volta")]
+    if not js:
+        return f"{nome} " + tr("sem hora", "no time")
+    return f"{nome} " + ", ".join(f"{_quando(j['volta'])} ({tr(j['janela'], 'week') if j['janela'] == 'semana' else j['janela']})" for j in js)
+
+
+def _linhas_risco(av):
+    """As linhas do cardápio: cota disponível, gasto estimado e a linha do risco (sempre)."""
+    med = av["medidas"]
+    linhas = [tr("Cota disponível agora: ", "Quota available now: ") + " · ".join(_disponivel(med[ia]) for ia in
+                                                                               ("claude", "codex", "antigravity", "opencode"))]
+    linhas.append(tr("Renova: ", "Renews: ") + " · ".join(_renova_txt(med[ia]) for ia in ("claude", "codex", "antigravity", "opencode")))
+    linhas.append(tr(f"Gasto estimado (metodologia {av['metodo']}, peso {av['peso']}): ",
+                     f"Estimated spend (methodology {av['metodo']}, weight {av['peso']}): ")
+                  + " · ".join(_faixa_txt(ia, f) for ia, f in av["gasto"].items())
+                  + tr(" da janela de 5 h (estimativa calibrada pelo teste real; não é exato)",
+                       " of the 5-hour window (estimate calibrated by the real test; not exact)"))
+    if av["risco"] in (None, "baixo"):
+        linha = "🟢 " + tr("Risco de pausa: baixo", "Pause risk: low")
+        if av["nao_lidas"]:
+            linha += tr(" (sem a cota de " + ", ".join(NOME_IA[i] for i in av["nao_lidas"]) + ", que não foi lida)",
+                        " (without the quota of " + ", ".join(NOME_IA[i] for i in av["nao_lidas"]) + ", which was not read)")
+        linhas.append(linha)
+        return linhas
+    nome = " e ".join(NOME_IA[i] for i in av["culpadas"]) if not EN else " and ".join(NOME_IA[i] for i in av["culpadas"])
+    voltas = "; ".join(f"{NOME_IA[i]}: {_quando(av['por_ia'][i]['volta']) if av['por_ia'][i]['volta'] else tr(f'o kit confere a cada {INTERVALO_VOLTA} segundos', f'the kit checks every {INTERVALO_VOLTA} seconds')}"
+                       for i in av["culpadas"])
+    marca = "🔴 " + tr("Risco de pausa: alto", "Pause risk: high") if av["risco"] == "alto" else \
+        "🟡 " + tr("Risco de pausa: médio", "Pause risk: medium")
+    linhas.append(marca)
+    linhas.append(tr(f"Este projeto pode pausar por limite de cota do {nome}. Se pausar, tudo fica salvo e ele continua "
+                     f"sozinho quando a cota renovar ({voltas}).",
+                     f"This project may pause because of {nome}'s quota limit. If it pauses, everything is saved and it "
+                     f"goes on by itself when the quota renews ({voltas})."))
+    for i in av["culpadas"]:
+        if av["por_ia"][i]["detalhe"]:
+            linhas.append("  " + NOME_IA[i] + ": " + av["por_ia"][i]["detalhe"])
+    return linhas
+
+
+def _ias_instaladas():
+    """Quais IAs estão instaladas, sem gastar nada (as mesmas buscas do conectar)."""
+    tem = {"claude": True}
+    for ia, (nome, lugares) in {"codex": ("codex", CODEX_LUGARES), "antigravity": ("agy", AGY_LUGARES),
+                               "opencode": ("opencode", [])}.items():
+        tem[ia] = bool(achar(nome, lugares))
+    return tem
+
+
+def _ideal_pelo_risco(avs, sugerida, instaladas):
+    """Metodologia ideal levando o risco em conta: a sugerida, se o risco dela é baixo; senão, entre as que dá para usar
+    (IAs instaladas), a de menor risco, preferindo a que tira mais trabalho do Claude. O Claude/Opus sempre lidera."""
+    usaveis = {mid: av for mid, av in avs.items() if all(instaladas.get(ia) for ia in av["gasto"])}
+    if sugerida in usaveis and usaveis[sugerida]["risco"] in (None, "baixo"):
+        return sugerida
+    if not usaveis:
+        return sugerida
+    return min(usaveis, key=lambda mid: (ORDEM_RISCO.get(usaveis[mid]["risco"] or "baixo", 0),
+                                         usaveis[mid]["gasto"]["claude"][1], mid != sugerida, mid))
+
+
+def risk_run(args):
+    import json
+    pasta = Path(args.pasta).resolve()
+    peso = _peso(args.peso)
+    cat = (args.categoria or "AE").upper()
+    if args.adiar:
+        return _adiar_pelo_risco(pasta, args)
+    instaladas = _ias_instaladas() if not args.ias else {ia: ia in [x.strip().lower() for x in args.ias.split(",")]
+                                                          for ia in ("claude", "codex", "antigravity", "opencode")}
+    instaladas["claude"] = True
+    medidas = {}
+    contrato = _contrato_ou_none(pasta) if pasta.is_dir() else None
+    for ia in ("claude", "codex", "antigravity", "opencode"):
+        m = _cota_de(ia, pasta, real=not args.sem_real, porta=args.porta, contrato=contrato)
+        if ia == "opencode":
+            m["uso"] = _uso_opencode(modelo_opencode())
+        medidas[ia] = m
+    metodos = [args.metodo] if args.metodo and not args.todas else sorted(GASTO_BASE)
+    avs = {mid: _avaliar_risco(pasta, mid, peso, cat, medidas=medidas) for mid in metodos}
+    sugerida = args.metodo or (metodos[0] if len(metodos) == 1 else None)
+    ideal = _ideal_pelo_risco(avs, sugerida, instaladas) if args.todas else sugerida
+    if args.json:
+        print(json.dumps({"ideal": ideal, "instaladas": instaladas, "avaliacoes": avs}, ensure_ascii=False, indent=1, default=str))
+        return 0
+    principal = avs[ideal] if ideal in avs else avs[metodos[0]]
+    print(tr("IAs instaladas: ", "Installed AIs: ") + " · ".join(NOME_IA[i] for i, ok in instaladas.items() if ok))
+    for linha in _linhas_risco(principal):
+        print(linha)
+    if args.todas:
+        print(tr("Risco de pausa por metodologia:", "Pause risk per methodology:"))
+        for mid, av in avs.items():
+            falta = [NOME_IA[i] for i in av["gasto"] if not instaladas.get(i)]
+            sinal = "⚪" if falta else {"alto": "🔴", "medio": "🟡"}.get(av["risco"], "🟢")
+            texto = tr("falta instalar ", "missing ") + ", ".join(falta) if falta else \
+                tr({"alto": "não cabe na cota agora", "medio": "pode pausar"}.get(av["risco"], "cabe na cota"),
+                   {"alto": "does not fit the quota now", "medio": "may pause"}.get(av["risco"], "fits the quota"))
+            print(f"  {sinal} {mid} · {texto} · " + " · ".join(_faixa_txt(i, f) for i, f in av["gasto"].items()))
+        if sugerida and ideal != sugerida:
+            print(tr(f"Ideal pelo risco: {ideal} (a {sugerida} pode pausar; a {ideal} divide o trabalho com IAs que têm cota; "
+                     f"o Claude/Opus continua liderando).",
+                     f"Ideal by risk: {ideal} ({sugerida} may pause; {ideal} shares the work with AIs that have quota; "
+                     f"Claude/Opus still leads)."))
+        else:
+            print(tr(f"Ideal pelo risco: {ideal}", f"Ideal by risk: {ideal}"))
+    if (pasta / PASTA_BSPA).is_dir():
+        _registrar(pasta, equipe="claude", ia="kit", evento="risco", metodo=principal["metodo"], peso=peso,
+                   risco=principal["risco"] or "baixo", culpadas=principal["culpadas"], cotas_inicio=_foto_cotas(medidas))
+    return 0
+
+
+def _foto_cotas(medidas):
+    """{ia: {janela: [pct, volta]}} para comparar no fim a MESMA janela (gasto real)."""
+    foto = {}
+    for ia, m in medidas.items():
+        if ia == "opencode":
+            u = m.get("uso") or {}
+            foto[ia] = {"pedidos": u.get("pedidos"), "tokens": u.get("tokens")}
+        else:
+            foto[ia] = {j["janela"]: [j["pct"], j.get("volta")] for j in (m.get("janelas") or [])}
+    return foto
+
+
+def delivery_run(args):
+    """Entrega final: gasto real por IA (a mesma janela do começo ao fim) e as pausas por cota com a duração."""
+    pasta = Path(args.pasta).resolve()
+    linhas = _ler_registro(pasta)
+    inicio = next((l.get("cotas_inicio") for l in linhas if l.get("evento") == "risco" and l.get("cotas_inicio")), None)
+    contrato = _contrato_ou_none(pasta)
+    agora = {}
+    for ia in ("claude", "codex", "antigravity", "opencode"):
+        m = _cota_de(ia, pasta, real=not args.sem_real, porta=args.porta, contrato=contrato)
+        if ia == "opencode":
+            m["uso"] = _uso_opencode(modelo_opencode())
+        agora[ia] = m
+    fim = _foto_cotas(agora)
+    partes = []
+    for ia in ("claude", "codex", "antigravity", "opencode"):
+        a, b = (inicio or {}).get(ia) or {}, fim.get(ia) or {}
+        if ia == "opencode":
+            if b.get("pedidos") is not None:
+                partes.append(tr(f"OpenCode {b['pedidos']} pedidos hoje (grátis)", f"OpenCode {b['pedidos']} requests today (free)"))
+            continue
+        textos = []
+        for janela in ("5h", "semana"):
+            if janela in a and janela in b:
+                ini, vini = a[janela]
+                renovou = vini and (_segundos_desde(vini) or -1) >= 0
+                if renovou:
+                    textos.append(tr(f"{janela}: renovou no meio (agora {b[janela][0]:.0f}%)", f"{janela}: renewed midway (now {b[janela][0]:.0f}%)"))
+                else:
+                    textos.append(f"{janela} +{max(0.0, b[janela][0] - ini):.0f}% ({ini:.0f}% → {b[janela][0]:.0f}%)")
+        if textos:
+            partes.append(f"{NOME_IA[ia]} " + ", ".join(textos))
+    print(tr("Gasto real: ", "Real spend: ") + ("; ".join(partes) if partes and inicio else
+                                                tr("sem a leitura do começo (rode bspa.py risco antes de começar)",
+                                                   "no reading from the start (run bspa.py risco before starting)")))
+    pausas, abertas = [], {}
+    for l in linhas:
+        ev, eq = l.get("evento"), l.get("equipe") or "claude"
+        if ev == "pausado" or (ev == "liberada" and l.get("motivo") == "cota"):
+            abertas[eq] = l
+        elif ev in ("retomado", "cota_voltou") and eq in abertas:
+            p = abertas.pop(eq)
+            dur = (_data(l.get("hora")) - _data(p.get("hora"))).total_seconds() / 60 if _data(l.get("hora")) and _data(p.get("hora")) else None
+            auto = ev == "cota_voltou" and str(l.get("detalhe", "")).startswith("modo A")   # A ou AE: voltou sozinho
+            pausas.append((eq, p.get("detalhe", ""), dur, auto))
+    textos = []
+    for eq, det, dur, auto in pausas:
+        texto = f"{NOME_IA.get(eq, eq)}: {det}"
+        if dur is not None:
+            texto += f" ({dur:.0f} min" + (tr(", retomada automática", ", resumed automatically") if auto else "") + ")"
+        textos.append(texto)
+    textos += [f"{NOME_IA.get(eq, eq)}: {p.get('detalhe', '')} (" + tr("ainda pausada", "still paused") + ")" for eq, p in abertas.items()]
+    print(tr("Pausas: ", "Pauses: ") + (f"{len(textos)} (" + "; ".join(textos) + ")" if textos else "0"))
+    return 0
+
+
+def _adiar_pelo_risco(pasta, args):
+    """Resposta "não" ao risco de pausa: o projeto não começa; fica preparado (plano no lider.md) e o kit aguarda a cota
+    renovar para começar sozinho (aguardar-cota em segundo plano, no modo autônomo)."""
+    import json
+    pasta.mkdir(parents=True, exist_ok=True)
+    volta = _ler_volta(args.volta) if args.volta else None
+    ia = (args.ia or "claude").lower()
+    if not volta:
+        m = _cota_de(ia, pasta, real=not args.sem_real, porta=args.porta, contrato=_contrato_ou_none(pasta))
+        if ia == "opencode":
+            volta = (_uso_opencode(modelo_opencode()) or {}).get("volta")
+        else:
+            volta = m.get("volta")
+    if not volta:
+        raise ValueError(tr("adiar: não sei quando a cota renova. Informe --volta HH:MM (ou 'AAAA-MM-DD HH:MM').",
+                            "adiar: I don't know when the quota renews. Give --volta HH:MM (or 'YYYY-MM-DD HH:MM')."))
+    motivo = tr(f"adiado: risco de pausa por cota do {NOME_IA.get(ia, ia)}", f"postponed: pause risk from {NOME_IA.get(ia, ia)}'s quota")
+    _gravar_atomico(_arquivo_pausa(pasta), json.dumps({"desde": _hora(), "motivo": motivo, "volta": volta, "fonte": "risco",
+                                                       "ia": ia, "inicio": True}, ensure_ascii=False, indent=2) + "\n")
+    _registrar(pasta, equipe="claude", ia="Claude", evento="pausado", detalhe=motivo, volta=volta)
+    contrato = _contrato_ou_none(pasta)
+    _lider_atualizar(pasta, contrato, nota=motivo, proximo=tr(f"começar o projeto pelo plano quando a cota renovar ({_quando(volta)})",
+                                                             f"start the project from the plan when the quota renews ({_quando(volta)})"))
+    pid = _lancar_vigia_volta(pasta, None, modo="A")
+    print(tr(f"Projeto preparado e adiado: começa sozinho quando a cota do {NOME_IA.get(ia, ia)} renovar ({_quando(volta)})."
+             + (f" Vigia de volta ligado (PID {pid})." if pid else " Rode: python bspa.py aguardar-cota --pasta . --modo A"),
+             f"Project prepared and postponed: it starts by itself when {NOME_IA.get(ia, ia)}'s quota renews ({_quando(volta)})."
+             + (f" Return watcher on (PID {pid})." if pid else " Run: python bspa.py aguardar-cota --pasta . --modo A")))
+    return 0
+
+
+# ---- volta automática: quando o líder pausa ou uma equipe para por cota, o kit liga sozinho o vigia de volta
+# (aguardar-cota), escondido e sem gastar cota. Autônomo: relança/reabre na renovação; guiado: avisa.
+def _arquivo_vigia_volta(pasta, equipe):
+    return Path(pasta) / PASTA_BSPA / f"vigia-volta-{equipe or 'lider'}.json"
+
+
+def _lancar_vigia_volta(pasta, equipe=None, modo=None):
+    """Liga o 'aguardar-cota' em segundo plano (sem janela). Não liga dois para a mesma equipe. -> PID ou None."""
+    import json
+    import shlex
+    if os.environ.get("BSPA_SEM_VOLTA_AUTO"):
+        return None
+    contrato = _contrato_ou_none(pasta)
+    if (contrato or {}).get("volta_automatica") is False:
+        return None
+    arq = _arquivo_vigia_volta(pasta, equipe)
+    try:
+        antigo = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else {}
+    except (OSError, ValueError):
+        antigo = {}
+    if antigo.get("pid") and _pid_vivo(antigo["pid"]):
+        return antigo["pid"]
+    cmd = [sys.executable, str(Path(__file__).resolve()), "aguardar-cota", "--pasta", str(pasta)]
+    if equipe:
+        cmd += ["--equipe", equipe]
+    if modo:
+        cmd += ["--modo", modo]
+    cmd += shlex.split(os.environ.get("BSPA_VIGIA_EXTRA", ""))   # só no teste local
+    env = dict(os.environ)
+    if os.environ.get("BSPA_SIM_CENARIO_VOLTA") is not None:                                # só no teste local
+        env["BSPA_SIM_CENARIO"] = os.environ["BSPA_SIM_CENARIO_VOLTA"]
+    log = Path(pasta) / PASTA_BSPA / f"vigia-volta-{equipe or 'lider'}.log"
+    try:
+        saida = open(log, "a", encoding="utf-8")
+        # Só CREATE_NO_WINDOW: o vigia e os filhos dele (equipe relançada no teste, comando falso) herdam um console
+        # escondido. DETACHED_PROCESS deixava cada filho abrir uma janela nova na tela.
+        opcoes = {"creationflags": SEM_JANELA | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)} if os.name == "nt" \
+            else {"start_new_session": True}
+        proc = subprocess.Popen(cmd, cwd=str(pasta), env=env, stdout=saida, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, **opcoes)
+        saida.close()
+    except OSError:
+        return None
+    _gravar_atomico(arq, json.dumps({"pid": proc.pid, "desde": _hora(), "equipe": equipe or "lider"}) + "\n")
+    _registrar(pasta, equipe=equipe or "claude", ia=equipe or "Claude", evento="vigia_volta", detalhe=f"PID {proc.pid}", pid=proc.pid)
+    return proc.pid
+
+
 # ---- medidor de cota de todas as IAs, alertas e substituição ------------------------------------------------------
 # Lê sem gastar cota: Claude pela statusline (escritório /api/snapshot ou ~/.habblaud/usage), Codex pelos rate_limits
 # (stream --json e ~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl), Antigravity por 'agy usage --json' (não gasta
@@ -4221,6 +4748,16 @@ def _cota_opencode(pasta=None):
     """OpenCode grátis não tem porcentagem: só o último aviso de limite que o kit viu."""
     m = _medida("opencode", [], tr("sem porcentagem (modelo grátis): vigio o aviso de limite",
                                    "no percentage (free model): I watch the limit warning"))
+    # 5.4.0: o banco local do OpenCode diz quantos pedidos o modelo grátis já fez hoje e quando o limite volta
+    # (retryAfterMs do último erro). O limite em si não é publicado: o número é estimado.
+    uso = _uso_opencode(modelo_opencode())
+    m["uso"] = uso
+    if uso is not None:
+        m["fonte"] = tr(f"opencode.db: hoje {uso['pedidos']} pedidos, {uso['tokens']} tokens (estimado; limite grátis não publicado)",
+                        f"opencode.db: {uso['pedidos']} requests, {uso['tokens']} tokens today (estimated; free limit not published)")
+        if uso["limitado"]:
+            m["volta"] = uso["volta"]
+            m["fonte"] += tr(f"; NO LIMITE, volta {_quando(uso['volta'])}", f"; AT THE LIMIT, back {_quando(uso['volta'])}")
     if pasta:
         for l in reversed(_ler_registro(pasta)):
             if l.get("equipe") == "opencode" and l.get("evento") == "aviso" and l.get("motivo") == "cota":
@@ -4490,6 +5027,10 @@ def substitute_run(args):
         _registrar(pasta, equipe=eq, ia=eq, evento="equipe_pausada", volta=volta, janela=m.get("janela"),
                    detalhe=tr(f"pausada até a cota voltar ({m['pct']}%)", f"paused until the quota is back ({m['pct']}%)"))
         print(tr("Aplicado: equipe pausada no registro.", "Applied: team paused in the log."))
+        pid = _lancar_vigia_volta(pasta, eq)
+        if pid:
+            print(tr(f"Vigia de volta de {eq} ligado (PID {pid}): relança sozinho quando a cota renovar (autônomo) ou avisa (guiado).",
+                     f"{eq}'s return watcher on (PID {pid}): relaunches by itself when the quota renews (autonomous) or notifies (guided)."))
     return 0
 
 
@@ -4657,7 +5198,7 @@ def main():
     ag.add_argument("--escritorio", action="store_true", help="Também ler a cota no escritório enquanto espera.")
     ag.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
     ag.add_argument("--claude", default="claude", help="Programa do Claude Code.")
-    ag.add_argument("--intervalo", type=float, default=30.0, help=argparse.SUPPRESS)
+    ag.add_argument("--intervalo", type=float, default=float(INTERVALO_VOLTA), help=argparse.SUPPRESS)
     ag.add_argument("--max-min", type=float, help="Desistir depois de tantos minutos.")
     ag.add_argument("--sem-notificacao", action="store_true", help="Não mostrar a notificação do Windows.")
     ag.add_argument("--claude-falso", help=argparse.SUPPRESS)
@@ -4692,6 +5233,25 @@ def main():
     fb.add_argument("--intervalo", type=float, default=15.0, help=argparse.SUPPRESS)
     fb.add_argument("--claude-falso", help=argparse.SUPPRESS)
     fb.set_defaults(run=fable_run)
+    rs = sub.add_parser("risco", help="Risco de pausa por cota: cota disponível agora, gasto estimado da metodologia e quando renova (sem gastar cota).")
+    rs.add_argument("--pasta", default=".", help="Pasta do projeto.")
+    rs.add_argument("--metodo", type=numero_do_metodo, help="Metodologia (01 a 12). Sem ela, avalia todas.")
+    rs.add_argument("--peso", default="medio", help="leve, medio, pesado ou super.")
+    rs.add_argument("--categoria", "--modo", dest="categoria", type=categoria, help="G, GE, A ou AE (padrão AE).")
+    rs.add_argument("--todas", action="store_true", help="Avalia as 12 e diz a ideal pelo risco (a --metodo é a sugerida).")
+    rs.add_argument("--ias", help="IAs instaladas, separadas por vírgula (padrão: procura como o conectar).")
+    rs.add_argument("--adiar", action="store_true", help="Resposta 'não': deixa o projeto pronto e começa sozinho quando a cota renovar.")
+    rs.add_argument("--ia", help="adiar: de qual IA esperar a renovação (padrão claude).")
+    rs.add_argument("--volta", help="adiar: quando renova (HH:MM ou 'AAAA-MM-DD HH:MM'), se o kit não souber.")
+    rs.add_argument("--json", action="store_true", help="Saída em JSON.")
+    rs.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
+    rs.add_argument("--sem-real", action="store_true", help=argparse.SUPPRESS)
+    rs.set_defaults(run=risk_run)
+    en = sub.add_parser("entrega", help="Entrega final: gasto real por IA (mesma janela do começo ao fim) e as pausas por cota.")
+    en.add_argument("--pasta", default=".", help="Pasta do projeto.")
+    en.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
+    en.add_argument("--sem-real", action="store_true", help=argparse.SUPPRESS)
+    en.set_defaults(run=delivery_run)
     o = sub.add_parser("escritorio", help="Avisar o escritório dos robôs: líder e ajudantes do Claude.")
     o.add_argument("evento", choices=["start", "prompt", "activity", "waiting", "idle", "end"])
     o.add_argument("--equipe", choices=sorted(EQUIPES), default="lider")
