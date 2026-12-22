@@ -136,6 +136,22 @@ Os dois testes começaram do jeito que qualquer pessoa usa o plugin: `/bspa:bspa
 
 Limites: os dois testes são o mesmo tipo de projeto (site leve), feitos pelo autor, uma vez cada. O gasto de cota não foi medido com precisão nestes dois testes.
 
+## Teste local da 5.7.0 · divisão do trabalho pela cota (sem IA)
+
+Feito em 23/12/2026 com `python fontes/testar_divisao.py`, com as cotas de exemplo (statusline do Claude, rollout do Codex, `agy usage` e banco do OpenCode copiados com os números do teste). Nenhuma IA foi usada. **24 verificações, todas passaram.** Continuaram passando: preparar 50, apresentação 33, risco 40, Fable 48, correções 40, comunidade 29, sugestões 48 e recuperação 81.
+
+| O que foi testado | Resultado |
+|---|---|
+| Cota de sobra: as fatias somam 100% e ficam gravadas em `.bspa/fatias.json` com a cota do começo e o gasto previsto | passou |
+| Codex com 86%: fatia menor, o motivo em palavras, e quem tem mais cota fica com as partes grandes | passou |
+| 12 com o OpenCode no limite grátis: OpenCode 0%; uma IA só (03): nenhuma linha; inglês | passou |
+| Autônomo: o Codex gasta 65 pontos (previsto 2,8): os itens não começados vão para Claude e Antigravity por arquivo; o feito e o pela metade ficam; contrato sem sobreposição; tarefa pronta; evento `rebalanceou` | passou |
+| Sem loop: a mesma checagem de novo não rebalanceia; no guiado não repete a proposta 5 pontos acima, só 11 acima | passou |
+| Guiado: só propõe (contrato igual) e aplica com `rebalancear --aplicar` | passou |
+| Dentro do previsto (8 pontos, margem 10): nada muda; `cotas --sem-rebalancear` só mede; sem divisão gravada: explica | passou |
+
+Limites honestos: a divisão usa a estimativa de gasto da 5.4 (uma medição real só). O rebalanceamento compara a janela de 5 h (a semanal não, porque o fator dela não foi medido) e só move itens **marcados e não começados** com arquivo. A equipe que cedeu percebe pela trava e pelo arquivo de itens; o Opus manda a tarefa nova a quem recebeu. O líder (Claude) não é rebalanceado aqui: a cota dele tem a pausa do líder.
+
 ## Teste local da 5.6.0 · primeira configuração (sem instalar nada, sem IA)
 
 Feito em 23/12/2026 com `python fontes/testar_preparar.py`. A máquina sem cada item foi **simulada** (cada checagem pode ter a resposta trocada no teste); uma rodada leu este computador de verdade só para medir o tempo: **2 s**. Nada foi instalado, nenhuma página foi aberta e nenhuma IA foi usada. **50 verificações, todas passaram.** Continuaram passando: apresentação 33, risco 40, Fable 48, correções 40, comunidade 29, sugestões 48 e recuperação 81.

@@ -140,6 +140,22 @@ Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request 
 
 Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
 
+## Local test of 5.7.0 · work split by quota (no AI)
+
+Done on 23/12/2026 with `python fontes/testar_divisao.py`, with the sample quotas (Claude statusline, Codex rollout, `agy usage` and OpenCode database copied with the test numbers). No AI was used. **24 checks, all passed.** Still passing: prepare 50, presentation 33, risk 40, Fable 48, fixes 40, community 29, suggestions 48 and recovery 81.
+
+| What was tested | Result |
+|---|---|
+| Plenty of quota: the shares add up to 100% and are saved in `.bspa/fatias.json` with the starting quota and the expected spend | passed |
+| Codex at 86%: smaller share, the reason in words, and whoever has more quota gets the big parts | passed |
+| 12 with OpenCode at the free limit: OpenCode 0%; a single AI (03): no line; English | passed |
+| Autonomous: Codex spends 65 points (expected 2.8): the items not started go to Claude and Antigravity by file; the done and half-done ones stay; contract without overlap; task ready; `rebalanceou` event | passed |
+| No loop: the same check again does not rebalance; guided does not repeat the proposal 5 points higher, only 11 higher | passed |
+| Guided: only proposes (same contract) and applies with `rebalancear --aplicar` | passed |
+| Within the expected spend (8 points, 10 margin): nothing changes; `cotas --sem-rebalancear` only measures; no saved split: explains | passed |
+
+Honest limits: the split uses the 5.4 spend estimate (a single real measurement). Rebalancing compares the 5-hour window (not the weekly one, because its factor was not measured) and moves only items that are **marked and not started** with a file. The team that gave up items notices through the lock and the items file; Opus sends the new task to whoever received it. The leader (Claude) is not rebalanced here: its quota has the leader pause.
+
 ## Local test of 5.6.0 · first setup (nothing installed, no AI)
 
 Done on 23/12/2026 with `python fontes/testar_preparar.py`. The machine without each item was **simulated** (each check can have its answer swapped in the test); one run read this computer for real only to measure the time: **2 s**. Nothing was installed, no page was opened and no AI was used. **50 checks, all passed.** Still passing: presentation 33, risk 40, Fable 48, fixes 40, community 29, suggestions 48 and recovery 81.

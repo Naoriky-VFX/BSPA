@@ -49,6 +49,7 @@ python bspa.py retomar --pasta .                        # por equipe: feito, pel
 python bspa.py cotas --pasta .                          # cota de todas as IAs sem gastar cota (80% atenção, 90% quase no máximo)
 python bspa.py substituir --pasta . --equipe codex      # equipe em 90%: modelo, outra IA, dividir ou pausar (nesta ordem)
 python bspa.py dividir --pasta . --de codex --para claude,antigravity   # divide o que falta, por arquivo
+python bspa.py rebalancear --pasta .                   # IA gastando mais rápido que o previsto: passa o que ela não começou
 python bspa.py lider atualizar --pasta . --nota "decisão" --proximo "passo"   # mantém .bspa/lider.md
 python bspa.py lider cota 87 --volta 21:40 --pasta .    # cota do líder (sem número: lê do escritório); 85% avisa, 90% pausa
 python bspa.py aguardar-cota --pasta .                  # espera a cota do líder voltar e retoma (autônomo) ou avisa (guiado)

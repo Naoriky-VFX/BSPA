@@ -47,6 +47,7 @@ python bspa.py retomar --pasta .                        # per team: done, half-d
 python bspa.py cotas --pasta .                          # quota of every AI without spending quota (80% heads-up, 90% almost max)
 python bspa.py substituir --pasta . --equipe codex      # team at 90%: model, another AI, split or pause (in this order)
 python bspa.py dividir --pasta . --de codex --para claude,antigravity   # splits what is left, by file
+python bspa.py rebalancear --pasta .                   # AI spending faster than expected: hands over what it has not started
 python bspa.py lider atualizar --pasta . --nota "decision" --proximo "step"   # keeps .bspa/lider.md
 python bspa.py lider cota 87 --volta 21:40 --pasta .    # leader quota (no number: read from the office); 85% warns, 90% pauses
 python bspa.py aguardar-cota --pasta .                  # waits for the leader quota and resumes (autonomous) or notifies (guided)

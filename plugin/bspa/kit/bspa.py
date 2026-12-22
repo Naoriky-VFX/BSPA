@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Metodologia BSPA 5.0. Leituras locais sob demanda. Python 3.9+.
-'contrato', 'tarefas', 'retomar', 'dividir', 'lider', 'cotas' e 'substituir' leem e gravam só .bspa/ na pasta do projeto
+'contrato', 'tarefas', 'retomar', 'dividir', 'rebalancear', 'lider', 'cotas' e 'substituir' leem e gravam só .bspa/ na pasta do projeto
 (o 'cotas' só LÊ a cota: escritório, arquivos do Codex e 'agy usage', que não gastam tokens).
 'aguardar-cota' espera sem gastar cota e, no modo autônomo, abre o Claude numa conversa nova quando a cota volta.
 'fable alertar' (o Opus emite um alerta ao Fable) abre o Claude Code com o modelo Fable numa conversa nova.
@@ -4357,6 +4357,326 @@ def _ideal_pelo_risco(avs, sugerida, instaladas, peso=None):
                                          usaveis[mid]["gasto"]["claude"][1], mid != sugerida, mid))
 
 
+# ---- 5.7.0: divisão do trabalho pela cota (no começo) e rebalanceamento automático (durante) ----------------------
+# Zero IA, zero cota: lê a cota livre de cada IA da metodologia (as mesmas fontes do `cotas`) e o gasto estimado pelo
+# peso, e dá a fatia de cada IA em %. Quem aguenta mais fica com as partes grandes; quem tem pouca cota, com as partes
+# menores e rápidas. A especialidade de cada IA continua valendo sempre que couber. Uma IA só: nada muda.
+FATIA_BASE = {   # fatia de cada IA quando todas têm cota de sobra (pelo papel de cada uma na metodologia)
+    "07": {"claude": 30, "codex": 35, "antigravity": 35}, "08": {"claude": 30, "codex": 35, "antigravity": 35},
+    "09": {"claude": 40, "antigravity": 60}, "10": {"claude": 40, "antigravity": 60},
+    "11": {"claude": 30, "antigravity": 40, "opencode": 30}, "12": {"claude": 30, "antigravity": 40, "opencode": 30},
+}
+FATIA_MIN_LIDER = 10          # o Claude lidera, planeja e revisa: nunca fica com menos que isso
+FATIA_TETO_FOLGA = 2.0        # quem aguenta mais de 2x a sua parte não ganha mais que o dobro do peso
+ARQ_FATIAS = "fatias.json"
+REBAL_MARGEM = 10.0           # pontos de cota acima do previsto antes de rebalancear (não fica trocando à toa)
+REBAL_MARGEM_OC = 25          # o mesmo, em pedidos do OpenCode (estimado)
+
+
+def _livre_e_capacidade(ia, m, faixa):
+    """(livre, capacidade): o que sobra até a pausa (90%) e quantas vezes a IA aguenta a sua parte (None = não lida)."""
+    lo, hi = faixa
+    if ia == "opencode":
+        u = m.get("uso")
+        if u is None:
+            return None, None
+        livre = 0.0 if u["limitado"] else max(0.0, OPENCODE_LIMITE_VISTO - u["pedidos"])
+        return livre, livre / max(hi, 1.0)
+    if m.get("pct") is None:
+        return None, None
+    cap = None
+    livre5 = None
+    for j in m.get("janelas") or []:
+        livre = max(0.0, PAUSA_PCT - float(j["pct"]))
+        c = livre / max(hi * (SEMANA_FATOR if j["janela"] == "semana" else 1.0), 0.1)
+        cap = c if cap is None else min(cap, c)
+        if j["janela"] != "semana":
+            livre5 = livre if livre5 is None else min(livre5, livre)
+    return (livre5 if livre5 is not None else max(0.0, PAUSA_PCT - float(m["pct"]))), cap
+
+
+def _fatias(av):
+    """{ia: {fatia, base, livre, capacidade, motivo}} pela cota livre e o gasto estimado; None se a metodologia tem uma IA só."""
+    base = FATIA_BASE.get(av["metodo"])
+    if not base:
+        return None
+    caps, pesos = {}, {}
+    for ia, b in base.items():
+        livre, cap = _livre_e_capacidade(ia, av["medidas"][ia], av["gasto"][ia])
+        caps[ia] = (livre, cap)
+        pesos[ia] = b * (1.0 if cap is None else min(cap, FATIA_TETO_FOLGA))
+    total = sum(pesos.values())
+    if total <= 0:
+        pesos, total = dict(base), float(sum(base.values()))
+    bruto = {ia: 100.0 * p / total for ia, p in pesos.items()}
+    if bruto.get("claude", 0) < FATIA_MIN_LIDER:
+        resto = sum(v for ia, v in bruto.items() if ia != "claude") or 1.0
+        bruto = {ia: (FATIA_MIN_LIDER if ia == "claude" else v * (100 - FATIA_MIN_LIDER) / resto) for ia, v in bruto.items()}
+    inteiro = {ia: int(v) for ia, v in bruto.items()}
+    for ia in sorted(bruto, key=lambda i: bruto[i] - inteiro[i], reverse=True)[:100 - sum(inteiro.values())]:
+        inteiro[ia] += 1
+    saida = {}
+    for ia, f in inteiro.items():
+        livre, cap = caps[ia]
+        if cap is None:
+            motivo = tr("cota não lida: fica com a parte normal dela", "quota not read: keeps its normal part")
+        elif cap < 1.0:
+            motivo = tr("está com pouca cota: fica com as partes menores e rápidas, como revisão, testes e telas simples",
+                        "is low on quota: gets the smaller, quick parts, like review, tests and simple screens")
+        elif f > base[ia] + 2:
+            motivo = tr("tem mais cota: fica com as partes grandes", "has more quota: gets the big parts")
+        else:
+            motivo = ""
+        saida[ia] = {"fatia": f, "base": base[ia], "livre": livre, "capacidade": None if cap is None else round(cap, 2),
+                     "motivo": motivo}
+    return saida
+
+
+def _linha_fatias(fat):
+    partes = " · ".join(f"{NOME_IA[ia]} {x['fatia']}%" for ia, x in fat.items())
+    motivos = "; ".join(f"{NOME_IA[ia]} {x['motivo']}" for ia, x in fat.items() if x["motivo"])
+    return tr("Divisão do trabalho pela cota: ", "Work split by quota: ") + partes + (f" ({motivos})" if motivos else "")
+
+
+def _pct_curta(m):
+    """(pct, janela, volta) da janela CURTA (5 h) da IA: o rebalanceamento compara sempre a mesma janela do começo ao
+    agora (a semanal anda devagar e o fator dela não foi medido)."""
+    js = [j for j in (m.get("janelas") or []) if j.get("janela") != "semana"]
+    if js:
+        j = max(js, key=lambda j: j["pct"])
+        return float(j["pct"]), j.get("janela"), j.get("volta")
+    return m.get("pct"), m.get("janela"), m.get("volta")
+
+
+def _gravar_fatias(pasta, av, fat):
+    import json
+    ias = {}
+    for ia, x in fat.items():
+        m = av["medidas"][ia]
+        if ia == "opencode":
+            inicio, janela, volta = (m.get("uso") or {}).get("pedidos"), "dia", None
+        else:
+            inicio, janela, volta = _pct_curta(m)
+        ias[ia] = dict(x, inicio=inicio, janela=janela, volta=volta, gasto=list(av["gasto"][ia]))
+    dados = {"hora": _hora(), "metodo": av["metodo"], "peso": av["peso"], "categoria": av["categoria"], "ias": ias}
+    arq = Path(pasta) / PASTA_BSPA / ARQ_FATIAS
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    _gravar_atomico(arq, json.dumps(dados, ensure_ascii=False, indent=1) + "\n")
+    return dados
+
+
+def _ler_fatias(pasta):
+    import json
+    arq = Path(pasta) / PASTA_BSPA / ARQ_FATIAS
+    try:
+        return json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else None
+    except (OSError, ValueError):
+        return None
+
+
+def _progresso(pasta, ia):
+    """Quanto da parte da IA já está feito (0 a 1), pelos itens marcados; None se ela não marca itens."""
+    dados = _ler_itens(pasta, ia)
+    if not dados or not dados["itens"]:
+        return None
+    feito, metade, _ = _resumo_itens(dados["itens"])
+    return (len(feito) + 0.5 * len(metade)) / len(dados["itens"])
+
+
+def _gastando_rapido(ia, x, m, prog):
+    """(sim/não, usado, previsto, texto): a IA está gastando mais rápido que o previsto e não chega ao fim da parte dela?"""
+    hi = float(x["gasto"][1])
+    if ia == "opencode":
+        u = m.get("uso") or {}
+        agora, limite, margem = u.get("pedidos"), float(OPENCODE_LIMITE_VISTO), REBAL_MARGEM_OC
+        if u.get("limitado"):
+            return True, None, None, tr("no limite grátis agora", "at the free limit now")
+    else:
+        agora, janela, volta = _pct_curta(m)
+        limite, margem = PAUSA_PCT, REBAL_MARGEM
+        if x.get("volta") and volta and x["volta"] != volta and x.get("janela") == janela:
+            if (_segundos_desde(x["volta"]) or -1) >= 0:
+                return False, None, None, ""    # a janela renovou desde o plano: a conta recomeça
+    if agora is None or x.get("inicio") is None:
+        return False, None, None, ""
+    usado = float(agora) - float(x["inicio"])
+    if usado < 0:
+        return False, None, None, ""
+    p = prog if prog is not None else 0.0
+    previsto = round(hi * p, 1)
+    if usado < previsto + margem:
+        return False, usado, previsto, ""
+    restante = usado / max(p, 0.1) * (1.0 - p) if prog is not None else hi
+    if float(agora) + restante <= limite:
+        return False, usado, previsto, ""
+    return True, usado, previsto, tr(f"gastou {usado:g} (previsto até agora {previsto:g}); não chega ao fim da parte dela",
+                                     f"spent {usado:g} (expected so far {previsto:g}); will not reach the end of its part")
+
+
+def _ultimo_rebal(pasta, ia):
+    for ev in reversed(_ler_registro(pasta)):
+        if ev.get("evento") in ("rebalanceou", "rebalanceio_proposto") and ev.get("de") == ia:
+            return ev
+    return None
+
+
+def _rebalancear(pasta, contrato, medidas, aplicar=None, sem_rebal=False):
+    """Confere cada IA da divisão; a que gasta mais rápido que o previsto tem os itens NÃO começados repartidos entre
+    as outras pela cota livre (a lógica do dividir: por arquivo, nunca o mesmo arquivo em duas equipes). A/AE aplica e
+    avisa; G/GE propõe. No máximo 1 por IA a cada checagem, e só de novo se a cota subir mais REBAL_MARGEM pontos."""
+    import json
+    fat = _ler_fatias(pasta)
+    if sem_rebal or not fat or contrato is None or len(fat.get("ias") or {}) < 2:
+        return []
+    modo = (contrato.get("categoria") or fat.get("categoria") or "G").upper()
+    auto = (modo in ("A", "AE")) if aplicar is None else aplicar
+    feitos = []
+    areas = contrato["areas"]
+    for ia, x in fat["ias"].items():
+        if ia == "claude" or ia not in areas or not areas.get(ia):
+            continue                     # o líder não é rebalanceado aqui (a cota dele tem a pausa do líder)
+        m = medidas.get(ia)
+        if m is None:
+            continue
+        rapido, usado, previsto, texto = _gastando_rapido(ia, x, m, _progresso(pasta, ia))
+        if not rapido:
+            continue
+        agora = (m.get("uso") or {}).get("pedidos") if ia == "opencode" else _pct_curta(m)[0]
+        ult = _ultimo_rebal(pasta, ia)
+        if ult is not None and not (aplicar is True and ult.get("evento") == "rebalanceio_proposto"):
+            margem = REBAL_MARGEM_OC if ia == "opencode" else REBAL_MARGEM
+            if agora is None or ult.get("cota") is None or float(agora) < float(ult["cota"]) + margem:
+                continue                 # anti-loop: já rebalanceou/propôs e a cota não subiu o bastante
+        dados = _ler_itens(pasta, ia)
+        itens = (dados or {}).get("itens") or []
+        presos = {_rel_norm(a) for it in itens if it["estado"] != "nao" for a in it["arquivos"]}
+        mover = [it for it in itens if it["estado"] == "nao" and it["arquivos"]
+                 and not any(_rel_norm(a) in presos for a in it["arquivos"])]
+        if not mover:
+            continue
+        # Quem recebe: as outras equipes com área no contrato e cota livre, pela cota livre (quem tem mais, recebe mais).
+        livres = {}
+        for eq in areas:
+            if eq == ia or eq not in fat["ias"]:
+                continue                 # só as IAs da metodologia recebem
+            if eq in fat["ias"]:
+                livre, cap = _livre_e_capacidade(eq, medidas.get(eq) or {"pct": None}, fat["ias"][eq]["gasto"])
+            else:
+                livre, cap = None, None
+            if cap is not None and cap < 0.5:
+                continue
+            livres[eq] = livre if livre is not None else 30.0
+        if not livres:
+            continue
+        grupos = _grupos_pendentes(mover)
+        carga = {eq: 0.0 for eq in livres}
+        destino = {eq: [] for eq in livres}
+        grupos.sort(key=lambda g: -max(1, len(g["arquivos"])))
+        for g in grupos:
+            eq = min(livres, key=lambda e: ((carga[e] + max(1, len(g["arquivos"]))) / max(livres[e], 0.5), e == "claude"))
+            destino[eq].append(g)
+            carga[eq] += max(1, len(g["arquivos"]))
+        movidos = [a for gs in destino.values() for g in gs for a in g["arquivos"]]
+        resumo = "; ".join(f"{eq}: " + ", ".join(a for g in gs for a in g["arquivos"]) for eq, gs in destino.items() if gs)
+        quem = ", ".join(NOME_IA.get(eq, eq) for eq, gs in destino.items() if gs)
+        if not auto:
+            _registrar(pasta, equipe="claude", ia="kit", evento="rebalanceio_proposto", de=ia, cota=agora,
+                       usado=usado, previsto=previsto, detalhe=resumo)
+            feitos.append(tr(f"REBALANCEAR (proposta, modo guiado): o {NOME_IA[ia]} {texto}. Proposta: passar os itens "
+                             f"não começados para {quem} ({resumo}). Com o ok da pessoa: python bspa.py rebalancear "
+                             f"--pasta . --aplicar",
+                             f"REBALANCE (proposal, guided mode): {NOME_IA[ia]} {texto}. Proposal: hand the items not "
+                             f"started to {quem} ({resumo}). With the person's ok: python bspa.py rebalancear --pasta . --aplicar"))
+            continue
+        # Aplica: a área de quem cede vira a lista do que ela ainda tem (menos o que saiu); quem recebe ganha os arquivos.
+        novas = {eq: list(v) for eq, v in areas.items()}
+        resta_de = []
+        for item in areas[ia]:
+            if any(_casa(a, item) for a in movidos):
+                base = Path(pasta) / item.rstrip("/")
+                existentes = [p.relative_to(pasta).as_posix() for p in base.rglob("*") if p.is_file()] if base.is_dir() else []
+                dela = [a for it in itens if it not in mover for a in it["arquivos"]]
+                for a in sorted(set(existentes + dela)):
+                    if _casa(a, item) and _rel_norm(a) not in {_rel_norm(b) for b in movidos} and a not in resta_de:
+                        resta_de.append(a)
+            elif item not in resta_de:
+                resta_de.append(item)
+        novas[ia] = resta_de
+        for eq, gs in destino.items():
+            for g in gs:
+                for a in g["arquivos"]:
+                    if not _na_area(a, novas[eq]):
+                        novas[eq].append(a)
+        contrato["areas"] = novas
+        versao = _mudar_contrato(Path(pasta), contrato,
+                                 tr(f"rebalanceamento pela cota: o {NOME_IA[ia]} {texto}; {resumo}",
+                                    f"rebalance by quota: {NOME_IA[ia]} {texto}; {resumo}"),
+                                 [ia] + [eq for eq, gs in destino.items() if gs], evento="rebalanceou", de=ia, cota=agora,
+                                 usado=usado, previsto=previsto)
+        # A IA que cedeu deixa de ter esses itens; quem recebe ganha uma tarefa pronta.
+        if dados is not None:
+            arq_it = _arquivo_itens(pasta, ia)
+            bruto = json.loads(arq_it.read_text(encoding="utf-8-sig"))
+            lista = bruto.get("itens") if isinstance(bruto, dict) else bruto
+            ns = {str(it["n"]) for it in mover if any(a in movidos for a in it["arquivos"])}
+            lista = [it for i, it in enumerate(lista, 1) if str(it.get("n", i)) not in ns]
+            if isinstance(bruto, dict):
+                bruto["itens"] = lista
+            else:
+                bruto = lista
+            _gravar_atomico(arq_it, json.dumps(bruto, ensure_ascii=False, indent=2) + "\n")
+        pasta_t = Path(pasta) / PASTA_BSPA / "tarefas"
+        pasta_t.mkdir(parents=True, exist_ok=True)
+        for eq, gs in destino.items():
+            if not gs:
+                continue
+            linhas_t = [tr(f"Rebalanceamento pela cota: itens que eram do {NOME_IA[ia]} (gastando mais rápido que o previsto). "
+                           f"Contrato v{versao}. Faça só estes itens, nesta ordem:",
+                           f"Rebalance by quota: items that were {NOME_IA[ia]}'s (spending faster than expected). "
+                           f"Contract v{versao}. Do only these items, in this order:")]
+            n = 0
+            for g in gs:
+                for it in g["itens"]:
+                    n += 1
+                    linhas_t.append(f"{n}. {it['texto']} [{', '.join(it['arquivos'])}]")
+            (pasta_t / f"rebalanceio-v{versao}-{eq}.md").write_text("\n".join(linhas_t) + "\n", encoding="utf-8")
+        feitos.append(tr(f"REBALANCEADO (autônomo): o {NOME_IA[ia]} {texto}. Os itens não começados foram para {quem} "
+                         f"(contrato v{versao}; tarefas em .bspa/tarefas/rebalanceio-v{versao}-*.md). O {NOME_IA[ia]} "
+                         f"termina só o que já começou.",
+                         f"REBALANCED (autonomous): {NOME_IA[ia]} {texto}. The items not started went to {quem} "
+                         f"(contract v{versao}; tasks in .bspa/tarefas/rebalanceio-v{versao}-*.md). {NOME_IA[ia]} "
+                         f"finishes only what it already started."))
+    return feitos
+
+
+def _medidas_todas(pasta, real=True, porta=None, contrato=None):
+    medidas = {}
+    for ia in ("claude", "codex", "antigravity", "opencode"):
+        m = _cota_de(ia, pasta, real=real, porta=porta, contrato=contrato)
+        if ia == "opencode":
+            m["uso"] = _uso_opencode(modelo_opencode())
+        medidas[ia] = m
+    return medidas
+
+
+def rebalance_run(args):
+    pasta = Path(args.pasta).resolve()
+    contrato = _ler_contrato(pasta)
+    fat = _ler_fatias(pasta)
+    if contrato is None or not fat:
+        print(tr("Sem contrato ou sem divisão pela cota (.bspa/fatias.json, gravada pelo `risco --metodo NN`): nada a rebalancear.",
+                 "No contract or no split by quota (.bspa/fatias.json, saved by `risco --metodo NN`): nothing to rebalance."))
+        return 1
+    medidas = _medidas_todas(pasta, real=not args.sem_real, porta=args.porta, contrato=contrato)
+    feitos = _rebalancear(pasta, contrato, medidas, aplicar=True if args.aplicar else None)
+    if not feitos:
+        print(tr("Rebalancear: todas as IAs estão dentro do previsto (nada mudou).",
+                 "Rebalance: every AI is within the expected spend (nothing changed)."))
+    for f in feitos:
+        print(f)
+    return 0
+
+
 # ---- apresentação do projeto em PDF, custo zero (5.5.0) ----
 FICHA_APRESENTACAO = "apresentacao.json"
 PDF_APRESENTACAO = "apresentacao.pdf"
@@ -5008,6 +5328,13 @@ def risk_run(args):
     print(tr("IAs instaladas: ", "Installed AIs: ") + " · ".join(NOME_IA[i] for i, ok in instaladas.items() if ok))
     for linha in _linhas_risco(principal):
         print(linha)
+    if not args.todas:
+        # 5.7.0: depois da escolha, a divisão do trabalho pela cota (uma IA só: nada muda).
+        fat = _fatias(principal)
+        if fat:
+            print(_linha_fatias(fat))
+            if pasta.is_dir():
+                _gravar_fatias(pasta, principal, fat)
     if args.todas:
         print(tr("Risco de pausa por metodologia:", "Pause risk per methodology:"))
         for mid, av in avs.items():
@@ -5519,8 +5846,17 @@ def quotas_run(args):
             if a:
                 novos.append(a)
     alertas = _ler_alertas(pasta, 10) if (pasta / PASTA_BSPA).is_dir() else []
+    # 5.7.0: na mesma checagem, confere se alguma IA gasta mais rápido que o previsto e rebalanceia (A/AE) ou propõe (G/GE).
+    rebal = []
+    if contrato is not None and _ler_fatias(pasta) and not args.sem_rebalancear:
+        todas = {m["ia"]: m for m in medidas}
+        for ia in ("claude", "codex", "antigravity", "opencode"):
+            if ia not in todas:
+                todas[ia] = _cota_de(ia, pasta, real=not args.sem_real, porta=args.porta, contrato=contrato)
+        todas["opencode"] = dict(todas["opencode"], uso=_uso_opencode(modelo_opencode()))
+        rebal = _rebalancear(pasta, contrato, todas)
     if args.json:
-        print(json.dumps({"cotas": medidas, "alertas": alertas}, ensure_ascii=False, indent=1))
+        print(json.dumps({"cotas": medidas, "alertas": alertas, "rebalanceamento": rebal}, ensure_ascii=False, indent=1))
         return 0
     atencao, maximo = _limites_alerta(contrato)
     print(tr(f"BSPA · cotas (atenção {atencao:g}%, quase no máximo {maximo:g}%; nada aqui gasta cota)",
@@ -5540,6 +5876,8 @@ def quotas_run(args):
         print(tr("Alertas recentes (.bspa/alertas.jsonl):", "Recent alerts (.bspa/alertas.jsonl):"))
         for a in alertas[-6:]:
             print(f"  [{_quando(a.get('hora'))}] {a.get('mensagem')}")
+    for r in rebal:
+        print(r)
     return 0
 
 
@@ -5818,6 +6156,12 @@ def main():
     dv.add_argument("--aplicar", action="store_true", help="Aplicar (o ok do programador no modo guiado).")
     dv.add_argument("--forcar", action="store_true", help="Dividir mesmo se a cota volta em menos de 30 min ou a equipe parece ativa.")
     dv.set_defaults(run=split_run)
+    rb = sub.add_parser("rebalancear", help="Divisão pela cota: IA gastando mais rápido que o previsto passa os itens não começados às outras.")
+    rb.add_argument("--pasta", default=".", help="Pasta do projeto.")
+    rb.add_argument("--aplicar", action="store_true", help="Aplicar (o ok da pessoa no modo guiado; no autônomo o cotas já aplica).")
+    rb.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
+    rb.add_argument("--sem-real", action="store_true", help=argparse.SUPPRESS)
+    rb.set_defaults(run=rebalance_run)
     ld = sub.add_parser("lider", help="Líder: atualizar .bspa/lider.md, cota (aviso 85%%, pausa 90%%) e líder interino.")
     ld.add_argument("oque", choices=["atualizar", "cota", "interino"])
     ld.add_argument("valor", nargs="?", help="cota: porcentagem usada (sem valor: lê do escritório).")
@@ -5856,6 +6200,7 @@ def main():
     co.add_argument("--json", action="store_true", help="Saída em JSON.")
     co.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
     co.add_argument("--sem-real", action="store_true", help=argparse.SUPPRESS)
+    co.add_argument("--sem-rebalancear", action="store_true", help="Só mede (não confere a divisão pela cota).")
     co.set_defaults(run=quotas_run)
     su = sub.add_parser("substituir", help="Equipe com cota em 90%%: troca de modelo, outra IA, dividir ou pausar (nesta ordem).")
     su.add_argument("--pasta", default=".", help="Pasta do projeto.")

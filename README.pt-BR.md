@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.6-29D7FF?style=flat-square" />
+  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.7-29D7FF?style=flat-square" />
   <img alt="metodologias" src="https://img.shields.io/badge/metodologias-12-5FD3B0?style=flat-square" />
   <img alt="IAs" src="https://img.shields.io/badge/IAs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
   <img alt="testes reais" src="https://img.shields.io/badge/testes%20reais-aprovados-5FD3B0?style=flat-square" />
@@ -160,6 +160,14 @@ python bspa.py retomar --pasta .                                     # o que par
 python bspa.py cotas --pasta .                                       # cota de cada IA
 python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
 ```
+
+### Novo na 5.7: divisão do trabalho pela cota
+
+- **No começo:** nas metodologias com várias IAs, o script (custo zero) lê a cota livre de cada IA e o gasto estimado e dá a fatia de cada uma em %. Exemplo: "Claude 45% · Codex 40% · Antigravity 15% (Antigravity está com pouca cota: fica com as partes menores e rápidas)". O Opus te mostra isso antes de começar e divide as áreas por essas porcentagens; a especialidade de cada IA continua valendo sempre que couber.
+- **Durante:** cada `bspa.py cotas` confere a divisão. Se uma IA gasta mais rápido que o previsto e não vai chegar ao fim da parte dela, o que ela **ainda não começou** vai para as outras pela cota livre (por arquivo, nunca o mesmo arquivo para duas equipes). No autônomo aplica e avisa; no guiado propõe e espera o seu ok. No máximo uma vez por IA a cada checagem, com margem de 10 pontos, para não ficar trocando à toa.
+- Vale para as quatro equipes (a cota do OpenCode continua estimada). Uma IA só: nada muda.
+
+Testado só no computador (`python fontes/testar_divisao.py`, 24 verificações, todas passaram), com cotas de exemplo; nenhuma IA foi usada.
 
 ### Novo na 5.6: primeira vez? O BSPA configura com você
 

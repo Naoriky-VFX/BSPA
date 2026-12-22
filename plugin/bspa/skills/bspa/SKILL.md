@@ -133,6 +133,7 @@ Regras do cardápio:
 - Se a conexão das multi-IA ainda não foi provada nesta pasta, diga isso em uma linha depois da lista.
 - Se a pessoa já escreveu a metodologia e o modo no pedido, pule o cardápio: confirme em uma linha e comece. Se escreveu só um dos dois, mostre só a parte que falta.
 - "ok" (ou "sim", "pode") = a ideal com o modo indicado. Depois da resposta, veja o risco da escolhida (`bspa.py risco --pasta . --metodo NN --peso P`):
+  - **Divisão do trabalho pela cota** (metodologias com várias IAs): o mesmo `risco --metodo NN` dá a linha "Divisão do trabalho pela cota: Claude 45% · Codex 40% · Antigravity 15% (...)", calculada pelo script (custo zero) pela cota livre de cada IA e pelo gasto estimado, e a grava em `.bspa/fatias.json`. **Informe essa linha à pessoa antes de começar**, junto do risco, com o motivo de quem ficou com menos. Uma IA só: não há linha, nada muda.
   - **Risco baixo:** nenhuma pergunta sobre cota; siga para a apresentação (abaixo).
   - **Risco médio ou alto:** pergunte, e espere a resposta (vale também no modo autônomo, porque é antes de começar): "Seu projeto pode pausar por limite de cota do <IA>. Se pausar, tudo fica salvo e ele continua sozinho quando a cota renovar (<data e hora>). Quer continuar assim mesmo? Responda sim ou não."
     - **sim:** siga para a apresentação (abaixo). Se o projeto pausar depois, o kit liga sozinho o vigia de volta e ele continua na renovação.
@@ -172,13 +173,13 @@ Gasto do plano do Claude, por peso do projeto. Use as palavras, não invente por
 
 1. Carregue a instrução escolhida: `bspa.py metodo NN --categoria CAT --projeto TIPO`. **Ela é a metodologia: siga-a à risca**, inclusive o CHECKPOINT e a revisão final.
 2. Multi-IA (07 a 12):
-   - `bspa.py contrato criar --metodo NN --categoria CAT --pasta .` e ajuste as áreas de cada equipe;
+   - `bspa.py contrato criar --metodo NN --categoria CAT --pasta .` e ajuste as áreas de cada equipe **seguindo as porcentagens da divisão pela cota**: quem tem a fatia maior fica com as partes grandes; quem tem pouca cota, com as partes menores e rápidas (revisão, testes, telas simples). A especialidade de cada IA continua valendo sempre que couber;
    - antes de um projeto grande, `bspa.py conectar --provar --subagentes` (gasta um pouco de cota; no guiado, pergunte antes);
    - antes de abrir as equipes, grave o plano: `bspa.py lider atualizar --pasta . --plano "passo 1; passo 2; ..."`;
    - `bspa.py lider atualizar --pasta . --nota "..." --proximo "..."` sempre que decidir algo;
    - cada equipe trabalha com `bspa.py equipe` numa janela própria, só na sua área.
 3. Durante o trabalho:
-   - rode `bspa.py cotas --pasta .` entre as etapas;
+   - rode `bspa.py cotas --pasta .` entre as etapas. Ele também confere a divisão: se uma IA gasta mais rápido que o previsto e não chega ao fim da parte dela, os itens que ela **ainda não começou** vão para as outras pela cota livre (por arquivo, como o `dividir`; ela termina o que já começou). No autônomo ele aplica e avisa ("REBALANCEADO"): mande a tarefa de `.bspa/tarefas/rebalanceio-*.md` para quem recebeu. No guiado ele só propõe: mostre à pessoa e, com o ok, `bspa.py rebalancear --pasta . --aplicar`. No máximo uma vez por IA a cada checagem, e só de novo se a cota dela subir mais 10 pontos;
    - equipe em 90%: `bspa.py substituir --equipe NOME --pasta .` (trocar modelo onde a cota é separada, outra IA, dividir por arquivo, pausar);
    - a sua própria cota em 85%: avise; em 90%: `bspa.py lider cota --pasta . --volta HH:MM`, salve tudo em `lider.md` e pause; `bspa.py aguardar-cota --pasta .` retoma.
    - travou (acima do pesado, 3 tentativas sem resolver, equipe desorganizada): `bspa.py fable alertar --pasta . --motivo "..." --tentativas "..."`; o kit avisa a pessoa e abre o Fable. Enquanto ele coordena, não lance tarefas (`bspa.py fable esperar --pasta .`); quando ele devolver, rode `bspa.py fable lida --pasta .` e siga a orientação.
@@ -324,6 +325,7 @@ Menu rules:
 - If the multi-AI connection has not been proven in this folder yet, say so in one line after the list.
 - If the person already wrote the methodology and the mode in the request, skip the menu: confirm in one line and start. If they wrote only one of the two, show only the missing part.
 - "ok" (or "yes", "go") = the ideal one with the suggested mode. After the reply, check the chosen one's risk (`bspa.py risco --pasta . --metodo NN --peso W`):
+  - **Work split by quota** (multi-AI methodologies): the same `risco --metodo NN` gives the line "Work split by quota: Claude 45% · Codex 40% · Antigravity 15% (...)", computed by the script (zero cost) from each AI's free quota and the estimated spend, and saves it in `.bspa/fatias.json`. **Tell the person this line before starting**, together with the risk, with the reason for whoever got less. A single AI: no line, nothing changes.
   - **Low risk:** no quota question; go to the presentation (below).
   - **Medium or high risk:** ask, and wait for the answer (also in autonomous mode, because it is before starting): "Your project may pause because of <AI>'s quota limit. If it pauses, everything is saved and it goes on by itself when the quota renews (<date and time>). Do you want to go on anyway? Answer yes or no."
     - **yes:** go to the presentation (below). If the project pauses later, the kit starts the return watcher by itself and it goes on at the renewal.
@@ -363,13 +365,13 @@ Spend from the Claude plan, by project weight. Use the words, do not invent perc
 
 1. Load the chosen instruction: `bspa.py metodo NN --categoria CAT --projeto TYPE --en`. **It is the methodology: follow it exactly**, including the CHECKPOINT and the final review.
 2. Multi-AI (07 to 12):
-   - `bspa.py contrato criar --metodo NN --categoria CAT --pasta .` and adjust each team's area;
+   - `bspa.py contrato criar --metodo NN --categoria CAT --pasta .` and adjust each team's area **following the percentages of the split by quota**: whoever has the bigger share gets the big parts; whoever is low on quota gets the smaller, quick parts (review, tests, simple screens). Each AI's specialty still applies whenever it fits;
    - before a large project, `bspa.py conectar --provar --subagentes` (spends a little quota; in guided mode, ask first);
    - before opening the teams, save the plan: `bspa.py lider atualizar --pasta . --plano "step 1; step 2; ..."`;
    - `bspa.py lider atualizar --pasta . --nota "..." --proximo "..."` whenever you decide something;
    - each team works through `bspa.py equipe` in its own window, only in its own area.
 3. While working:
-   - run `bspa.py cotas --pasta .` between stages;
+   - run `bspa.py cotas --pasta .` between stages. It also checks the split: if an AI spends faster than expected and will not reach the end of its part, the items it **has not started yet** go to the others by free quota (by file, like `dividir`; it finishes what it already started). In autonomous mode it applies and tells ("REBALANCED"): send the task in `.bspa/tarefas/rebalanceio-*.md` to whoever received it. In guided mode it only proposes: show the person and, with the ok, `bspa.py rebalancear --pasta . --aplicar`. At most once per AI per check, and again only if its quota goes up 10 more points;
    - a team at 90%: `bspa.py substituir --equipe NAME --pasta .` (switch model where the quota is separate, another AI, split by file, pause);
    - your own quota at 85%: warn; at 90%: `bspa.py lider cota --pasta . --volta HH:MM`, save everything to `lider.md` and pause; `bspa.py aguardar-cota --pasta .` resumes.
    - stuck (beyond heavy, 3 attempts without a fix, disorganized team): `bspa.py fable alertar --pasta . --motivo "..." --tentativas "..."`; the kit tells the person and opens Fable. While it coordinates, launch no task (`bspa.py fable esperar --pasta .`); when it hands back, run `bspa.py fable lida --pasta .` and follow the guidance.

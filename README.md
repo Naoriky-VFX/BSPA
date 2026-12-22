@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-5.6-29D7FF?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-5.7-29D7FF?style=flat-square" />
   <img alt="methodologies" src="https://img.shields.io/badge/methodologies-12-5FD3B0?style=flat-square" />
   <img alt="AIs" src="https://img.shields.io/badge/AIs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
   <img alt="real tests" src="https://img.shields.io/badge/real%20tests-passed-5FD3B0?style=flat-square" />
@@ -160,6 +160,14 @@ python bspa.py retomar --pasta .                                     # what stop
 python bspa.py cotas --pasta .                                       # quota of each AI
 python bspa.py substituir --equipe codex --pasta .                   # who takes over when the quota runs out
 ```
+
+### New in 5.7: work split by quota
+
+- **At the start:** in multi-AI methodologies, the script (zero cost) reads each AI's free quota and the estimated spend and gives each one's share in %. Example: "Claude 45% · Codex 40% · Antigravity 15% (Antigravity is low on quota: gets the smaller, quick parts)". Opus shows you this before starting and splits the areas by those percentages; each AI's specialty still applies whenever it fits.
+- **During:** every `bspa.py cotas` checks the split. If an AI spends faster than expected and will not reach the end of its part, what it **has not started yet** goes to the others by free quota (by file, never the same file for two teams). Autonomous applies and tells; guided proposes and waits for your ok. At most once per AI per check, with a 10-point margin, so it does not keep switching.
+- It works for all four teams (OpenCode's quota is still estimated). A single AI: nothing changes.
+
+Tested only on the computer (`python fontes/testar_divisao.py`, 24 checks, all passed), with sample quotas; no AI was used.
 
 ### New in 5.6: first time? BSPA sets up with you
 
