@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-5.2-29D7FF?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-5.3-29D7FF?style=flat-square" />
   <img alt="methodologies" src="https://img.shields.io/badge/methodologies-12-5FD3B0?style=flat-square" />
   <img alt="AIs" src="https://img.shields.io/badge/AIs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
   <img alt="real tests" src="https://img.shields.io/badge/real%20tests-passed-5FD3B0?style=flat-square" />
@@ -157,6 +157,21 @@ python bspa.py contrato criar --metodo 08 --categoria AE --pasta .   # the teams
 python bspa.py retomar --pasta .                                     # what stopped, why, and the next step
 python bspa.py cotas --pasta .                                       # quota of each AI
 python bspa.py substituir --equipe codex --pasta .                   # who takes over when the quota runs out
+```
+
+### New in 5.3: Fable as Opus's reserve
+
+Tested only on the computer, with a fake command in place of Claude: **no real AI was used and Fable was never actually opened**.
+
+- **Opus raises an alert to Fable.** When the problem is beyond the heavy weight, when the same problem was not solved in three attempts through different approaches, or when the team went off track and Opus cannot reorganize it, Opus runs `fable alertar --motivo "..."`. It does not need your permission for up to **2 entries per project** (`fable.max_entradas` in the contract); after that, Fable asks for permission, because it uses the quota much faster.
+- **The kit tells you and opens Fable.** A message on screen, in the robot office and as a Windows notification, saying Fable came in and why. Claude Code opens with `--model fable` in a new conversation, in the project folder.
+- **Fable coordinates and hands back.** It takes over coordination, finds the cause, fixes it, reorganizes the team and writes `.bspa/orientacao-fable.md` (what was wrong, what it fixed, how Opus should go on). Meanwhile, Opus launches no task and changes no contract; teams already working go on. When Fable hands back, Opus reads the guidance (`fable lida`) before going on.
+- **A conscious limit.** No automatic watcher looks at the project: only Opus calls Fable. If Opus itself gets stuck or does not notice the error, nobody calls Fable.
+
+```bash
+python bspa.py fable alertar --pasta . --motivo "the orders route failed 3 times" --tentativas "1) ...; 2) ...; 3) ..."
+python bspa.py fable esperar --pasta .    # Opus waits for Fable to hand back
+python bspa.py fable lida --pasta .       # Opus reads the guidance and coordinates again
 ```
 
 ## Demo: Neonflix

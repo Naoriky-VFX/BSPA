@@ -136,6 +136,22 @@ Os dois testes começaram do jeito que qualquer pessoa usa o plugin: `/bspa:bspa
 
 Limites: os dois testes são o mesmo tipo de projeto (site leve), feitos pelo autor, uma vez cada. O gasto de cota não foi medido com precisão nestes dois testes.
 
+## Teste local da 5.3.0 · o Fable como reserva do Opus (sem IA, sem cota)
+
+Feito em 23/12/2026 com `python fontes/testar_fable.py`. O Claude foi trocado por um comando falso (`--claude-falso`) que só anota os argumentos que receberia, e as equipes rodaram no simulador: o Fable **nunca foi aberto de verdade** e nada gastou cota. **50 verificações, todas passaram.** `testar_correcoes.py` (40), `testar_comunidade.py` (29), `testar_sugestoes.py` (48) e `testar_recuperacao.py` (81) continuaram passando.
+
+| O que foi testado | Resultado |
+|---|---|
+| O Opus emite um alerta ao Fable: abre uma conversa nova com `--model fable`, na pasta do projeto, com o pedido completo (ler alerta, `lider.md`, registro e devoluções; assumir; achar a causa; corrigir; reorganizar; gravar a orientação; devolver) | passou |
+| Estado, registro (`alerta_fable`, `fable_entrou`, `fable_aberto`), `.bspa/fable-alerta.md`, `lider.md` e aviso ao dono; alerta sem motivo é recusado | passou |
+| Enquanto o Fable coordena: `equipe`, `contrato mudar` e `devolver` do Opus são recusados; o Fable consegue (com `--pelo-fable` ou herdando `BSPA_COORDENADOR=fable`); `retomar --checar` mostra | passou |
+| Devolução: sem orientação (ou curta demais) é recusada; com ela, o Fable sai, e o Opus só volta a lançar tarefa depois de `fable lida` | passou |
+| Limite: 2 entradas sem permissão; a 3ª pede permissão e não abre; com `--permitido` entra e não conta no limite; `max_entradas` 0 = sempre pede | passou |
+| Modelo do contrato no `--model`; `permissoes_retomada` só acrescenta `acceptEdits`; valor inválido volta ao padrão | passou |
+| `fable esperar` volta sozinho quando o Fable devolve; projeto sem contrato também funciona; 3 alertas ao mesmo tempo = uma entrada só; saída em inglês | passou |
+
+Não foi testado com as IAs reais: o Fable nunca foi aberto e nada da 5.3.0 gastou cota. Falta provar que o Fable, aberto de verdade, segue o pedido, usa `--pelo-fable` e grava a orientação.
+
 ## Teste local da 5.2.3 · acabamentos A1 a A6 (sem IA, sem cota)
 
 Feito em 23/12/2026 com `python fontes/testar_correcoes.py`, chamando as funções do kit direto e trocando a abertura de janelas e o programa da IA por versões falsas: **40 verificações, todas passaram** (as 21 da 5.2.2 e 19 novas). `testar_comunidade.py` (29), `testar_sugestoes.py` (48) e `testar_recuperacao.py` (81) continuaram passando.
@@ -204,6 +220,7 @@ Pesquisa feita em 18/12/2026, com base no que cada projeto mostra publicamente. 
 - As correções da 5.2.2 (C1 a C6) também foram testadas só no computador (`python fontes/testar_correcoes.py`, 21 verificações, todas passaram; contra o código anterior o teste da trava falha, o que confirma a falha). A busca do Codex e a abertura do terminal no Mac e no Linux foram testadas simulando esses sistemas no Windows.
 - Os acabamentos da 5.2.3 (A1 a A6) e o cardápio novo também foram testados só no computador, sem IA real (`python fontes/testar_correcoes.py`, 40 verificações, todas passaram). O campo `permissoes_retomada` vem desligado e não foi provado com o Claude reaberto de verdade.
 - As melhorias da 5.2 foram testadas só no computador (simulador e dados reais, sem gastar cota), ainda não com as IAs reais.
+- O Fable como reserva do Opus (5.3.0) foi testado só no computador, com um comando falso no lugar do Claude (`python fontes/testar_fable.py`, 50 verificações, todas passaram). O Fable nunca foi aberto de verdade. Também não há vigia automático: se o Opus travar ou não perceber o erro, ninguém chama o Fable.
 
 ---
 Metodologia BSPA · criada por Evandro Tavares (Naoriky) · [Licença Pública Livre BSPA 1.0](../LICENCA.md)

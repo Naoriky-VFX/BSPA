@@ -68,13 +68,16 @@ mode_of = {"G": "N", "GE": "N", "A": "A", "AE": "E"}  # nome antigo (4.0) dos mo
 autonomy = ("Autonomia total: faça todo o código e toda a escrita sem me perguntar nada até o fim. "
             "Chave de API ou conta não trava o trabalho: deixe o lugar de cada chave marcado (.env.example), "
             "teste com simulação onde ela faltar e, só no fim, entregue a lista 'chaves que faltam' "
-            "(qual, para quê, onde pegar, onde colar). A única pergunta permitida no meio é o pedido de Fable.")
+            "(qual, para quê, onde pegar, onde colar). A única pergunta permitida no meio é a permissão para o Fable, "
+            "e só depois do limite de entradas dele.")
 
 leader = ("Liderança: Claude Code com Opus, sempre. Confira o modelo real com /model. Não troque de modelo sozinho. "
-          "Pedido de Fable: se o mesmo problema não for resolvido em três tentativas por caminhos diferentes, ou o "
-          "projeto for grande demais para o Opus, pare só aquele ponto e peça minha permissão (o que tentou, por que "
-          "falhou, por que o Fable resolveria, aviso de custo). Use o Fable só com meu sim, só naquele problema, e volte "
-          "ao Opus. Enquanto espera, siga nas partes que não dependem dele. Registre no CHECKPOINT.")
+          "Fable, a reserva do Opus: se o problema estiver acima do peso pesado, se o mesmo problema não for resolvido "
+          "em três tentativas por caminhos diferentes, ou se a equipe desandar e você não conseguir reorganizá-la, emita "
+          "um alerta ao Fable sem pedir minha permissão, até 2 vezes por projeto (com o kit: python bspa.py fable alertar "
+          "--pasta . --motivo \"o que travou\"). O Fable assume a coordenação, corrige, reorganiza, grava "
+          ".bspa/orientacao-fable.md e devolve; enquanto isso, não lance tarefas; depois, leia a orientação antes de "
+          "continuar. Depois de 2 entradas, peça minha permissão (o Fable gasta a cota bem mais rápido). Registre no CHECKPOINT.")
 
 final_review = ("Revisão final do Opus, sempre: estude o projeto inteiro (inclusive o que as outras IAs e os subagentes "
                 "fizeram), confira cada requisito, rode o teste completo como o usuário usaria, corrija ou devolva o que "
@@ -388,11 +391,13 @@ data["en"] = {
  "autonomy": ("Full autonomy: write all the code and all the text without asking me anything until the end. "
               "An API key or account never blocks the work: mark the place of each key (.env.example), test with mocks where it is missing "
               "and, only at the end, hand over the list 'missing keys' (which, what for, where to get it, where to paste it). "
-              "The only question allowed midway is the Fable request."),
+              "The only question allowed midway is the permission for Fable, and only after its entry limit."),
  "leader": ("Leadership: Claude Code with Opus, always. Check the real model with /model. Do not switch models on your own. "
-            "Fable request: if the same problem is not solved in three attempts by different paths, or the project is too large for Opus, "
-            "stop only that point and ask for my permission (what you tried, why it failed, why Fable would solve it, cost warning). "
-            "Use Fable only with my yes, only on that problem, and go back to Opus. While waiting, keep working on the parts that do not depend on it. "
+            "Fable, Opus's reserve: if the problem is beyond the heavy weight, if the same problem is not solved in three attempts by different paths, "
+            "or if the team goes off track and you cannot reorganize it, raise an alert to Fable without asking my permission, up to 2 times per project "
+            "(with the kit: python bspa.py fable alertar --pasta . --motivo \"what got stuck\"). Fable takes over coordination, fixes, reorganizes, writes "
+            ".bspa/orientacao-fable.md and hands back; meanwhile, launch no task; afterwards, read the guidance before going on. "
+            "After 2 entries, ask my permission (Fable uses the quota much faster). "
             "Log it in the CHECKPOINT."),
  "final_review": ("Final review by Opus, always: study the whole project (including what the other AIs and the subagents did), "
                   "check each requirement, run the full test the way the user would, fix or send back what is wrong and repeat the test. "

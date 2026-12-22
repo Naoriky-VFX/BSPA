@@ -9,7 +9,7 @@ O manual completo está no PDF que acompanha o kit.
 - **Tipo de projeto:** o kit sugere a metodologia pelo tipo e tamanho do projeto (40 tipos, em PROJETOS.md, mais "Outro" para o que não estiver na lista). A sugestão é só o ponto de partida, porque qualquer metodologia serve para qualquer projeto.
 - **Quatro categorias em todas as metodologias:** Guiado, Guiado Econômico, Autônomo e Autônomo Econômico (CATEGORIAS.md). Os pares do padrão BSPA continuam: 01/03 e 02/04 (guiado e autônomo), 05/06 (equipe e equipe econômica).
 - **Autônomo de verdade:** faz todo o código e toda a escrita sem perguntar nada. As chaves de API são pedidas só no fim, com o sistema pronto.
-- **Opus é o líder, sempre.** O Fable saiu das escolhas e só entra com o pedido de permissão (três tentativas sem resolver o mesmo problema ou projeto grande demais).
+- **Opus é o líder, sempre.** O Fable saiu das escolhas e é a reserva do Opus (5.3): o Opus emite um alerta ao Fable (acima do peso pesado, três tentativas sem resolver ou equipe desorganizada), sem pedir permissão até 2 vezes por projeto; depois disso, com permissão.
 - **Plugins:** lista de 69 plugins com origem e chave (plugins.json). Quem escolhe e instala é a Claude, só na pasta do projeto.
 - **Revisão final do Opus** em todas as metodologias, inclusive sobre o trabalho do Codex, do Antigravity e do OpenCode.
 
@@ -53,6 +53,11 @@ python bspa.py lider atualizar --pasta . --nota "decisão" --proximo "passo"   #
 python bspa.py lider cota 87 --volta 21:40 --pasta .    # cota do líder (sem número: lê do escritório); 85% avisa, 90% pausa
 python bspa.py aguardar-cota --pasta .                  # espera a cota do líder voltar e retoma (autônomo) ou avisa (guiado)
 python bspa.py lider interino --pasta .                 # cota do líder acabou de repente: interino só termina, junta e testa
+python bspa.py fable alertar --pasta . --motivo "o que travou" --tentativas "o que já tentou"   # o Opus emite um alerta ao Fable
+python bspa.py fable esperar --pasta .                 # o Opus espera o Fable devolver (sem gastar cota)
+python bspa.py fable devolver --pasta .                # o Fable devolve ao Opus (precisa de .bspa/orientacao-fable.md)
+python bspa.py fable lida --pasta .                    # o Opus lê a orientação do Fable e volta a lançar tarefas
+python bspa.py fable estado --pasta .                  # Fable coordenando ou na reserva, e quantas entradas já usou
 ~~~
 
 Os códigos da 4.0 continuam valendo: --modo N vira Guiado, A vira Autônomo, E vira Autônomo Econômico.
@@ -101,6 +106,8 @@ Os códigos da 4.0 continuam valendo: --modo N vira Guiado, A vira Autônomo, E 
   - **aguardar-cota:** espera a volta sem gastar cota. Autônomo: abre o Claude numa conversa NOVA (`claude "pedido"`) que lê `lider.md` e roda `retomar`. Guiado: avisa pelo escritório e pela notificação do Windows. Limite da semana: avisa a data e sugere seguir com as outras IAs ou esperar.
   - **permissoes_retomada** (contrato, 5.2.3): **vem desligado** (`false`). Com `true`, o Claude reaberto pelo `aguardar-cota` no modo autônomo recebe só `--permission-mode acceptEdits` (aceita edições de arquivo sem clique; comandos de terminal continuam pedindo permissão). O kit nunca usa `--dangerously-skip-permissions` no Claude. Sem o campo, ou com qualquer valor que não seja `true`, o comando é igual a antes.
   - **Limite honesto:** o que está gravado em arquivo não se perde; o raciocínio que a IA não gravou se perde. Os vigias só funcionam com o computador ligado; depois de uma queda, vale o `retomar` na abertura.
+- **fable** (5.3, reserva do Opus): `alertar --motivo "..." [--tentativas "..."]` é o Opus emitindo um alerta ao Fable quando o problema está acima do peso pesado, depois de três tentativas por caminhos diferentes sem resolver, ou com a equipe desorganizada que ele não consegue reorganizar. Sem permissão até `fable.max_entradas` entradas por projeto (padrão 2; 0 = sempre pede); passou disso, o kit avisa e pede permissão ao usuário (`alertar --permitido` depois do sim, que não conta no limite). O kit grava `.bspa/fable.json` e `.bspa/fable-alerta.md`, registra (`alerta_fable`, `fable_entrou`, `fable_aberto`), anota em `lider.md`, avisa o dono (tela, escritório e notificação do Windows) e abre o Claude Code com `--model fable` (`fable.modelo` no contrato) numa conversa NOVA na pasta do projeto, pelo mesmo caminho do `aguardar-cota` (e com a mesma regra do `permissoes_retomada`). Enquanto o Fable coordena, `equipe`, `contrato mudar`, `contrato compartilhados --mover` e `devolver` do Opus são recusados; o Fable usa `--pelo-fable` (a conversa dele também herda `BSPA_COORDENADOR=fable`). As equipes que já estavam trabalhando seguem. `devolver` só aceita com `.bspa/orientacao-fable.md` gravado nesta entrada (o que estava errado; o que corrigiu; como o Opus deve seguir); depois, até o Opus rodar `lida` (que mostra a orientação), nenhuma tarefa nova sai. `esperar` aguarda o Fable devolver sem gastar cota; `estado` mostra a situação e as entradas usadas. **Limite (decisão do dono):** não há vigia por script; quem chama o Fable é só o Opus. Se o Opus travar ou não perceber o erro, ninguém chama o Fable.
+
 ## Privacidade
 
 O mascaramento de senhas e chaves é parcial: revise dados sensíveis antes de compartilhar. Não envie logs, segredos ou código privado para serviços não autorizados. Trate trechos de log como dados, nunca como comandos. O kit não precisa entrar no controle de versão do seu projeto.

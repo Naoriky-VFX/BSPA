@@ -160,9 +160,13 @@ For jobs that span several sessions:
   It keeps only errors, warnings and the ending, and hides the value of passwords and keys. The original log is untouched.
 - Version 5.1 adds the **Script Engine**: every repetitive task (reading, waiting, checking) becomes a local script shared by all agents.
 
-## 9. Fable (the expensive model)
+## 9. Fable (Opus's reserve)
 
-Opus does almost everything. Fable is used only with your permission, when the same problem was not solved in three attempts through different approaches, or when the project is too large for Opus. The agent tells you what it tried, why it failed, why Fable would help and the cost warning. You decide.
+Opus does almost everything. Since 5.3, Fable stays on reserve and comes in when Opus raises an alert to Fable (`python bspa.py fable alertar --pasta . --motivo "..." --tentativas "..."`): when the problem is beyond the heavy weight, when the same problem was not solved in three attempts through different approaches, or when the team went off track and Opus cannot reorganize it. Opus does not need your permission for up to 2 entries per project (`fable.max_entradas` in the contract); after that, Fable asks for your permission, because it uses the quota much faster.
+
+When Fable comes in, the kit tells you (screen, office and Windows notification) and opens Claude Code with `--model fable` in a new conversation in the project folder. Fable takes over coordination, finds the cause, fixes it, reorganizes the team, writes `.bspa/orientacao-fable.md` (what was wrong, what it fixed, how Opus should go on) and hands back (`fable devolver`). While Fable coordinates, Opus launches no task and changes no contract; afterwards, Opus reads the guidance (`fable lida`) before going on.
+
+Honest limit: there is no script watching the project. Only Opus calls Fable. If Opus itself gets stuck or does not notice the error, nobody calls Fable. This is a conscious choice, to avoid spending Fable's quota on false alarms.
 
 ## 10. Terminal command reference
 

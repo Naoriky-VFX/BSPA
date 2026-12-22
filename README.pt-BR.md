@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.2-29D7FF?style=flat-square" />
+  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.3-29D7FF?style=flat-square" />
   <img alt="metodologias" src="https://img.shields.io/badge/metodologias-12-5FD3B0?style=flat-square" />
   <img alt="IAs" src="https://img.shields.io/badge/IAs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
   <img alt="testes reais" src="https://img.shields.io/badge/testes%20reais-aprovados-5FD3B0?style=flat-square" />
@@ -157,6 +157,21 @@ python bspa.py contrato criar --metodo 08 --categoria AE --pasta .   # contrato 
 python bspa.py retomar --pasta .                                     # o que parou, por quê, e o próximo passo
 python bspa.py cotas --pasta .                                       # cota de cada IA
 python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
+```
+
+### Novo na 5.3: o Fable como reserva do Opus
+
+Testado só no computador, com um comando falso no lugar do Claude: **nenhuma IA real foi usada e o Fable não foi aberto de verdade**.
+
+- **O Opus emite um alerta ao Fable.** Quando o problema está acima do peso pesado, quando o mesmo problema não foi resolvido em três tentativas por caminhos diferentes, ou quando a equipe desandou e o Opus não consegue reorganizá-la, ele roda `fable alertar --motivo "..."`. Não precisa da sua permissão até **2 entradas por projeto** (`fable.max_entradas` no contrato); depois disso, o Fable pede permissão, porque gasta a cota bem mais rápido.
+- **O kit avisa você e abre o Fable.** Aviso na tela, no escritório dos robôs e na notificação do Windows, dizendo que o Fable entrou e por quê. O Claude Code abre com `--model fable` numa conversa nova, na pasta do projeto.
+- **O Fable coordena e devolve.** Ele assume a coordenação, acha a causa, corrige, reorganiza a equipe e grava `.bspa/orientacao-fable.md` (o que estava errado, o que corrigiu, como o Opus deve seguir). Enquanto isso, o Opus não lança tarefas nem muda o contrato; as equipes que já trabalhavam seguem. Quando o Fable devolve, o Opus lê a orientação (`fable lida`) antes de continuar.
+- **Limite consciente.** Não há vigia automático olhando o projeto: só o Opus chama o Fable. Se o próprio Opus travar ou não perceber o erro, ninguém chama o Fable.
+
+```bash
+python bspa.py fable alertar --pasta . --motivo "a rota de pedidos falhou 3 vezes" --tentativas "1) ...; 2) ...; 3) ..."
+python bspa.py fable esperar --pasta .    # o Opus espera o Fable devolver
+python bspa.py fable lida --pasta .       # o Opus lê a orientação e volta a coordenar
 ```
 
 ## Demonstração: Neonflix

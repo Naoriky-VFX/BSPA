@@ -12,7 +12,7 @@ O kit fica na pasta `kit` deste plugin. Comando base: `python "<raiz do plugin>/
 
 ## 1. Antes de tudo
 
-- **Líder = Claude com Opus.** Se o modelo atual não for Opus, avise e peça `/model opus`. Fable só com permissão da pessoa, depois de 3 tentativas do Opus.
+- **Líder = Claude com Opus.** Se o modelo atual não for Opus, avise e peça `/model opus`. O Fable é a reserva: emita um alerta ao Fable (`bspa.py fable alertar --pasta . --motivo "..." --tentativas "..."`) quando o problema estiver acima do peso pesado, depois de 3 tentativas por caminhos diferentes sem resolver, ou com a equipe desorganizada que você não consegue reorganizar. Sem pedir permissão até 2 vezes por projeto; depois, só com o sim da pessoa.
 - **Projeto em andamento?** Se a pasta tem `.bspa/`, rode `bspa.py retomar --pasta .`, leia `.bspa/lider.md` e continue de onde parou. Não comece outro projeto por cima.
 
 ## 2. O pedido (uma pergunta só, e só se faltar)
@@ -147,6 +147,7 @@ Gasto do plano do Claude, por peso do projeto. Use as palavras, não invente por
    - rode `bspa.py cotas --pasta .` entre as etapas;
    - equipe em 90%: `bspa.py substituir --equipe NOME --pasta .` (trocar modelo onde a cota é separada, outra IA, dividir por arquivo, pausar);
    - a sua própria cota em 85%: avise; em 90%: `bspa.py lider cota --pasta . --volta HH:MM`, salve tudo em `lider.md` e pause; `bspa.py aguardar-cota --pasta .` retoma.
+   - travou (acima do pesado, 3 tentativas sem resolver, equipe desorganizada): `bspa.py fable alertar --pasta . --motivo "..." --tentativas "..."`; o kit avisa a pessoa e abre o Fable. Enquanto ele coordena, não lance tarefas (`bspa.py fable esperar --pasta .`); quando ele devolver, rode `bspa.py fable lida --pasta .` e siga a orientação.
 4. Fim: teste integrado, **revisão final do Opus** sobre o trabalho de todas as equipes e, no autônomo, a lista das chaves de API que faltam.
 
 ## Regras
@@ -167,7 +168,7 @@ The kit lives in this plugin's `kit` folder. Base command: `python "<plugin root
 
 ## 1. First
 
-- **Leader = Claude with Opus.** If the current model is not Opus, say so and ask for `/model opus`. Fable only with the person's permission, after 3 Opus attempts.
+- **Leader = Claude with Opus.** If the current model is not Opus, say so and ask for `/model opus`. Fable is the reserve: raise an alert to Fable (`bspa.py fable alertar --pasta . --motivo "..." --tentativas "..."`) when the problem is beyond the heavy weight, after 3 attempts along different paths without a fix, or with a disorganized team you cannot reorganize. No permission needed up to 2 times per project; after that, only with the person's yes.
 - **Project in progress?** If the folder has `.bspa/`, run `bspa.py retomar --pasta .`, read `.bspa/lider.md` and carry on from where it stopped. Do not start another project on top of it.
 
 ## 2. The request (one question only, and only if missing)
@@ -302,6 +303,7 @@ Spend from the Claude plan, by project weight. Use the words, do not invent perc
    - run `bspa.py cotas --pasta .` between stages;
    - a team at 90%: `bspa.py substituir --equipe NAME --pasta .` (switch model where the quota is separate, another AI, split by file, pause);
    - your own quota at 85%: warn; at 90%: `bspa.py lider cota --pasta . --volta HH:MM`, save everything to `lider.md` and pause; `bspa.py aguardar-cota --pasta .` resumes.
+   - stuck (beyond heavy, 3 attempts without a fix, disorganized team): `bspa.py fable alertar --pasta . --motivo "..." --tentativas "..."`; the kit tells the person and opens Fable. While it coordinates, launch no task (`bspa.py fable esperar --pasta .`); when it hands back, run `bspa.py fable lida --pasta .` and follow the guidance.
 4. End: integrated test, **final review by Opus** of every team's work and, in autonomous mode, the list of missing API keys.
 
 ## Rules

@@ -17,7 +17,7 @@ Toda metodologia tem uma categoria: Guiado (G), Guiado Econômico (GE), Autônom
 
 - **Guiado:** apresente o plano, os responsáveis e os testes. Aguarde a aprovação antes de executar. Consulte de novo só se o escopo mudar.
 - **Econômico (GE e AE):** comece com o menor grupo útil e aumente só se compensar. Use scripts locais, diferenças e revisões dirigidas. Filtre saídas e não releia o que já foi lido. Metas de resumo 40 / 70 / 120 palavras. Reduza o paralelismo antes de reduzir os testes.
-- **Autônomo (A e AE):** faça todo o código e toda a escrita sem perguntar nada até o fim. Chave de API não trava: marque o lugar de cada chave (.env.example), teste com simulação e entregue no fim a lista de chaves que faltam. A única pergunta permitida no meio é o pedido de Fable.
+- **Autônomo (A e AE):** faça todo o código e toda a escrita sem perguntar nada até o fim. Chave de API não trava: marque o lugar de cada chave (.env.example), teste com simulação e entregue no fim a lista de chaves que faltam. A única pergunta permitida no meio é a permissão para o Fable, e só depois do limite de entradas dele.
 
 ## Tetos de agentes ativos
 
@@ -33,7 +33,7 @@ Tetos são limites da metodologia. Respeite limites menores do ambiente.
 
 ## Líder e modelo
 
-Claude Code com Opus, sempre. O seletor não troca o modelo: confira com /model. Pedido de Fable só pela regra do NUCLEO.md (três tentativas sem resolver ou projeto grande demais, com permissão do usuário).
+Claude Code com Opus, sempre. O seletor não troca o modelo: confira com /model. O Fable é a reserva do Opus, pela regra do NUCLEO.md: o Opus emite um alerta ao Fable (acima do peso pesado, três tentativas sem resolver ou equipe desorganizada), sem permissão até 2 entradas por projeto; depois disso, só com permissão do usuário.
 
 ## Multi-IA (07 a 12)
 

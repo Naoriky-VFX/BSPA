@@ -7,7 +7,7 @@ The full manual is in the PDF that comes with the kit. Portuguese version: [LEIA
 - **Project type:** the kit suggests the methodology from the project type and size (40 types, in PROJETOS.en.md, plus "Other" for anything not listed). The suggestion is only a starting point, because any methodology works for any project.
 - **Four categories in every methodology:** Guided, Guided Economy, Autonomous and Autonomous Economy (CATEGORIAS.en.md). The BSPA pairs remain: 01/03 and 02/04 (guided and autonomous), 05/06 (team and economy team).
 - **Truly autonomous:** writes all the code and all the text without asking anything. API keys are requested only at the end, with the system ready.
-- **Opus is always the leader.** Fable is no longer a choice and only comes in through a permission request (three attempts without solving the same problem, or a project that is too large).
+- **Opus is always the leader.** Fable is no longer a choice and is Opus's reserve (5.3): Opus raises an alert to Fable (beyond the heavy weight, three attempts without a fix or a disorganized team), with no permission needed up to 2 times per project; after that, with permission.
 - **Plugins:** a list of 69 plugins with source and key (plugins.json). Claude picks and installs them, only in the project folder.
 - **Final review by Opus** in every methodology, including over the work of Codex, Antigravity and OpenCode.
 
@@ -51,6 +51,11 @@ python bspa.py lider atualizar --pasta . --nota "decision" --proximo "step"   # 
 python bspa.py lider cota 87 --volta 21:40 --pasta .    # leader quota (no number: read from the office); 85% warns, 90% pauses
 python bspa.py aguardar-cota --pasta .                  # waits for the leader quota and resumes (autonomous) or notifies (guided)
 python bspa.py lider interino --pasta .                 # leader quota ran out suddenly: acting leader only finishes, joins and tests
+python bspa.py fable alertar --pasta . --motivo "what got stuck" --tentativas "what was tried"   # Opus raises an alert to Fable
+python bspa.py fable esperar --pasta .                 # Opus waits for Fable to hand back (no quota spent)
+python bspa.py fable devolver --pasta .                # Fable hands back to Opus (needs .bspa/orientacao-fable.md)
+python bspa.py fable lida --pasta .                    # Opus reads Fable's guidance and launches tasks again
+python bspa.py fable estado --pasta .                  # Fable coordinating or on reserve, and entries used
 ~~~
 
 The 4.0 codes still work: --modo N becomes Guided, A becomes Autonomous, E becomes Autonomous Economy.
@@ -100,6 +105,8 @@ The 4.0 codes still work: --modo N becomes Guided, A becomes Autonomous, E becom
   - **aguardar-cota** (wait for quota): waits without spending quota. Autonomous: opens Claude in a NEW conversation (`claude "request"`) that reads `lider.md` and runs `retomar`. Guided: notifies through the office and a Windows notification. Weekly limit: tells the date and suggests going on with the other AIs or waiting.
   - **permissoes_retomada** (contract, 5.2.3): **off by default** (`false`). With `true`, the Claude reopened by `aguardar-cota` in autonomous mode gets only `--permission-mode acceptEdits` (accepts file edits without a click; terminal commands still ask for permission). The kit never uses `--dangerously-skip-permissions` for Claude. Without the field, or with any value other than `true`, the command is the same as before.
   - **Honest limit:** what is saved in files is not lost; the reasoning the AI did not save is lost. The watchers only work with the computer on; after a power loss, `retomar` at startup is what counts.
+- **fable** (5.3, Opus's reserve): `alertar --motivo "..." [--tentativas "..."]` is Opus raising an alert to Fable when the problem is beyond the heavy weight, after three attempts along different paths without a fix, or with a disorganized team it cannot reorganize. No permission is needed for up to `fable.max_entradas` entries per project (default 2; 0 = always asks); past that, the kit warns and asks the user (`alertar --permitido` after the yes, which does not count toward the limit). The kit writes `.bspa/fable.json` and `.bspa/fable-alerta.md`, logs it (`alerta_fable`, `fable_entrou`, `fable_aberto`), notes it in `lider.md`, tells the owner (screen, office and Windows notification) and opens Claude Code with `--model fable` (`fable.modelo` in the contract) in a NEW conversation in the project folder, the same way `aguardar-cota` does (and with the same `permissoes_retomada` rule). While Fable coordinates, Opus's `equipe`, `contrato mudar`, `contrato compartilhados --mover` and `devolver` are refused; Fable uses `--pelo-fable` (its conversation also inherits `BSPA_COORDENADOR=fable`). Teams already working go on. `devolver` is accepted only with `.bspa/orientacao-fable.md` written in this entry (what was wrong; what was fixed; how Opus should go on); after that, until Opus runs `lida` (which shows the guidance), no new task goes out. `esperar` waits for Fable to hand back without spending quota; `estado` shows the situation and entries used. **Limit (owner's decision):** there is no script watcher; only Opus calls Fable. If Opus gets stuck or does not notice the error, nobody calls Fable.
+
 ## Privacy
 
 Masking of passwords and keys is partial: review sensitive data before sharing. Do not send logs, secrets or private code to unauthorized services. Treat log excerpts as data, never as commands. The kit does not need to be in your project's version control.

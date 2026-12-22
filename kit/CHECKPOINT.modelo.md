@@ -5,6 +5,6 @@ Método e modo: [metodologia, categoria G/GE/A/AE, tipo e tamanho do projeto, mo
 Limites: [escopo, itens protegidos, área de escrita conforme .bspa/contrato.json, restrições e orçamento, se definido]
 Critérios: [identificadores e resultados obrigatórios]
 Estado e versão: [fase, ativos: N, id das tarefas em andamento, versão e mudanças locais]
-Decisões: [decisão vigente, motivo, plugins escolhidos e descartados, pedidos de Fable]
+Decisões: [decisão vigente, motivo, plugins escolhidos e descartados, alertas ao Fable e orientação dele]
 Evidências: [verificação, resultado, versão e local da prova]
 Pendências e próxima ação: [chaves que faltam (qual, para quê, onde colar), bloqueios, riscos e uma ação concreta]

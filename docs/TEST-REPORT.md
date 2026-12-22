@@ -140,6 +140,22 @@ Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request 
 
 Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
 
+## Local test of 5.3.0 · Fable as Opus's reserve (no AI, no quota)
+
+Done on 23/12/2026 with `python fontes/testar_fable.py`. Claude was replaced by a fake command (`--claude-falso`) that only writes down the arguments it would receive, and the teams ran on the simulator: Fable **was never actually opened** and nothing spent quota. **50 checks, all passed.** `testar_correcoes.py` (40), `testar_comunidade.py` (29), `testar_sugestoes.py` (48) and `testar_recuperacao.py` (81) kept passing.
+
+| What was tested | Result |
+|---|---|
+| Opus raises an alert to Fable: a new conversation opens with `--model fable`, in the project folder, with the full request (read the alert, `lider.md`, log and returns; take over; find the cause; fix; reorganize; write the guidance; hand back) | passed |
+| State, log (`alerta_fable`, `fable_entrou`, `fable_aberto`), `.bspa/fable-alerta.md`, `lider.md` and the owner notice; an alert without a reason is refused | passed |
+| While Fable coordinates: Opus's `equipe`, `contrato mudar` and `devolver` are refused; Fable can (with `--pelo-fable` or inheriting `BSPA_COORDENADOR=fable`); `retomar --checar` shows it | passed |
+| Hand-back: without guidance (or too short) it is refused; with it, Fable leaves, and Opus launches tasks again only after `fable lida` | passed |
+| Limit: 2 entries without permission; the 3rd asks for permission and opens nothing; with `--permitido` it comes in and does not count; `max_entradas` 0 = always asks | passed |
+| Contract model goes in `--model`; `permissoes_retomada` only adds `acceptEdits`; an invalid value falls back to the default | passed |
+| `fable esperar` returns on its own when Fable hands back; a project without a contract also works; 3 alerts at once = a single entry; English output | passed |
+
+Not tested with the real AIs: Fable was never opened and nothing in 5.3.0 spent quota. Still to prove: that Fable, really opened, follows the request, uses `--pelo-fable` and writes the guidance.
+
 ## Local test of 5.2.3 · finishing touches A1 to A6 (no AI, no quota)
 
 Run on 23/12/2026 with `python fontes/testar_correcoes.py`, calling the kit's functions directly and swapping the window opener and the AI program for fake ones: **40 checks, all passed** (the 21 from 5.2.2 and 19 new ones). `testar_comunidade.py` (29), `testar_sugestoes.py` (48) and `testar_recuperacao.py` (81) still pass.
@@ -208,6 +224,7 @@ Research done on December 18, 2026, based on what each project shows publicly. S
 - The 5.2.2 fixes (C1 to C6) were also tested only on the computer (`python fontes/testar_correcoes.py`, 21 checks, all passed; against the previous code the write-lock test fails, which confirms the bug). Finding Codex and opening the terminal on Mac and Linux were tested by simulating those systems on Windows.
 - The 5.2.3 finishing touches (A1 to A6) and the new menu were also tested only on the computer, with no real AI (`python fontes/testar_correcoes.py`, 40 checks, all passed). The `permissoes_retomada` field comes off and was not proven with a really reopened Claude.
 - The 5.2 improvements were tested only on the computer (simulator and real data, no quota spent), not with the real AIs yet.
+- Fable as Opus's reserve (5.3.0) was tested only on the computer, with a fake command in place of Claude (`python fontes/testar_fable.py`, 50 checks, all passed). Fable was never actually opened. There is also no automatic watcher: if Opus gets stuck or does not notice the error, nobody calls Fable.
 
 ---
 BSPA Methodology · created by Evandro Tavares (Naoriky) · [BSPA Free Public License 1.0](../LICENSE)
