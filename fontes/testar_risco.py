@@ -101,7 +101,7 @@ def t1_risco_baixo_medio_alto():
     sem = json.loads(Path(env["BSPA_STATUSLINE"]).read_text(encoding="utf-8"))["seven_day"]["utilization"]
     esperado = f"Claude {100 - max(10, sem):.0f}%"
     confere("cota DISPONÍVEL = 100 - a janela mais cheia, de cada IA (" + esperado + ")",
-            re.search(r"Cota disponível agora: Claude \d+% · Codex \d+% · Antigravity \d+% · OpenCode grátis \(com limite; hoje 0 pedidos, estimado\)", out)
+            re.search(r"Cota disponível agora: Claude \d+% · Codex \d+% · Antigravity \d+%$", out, re.M)  # 5.7.2 (#21): só as IAs da 08
             and "Cota disponível agora: " + esperado in out, out)
     confere("linha de renovação com data e hora de cada IA", "Renova: Claude " in out and "(5h)" in out and "Codex " in out, out)
     confere("gasto estimado em faixa, calibrado (08 leve: Claude 2 a 4%, Codex 1 a 3%)",
@@ -118,13 +118,24 @@ def t1_risco_baixo_medio_alto():
     confere("alto (Claude 88%, a 03 gasta 10 a 17,5%)", "🔴 Risco de pausa: alto" in out and "Claude 10 a 17,5%" in out, out)
     env = cotas_env(pasta, claude=10, codex=91, gemini_resto=0.9)
     rc, out = rodar("risco", "--pasta", pasta, "--metodo", "08", "--peso", "leve", "--sem-real", env=env)
-    confere("equipe também conta: Codex em 91% deixa a 08 em risco pelo Codex", "limite de cota do Codex" in out, out)
+    # 5.7.2 (regra do dono): 90% ou mais = zerada: fica FORA da divisão (0%) e o kit sugere a mais próxima sem ela.
+    confere("equipe também conta: Codex em 91% fica FORA da 08 (0%), com a sugestão sem ele",
+            "⛔ Codex fica FORA da divisão (0% do trabalho)" in out and "a mais próxima sem ela é a 09" in out, out)
+    env = cotas_env(pasta, claude=10, codex=89, gemini_resto=0.9)
+    rc, out = rodar("risco", "--pasta", pasta, "--metodo", "08", "--peso", "medio", "--sem-real", env=env)
+    confere("Codex em 89% (baixo, não zerado): risco pelo Codex", "limite de cota do Codex" in out, out)
     env = cotas_env(pasta, claude=10)
     env["BSPA_STATUSLINE"] = str(pasta / "nao-existe.json")
     rc, out = rodar("risco", "--pasta", pasta, "--metodo", "03", "--peso", "leve", "--sem-real", env=env)
-    confere("leitura que falhou é dita, sem inventar número (5.7.1: desconhecida, nunca 0%)", "Claude desconhecida" in out
-            and "Claude 100%" not in out and "trate com cautela" in out and "--ligar-medidor" in out, out)
-    confere("5.7.1: cota desconhecida nunca vale como risco baixo (médio, com cautela)", "🟡 Risco de pausa: médio" in out, out)
+    # 5.7.2 (regra do dono): o Claude é o pilar; sem leitura, "considerado disponível" e não piora o risco.
+    confere("leitura que falhou é dita, sem inventar número (Claude: sem leitura, considerado disponível)",
+            "Claude sem leitura (considerado disponível)" in out and "Claude 100%" not in out, out)
+    confere("Claude sem leitura não deixa o risco 🟡", "🟢 Risco de pausa: baixo" in out, out)
+    env = cotas_env(pasta, claude=10, codex=10)
+    env["BSPA_CODEX_HOME"] = str(pasta / "nao-existe")
+    rc, out = rodar("risco", "--pasta", pasta, "--metodo", "08", "--peso", "leve", "--sem-real", env=env)
+    confere("outra IA sem leitura (Codex): nunca vale como livre (médio, com cautela)",
+            "🟡 Risco de pausa: médio" in out and "Codex desconhecida" in out, out)
     ev = [e for e in eventos(pasta) if e.get("evento") == "risco"]
     confere("registro guarda o risco e a foto das cotas do começo", ev and ev[0].get("cotas_inicio", {}).get("claude"), ev[:1])
 
@@ -158,8 +169,8 @@ def t3_opencode():
     confere("220 pedidos + 20 a 60 da 11: médio pelo OpenCode (estimado)", "🟡" in out and "OpenCode" in out and "estimado" in out, out)
     env = cotas_env(pasta, claude=10, pedidos=5, erro_ms=3_600_000)
     rc, out = rodar("risco", "--pasta", pasta, "--metodo", "12", "--peso", "leve", "--sem-real", env=env)
-    confere("erro de limite com retryAfterMs: NO LIMITE agora, alto, com a hora de volta",
-            "NO LIMITE agora (volta" in out and "🔴" in out and "limite de cota do OpenCode" in out, out)
+    confere("erro de limite com retryAfterMs: NO LIMITE agora, com a hora de volta, e fica FORA da divisão",
+            "NO LIMITE agora (volta" in out and "⛔ OpenCode fica FORA da divisão" in out, out)
     env = cotas_env(pasta, claude=10, pedidos=5, erro_ms=1)
     rc, out = rodar("risco", "--pasta", pasta, "--metodo", "12", "--peso", "leve", "--sem-real", env=env)
     confere("limite que já passou não conta", "🟢 Risco de pausa: baixo" in out, out)

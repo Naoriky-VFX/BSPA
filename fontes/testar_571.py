@@ -54,13 +54,17 @@ def t1_claude_desconhecida():
     env = cotas_env(pasta, claude=10)
     env["BSPA_STATUSLINE"] = str(pasta / "nao-existe.json")
     rc, out = rodar("cotas", "--pasta", pasta, "--ias", "claude", "--sem-rebalancear", env=env)
-    confere("cotas: Claude DESCONHECIDA (sem número inventado)", "DESCONHECIDA" in out and "0.0%" not in out, out)
+    # 5.7.2 (regra do dono): o Claude é o pilar; sem leitura ele é 'considerado disponível', sem número inventado.
+    confere("cotas: Claude sem leitura (considerado disponível), sem número inventado",
+            "sem leitura (considerado disponível)" in out and "0.0%" not in out, out)
     rc, out = rodar("lider", "cota", "--pasta", pasta, env=dict(env, HABBLAUD_PORT="9"))
-    confere("pausa do líder sem leitura: diz DESCONHECIDA e não pausa", rc == 1 and "DESCONHECIDA" in out
+    confere("pausa do líder sem leitura: não pausa às cegas", rc == 1 and "considerado disponível" in out
             and not (pasta / ".bspa" / "pausa.json").exists(), out)
     m = bspa._medida("claude", [], "desconhecida")
     r = bspa._risco_ia(m, (2, 4)) if bspa._risco_ia.__code__.co_argcount >= 2 else None
-    confere("risco de cota desconhecida = médio (cautela)", r is None or r[0] == "medio", str(r))
+    confere("Claude sem leitura: risco baixo (pilar, considerado disponível)", r is None or r[0] == "baixo", str(r))
+    r = bspa._risco_ia(bspa._medida("codex", [], "desconhecida"), (2, 4))
+    confere("outra IA sem leitura: risco médio (cautela)", r[0] == "medio", str(r))
     lugar = pasta.parent / (pasta.name + "-sl.json")
     lugar.write_text(json.dumps({"hora": bspa._hora(), "rate_limits": {"five_hour": {"used_percentage": 0}}}), encoding="utf-8")
     m = bspa._medida("claude", bspa._janelas_claude(json.loads(lugar.read_text(encoding="utf-8"))), "x", bspa._hora())
@@ -89,18 +93,18 @@ def t2_escritorio_velho():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         velho = int((time.time() - 59 * 3600) * 1000)
-        _Escritorio.snapshot = {"accounts": [{"provider": "claude", "id": "a", "usage": {"fiveHour": {"utilization": 0},
+        _Escritorio.snapshot = {"accounts": [{"provider": "claude", "id": bspa._conta_claude(), "usage": {"fiveHour": {"utilization": 0},
                                                                                         "fetchedAt": velho}}]}
         confere("escritório com 0% sem hora de renovar: descartado", bspa._cota_do_escritorio(porta) is None)
         volta = int((time.time() + 3600) * 1000)
-        _Escritorio.snapshot = {"accounts": [{"provider": "claude", "id": "a", "usage": {
+        _Escritorio.snapshot = {"accounts": [{"provider": "claude", "id": bspa._conta_claude(), "usage": {
             "fiveHour": {"utilization": 30, "resetsAt": volta}, "fetchedAt": velho}}]}
         lido = bspa._cota_do_escritorio(porta)
         m = bspa._medida("claude", [{"pct": lido[0], "janela": lido[2], "volta": lido[1]}], "escritório", lido[4]) if lido else {}
         confere("escritório lido há 59 h: marcado como VELHO, com a idade", m.get("velha") is True and m.get("idade_min", 0) > 3000, str(m))
-        confere("a pausa do líder não usa leitura velha", bspa._leitura_lider(porta, "a") is None)
+        confere("a pausa do líder não usa leitura velha", bspa._leitura_lider(porta, bspa._conta_claude()) is None)
         _Escritorio.snapshot["accounts"][0]["usage"]["fetchedAt"] = int(time.time() * 1000)
-        confere("escritório lido agora: vale para a pausa do líder", (bspa._leitura_lider(porta, "a") or [None])[0] == 30)
+        confere("escritório lido agora: vale para a pausa do líder", (bspa._leitura_lider(porta, bspa._conta_claude()) or [None])[0] == 30)
     finally:
         srv.shutdown()
 
@@ -301,7 +305,7 @@ def t12_medidor():
     p = subprocess.run([sys.executable, str(casa / ".bspa" / "medidor.py")], capture_output=True, text=True, encoding="utf-8",
                        input=json.dumps({"rate_limits": {"five_hour": {"used_percentage": 42, "resets_at": volta}}}),
                        env=dict(os.environ, BSPA_CASA=str(casa)), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    confere("o medidor grava a cota e responde uma linha curta", "5h 42%" in p.stdout and (casa / ".bspa" / "claude-uso.json").exists(), p.stdout + p.stderr)
+    confere("o medidor grava a cota e responde uma linha curta", "5h 42%" in p.stdout and any((casa / ".bspa").glob("claude-uso-*.json")), p.stdout + p.stderr)
     pasta = projeto("12")
     rc, out = rodar("cotas", "--pasta", pasta, "--ias", "claude", "--sem-rebalancear", env=dict(env, HABBLAUD_PORT="9"))
     confere("cotas lê o medidor: 42%, lida agora", "42.0%" in out and "medidor do BSPA" in out and "lida agora" in out, out)

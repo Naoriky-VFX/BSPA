@@ -180,7 +180,7 @@ def main():
         print("\n--- contrato conferir ---\n" + out.rstrip())
         confere("conferir: versão e histórico", "versão 2" in out and "v2 " in out and "ganhou total" in out, out)
         confere("conferir: sobreposição", "sobreposição: codex 'backend/' e antigravity 'backend/api/'" in out, out)
-        confere("conferir: inexistente", "não existe: backend/api/" in out and "não existe: README.md" in out, out)
+        confere("conferir: inexistente", "não existe: backend/api/" in out and "README.md (área de claude) ainda não foi criado" in out, out)  # 5.7.2 (N5): arquivo = aviso
         confere("conferir: barrados e fora da área pelo registro", "barrado: outra/protegido.txt" in out and
                 "por-terminal.txt" in out and rc == 1, out)
 

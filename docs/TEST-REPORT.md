@@ -140,6 +140,22 @@ Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request 
 
 Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
 
+## Local test of 5.7.2 · second audit and Claude as the pillar (no AI)
+
+Done on 23/12/2026 with `python fontes/testar_572.py`: **behavior** tests. Sample quotas, a fake Codex (a `.bat` that only records its arguments), a fake office on a local server with two Claude accounts and the teams in the simulator. No AI was used, no window opened, no notification. **35 checks, all passed.** Still passing: 571 43, split 24, preparar 50, presentation 34, risk 43, fable 48, fixes 40, community 29, suggestions 48 and recovery 81.
+
+| What was tested | Result |
+|---|---|
+| Claude with no reading: "no reading (considered available)", 🟢 risk with no 🟡, the leader's pause does not act blindly; with a real 92% the pause acts | passed |
+| Codex at 100%: ⚪ on 07/08 with the reason, ideal 09; with 08 chosen: "⛔ Codex stays OUT of the split (0% of the work)", 09 suggested, split with Codex 0% adding up to 100%; Codex at 86%: stays in | passed |
+| Two accounts: office and meter each read only their own account (70% x 12%), with 5 h and week; an account with no meter never takes another's number | passed |
+| Acting leader: items in `itens-interino.json`; the same AI's team items stay intact and `retomar` shows them | passed |
+| `conferir`: an area file not created yet = heads-up; `preparar --silencioso` does not repeat the warning | passed |
+| OpenCode: learned limit (180) is used; an absurd number is not | passed |
+| Codex: with the default `codex_rede` the command allows network; with `false`, it does not | passed |
+| `risco` for 03 lists no other AI; 12 explains "requests per day" and "the free limit is daily"; the hook understands "~ 92%" | passed |
+| Old text tests became behavior tests: open the PDF only with `--abrir` (0 and 1 time) and the same Codex for the team and the quota | passed |
+
 ## Local test of 5.7.1 · audit fixes (no AI)
 
 Done on 23/12/2026 with `python fontes/testar_571.py`: **behavior** tests (the kit runs and the result is checked), not text searches in the code. Sample quotas, a fake Codex that answers like `codex app-server`, a fake office on a local server and the teams in the simulator. No AI was used, no window opened, no notification. **42 checks, all passed.** Still passing: split 24, setup 50, presentation 33, risk 41, Fable 48, fixes 40, community 29, suggestions 48 and recovery 81.

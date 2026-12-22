@@ -91,10 +91,18 @@ def c2():
         finally:
             Path.home = antigo
         confere("acha o codex da extensão fora do Windows (bin/<sistema>/codex)", achado == str(exe), achado)
-        fonte = (RAIZ / "kit" / "bspa.py").read_text(encoding="utf-8")
-        confere("conectar e equipe usam a mesma lista (CODEX_LUGARES)",
-                fonte.count('achar("codex", CODEX_LUGARES)') == 1 and fonte.count("achar(args.codex, CODEX_LUGARES)") == 1
-                and "windows-x86_64/codex.exe\"])" not in fonte, "")
+        # 5.7.2 (#19): comportamento, não contagem de texto: sem codex no PATH, a equipe e a leitura de cota
+        # (_exe_codex) e o conectar (achar com CODEX_LUGARES) acham o MESMO Codex da extensão.
+        antigo_which = bspa.shutil.which
+        bspa.shutil.which = lambda *a, **k: None
+        Path.home = classmethod(lambda cls: casa)
+        try:
+            da_equipe = bspa._exe_codex()
+            do_conectar = bspa.achar("codex", bspa.CODEX_LUGARES)
+        finally:
+            Path.home = antigo
+            bspa.shutil.which = antigo_which
+        confere("conectar, equipe e leitura de cota acham o mesmo Codex", da_equipe == do_conectar == str(exe), (da_equipe, do_conectar))
     finally:
         shutil.rmtree(casa, ignore_errors=True)
 

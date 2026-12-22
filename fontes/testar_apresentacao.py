@@ -61,7 +61,7 @@ def t2_kit_preenche():
     print("\n--- 2: o kit preenche sozinho o que já calcula ---")
     pasta = projeto()
     com_ficha(pasta)
-    env = cotas_env(pasta, claude=20, codex=91, gemini_resto=0.9)
+    env = cotas_env(pasta, claude=20, codex=88, gemini_resto=0.9)  # 5.7.2: 90% ou mais = fora
     rc, out = rodar("apresentar", "--pasta", pasta, "--metodo", "08", "--peso", "medio", "--sem-real", "--mostrar-ficha", env=env)
     try:
         f = json.loads(out[out.index("{"):])
@@ -73,10 +73,16 @@ def t2_kit_preenche():
     confere("equipes e papéis da 08: Claude líder, Codex e Antigravity",
             [q["ia"] for q in f.get("equipes", [])] == ["Claude", "Codex", "Antigravity"] and "Líder" in f["equipes"][0]["papel"], str(f.get("equipes")))
     g = {x["ia"]: x for x in f.get("gasto", [])}
-    confere("gasto estimado em faixa e cota disponível lida (Codex 91% usado = 9% disponível)",
-            set(g) == {"Claude", "Codex", "Antigravity"} and " a " in g["Codex"]["faixa"] and g["Codex"].get("disponivel") == 9, str(g))
+    confere("gasto estimado em faixa e cota disponível lida (Codex 88% usado = 12% disponível)",
+            set(g) == {"Claude", "Codex", "Antigravity"} and " a " in g["Codex"]["faixa"] and g["Codex"].get("disponivel") == 12, str(g))
     confere("risco de pausa alto pelo Codex, com a hora da renovação",
             f.get("risco", {}).get("nivel") == "alto" and "Codex" in f["risco"]["texto"] and "renovar" in f["risco"]["texto"], str(f.get("risco")))
+    env91 = cotas_env(pasta, claude=20, codex=91, gemini_resto=0.9)
+    rc, out91 = rodar("apresentar", "--pasta", pasta, "--metodo", "08", "--peso", "medio", "--sem-real", "--mostrar-ficha", env=env91)
+    f91 = json.loads(out91[out91.index("{"):]) if "{" in out91 else {}
+    g91 = {x["ia"]: x for x in f91.get("gasto", [])}
+    confere("5.7.2: Codex 91% = fora agora (0% do trabalho), sem travar o risco",
+            "fora agora" in g91.get("Codex", {}).get("disponivel_txt", ""), str(g91))
     confere("o que o Opus escreveu fica igual (nome, partes, exemplos)", f.get("nome") == FICHA["nome"] and f.get("partes") == FICHA["partes"]
             and f.get("exemplos") == FICHA["exemplos"], "")
     rc, out = rodar("risco", "--pasta", pasta, "--metodo", "01", "--peso", "leve", "--sem-real", "--ias", "claude", env=env)
@@ -144,7 +150,7 @@ def t5_ingles_e_html():
     pasta = projeto()
     com_ficha(pasta)
     rc, out = rodar("apresentar", "--pasta", pasta, "--metodo", "08", "--sem-real", "--mostrar-ficha",
-                    env=dict(cotas_env(pasta, codex=91), BSPA_LANG="en"))
+                    env=dict(cotas_env(pasta, codex=88), BSPA_LANG="en"))
     f = json.loads(out[out.index("{"):]) if "{" in out else {}
     confere("inglês: o kit preenche em inglês (Medium, high, quota renews)", f.get("peso") == "Medium" and f.get("risco", {}).get("nivel") == "high"
             and "quota renews" in f.get("risco", {}).get("texto", ""), json.dumps(f, ensure_ascii=False)[:400])
@@ -157,7 +163,26 @@ def t6_sem_janela():
     confere("navegador: --headless, CREATE_NO_WINDOW e perfil próprio", "--headless" in fonte and "creationflags=SEM_JANELA" in fonte
             and "--user-data-dir=" in fonte and "--no-pdf-header-footer" in fonte, "")
     confere("Playwright só se já estiver instalado (headless)", "headless=True" in fonte and "except Exception" in fonte, "")
-    confere("abrir o PDF só com --abrir", kit.count("_abrir_arquivo(") == 2 and "if args.abrir:\n        _abrir_arquivo(pdf)" in kit, "")
+    # 5.7.2 (#19): comportamento: roda o 'apresentar' com um PDF falso e conta quantas vezes tentou abrir.
+    import argparse
+    import bspa
+    abertos = []
+    antes = (bspa._abrir_arquivo, apresentacao.gerar_pdf)
+    bspa._abrir_arquivo = lambda arq: abertos.append(arq) or True
+    apresentacao.gerar_pdf = lambda ficha, saida, en=False: (Path(saida), "teste")
+    pasta = projeto()
+    (pasta / ".bspa").mkdir(exist_ok=True)
+    (pasta / ".bspa" / "apresentacao.json").write_text(json.dumps({"nome": "Teste"}), encoding="utf-8")
+    try:
+        for abrir in (False, True):
+            ns = argparse.Namespace(pasta=str(pasta), ficha=None, mostrar_ficha=False, saida=None, abrir=abrir, metodo="03",
+                                    peso="leve", categoria=None, sem_real=True, porta=None, tipo=None)
+            bspa.present_run(ns)
+            if not abrir:
+                sem = len(abertos)
+    finally:
+        bspa._abrir_arquivo, apresentacao.gerar_pdf = antes
+    confere("abrir o PDF só com --abrir (sem: 0 vezes; com: 1 vez)", sem == 0 and len(abertos) == 1, str(abertos))
     restos = []
     if os.name == "nt":
         p = subprocess.run(["powershell", "-NoProfile", "-Command",

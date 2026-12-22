@@ -115,3 +115,5 @@ O ciclo é preparação, brainstorming, especificação, plano, construção, au
 Registre responsável, versão e teste por tarefa. Um responsável por área de escrita. Não replique históricos. Filtre logs antes de enviá-los ao modelo, preservando originais e códigos de saída. Metas em palavras por subagente, coordenador e registro global: 60 / 100 / 180; nas categorias econômicas e na 06: 40 / 70 / 120. Pule níveis ausentes.
 
 Atualize o CHECKPOINT.md vigente em trabalhos longos. Ao continuar, reconcilie o registro com meu pedido mais recente e a versão real. Teste a integração, corrija e repita. Após três tentativas sem avanço, reveja a hipótese. Informe participantes reais, evidências e itens pendentes. Só conclua se os requisitos obrigatórios estiverem comprovados.
+
+Responda no idioma da pessoa.

@@ -350,7 +350,7 @@ def teste_cota_lider():
     confere("retomar --continuar encerra a pausa", not (pasta / ".bspa" / "pausa.json").exists() and "Pausa encerrada" in out, out)
     # Escritório falso: /api/snapshot com a janela de 5 h do Claude em 87%.
     volta_ms = (time.time() + 3600) * 1000
-    _Escritorio.snapshot = {"accounts": [{"id": ".claude", "name": "Conta C", "sessions": 1, "usageStatus": "ok",
+    _Escritorio.snapshot = {"accounts": [{"id": Path((os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")).rstrip("/\\")).name, "name": "Conta C", "sessions": 1, "usageStatus": "ok",
                                           "usage": {"source": "statusline", "fetchedAt": int(time.time() * 1000),
                                                     "fiveHour": {"utilization": 87, "resetsAt": volta_ms},
                                                     "sevenDay": {"utilization": 20, "resetsAt": volta_ms + 86400000}}},

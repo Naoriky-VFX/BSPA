@@ -32,14 +32,17 @@ def main():
     bspa = pasta / ".bspa"
     if not ((bspa / "contrato.json").exists() or (bspa / "registro.jsonl").exists()):
         return  # não é projeto BSPA: silêncio
-    retomar = rodar(["retomar", "--checar", "--pasta", str(pasta)], 25)
+    retomar = rodar(["retomar", "--checar", "--pasta", str(pasta)], 18)
     # 5.7.1: a abertura de sessão só lê as cotas; rebalancear exige a checagem de verdade (bspa.py cotas).
-    cotas = rodar(["cotas", "--pasta", str(pasta), "--sem-rebalancear"], 20)
+    cotas = rodar(["cotas", "--pasta", str(pasta), "--sem-rebalancear"], 15)   # 5.7.2 (N2): 18 + 15 < 40 do gancho
     altas = []
     for linha in cotas.splitlines():
-        m = re.match(r"\s*(claude|codex|antigravity|opencode)\s+(\d+(?:\.\d+)?)%", linha)
+        # 5.7.2 (N8): também o OpenCode estimado ("~ 92%") e a leitura VELHA/OLD de qualquer IA.
+        m = re.match(r"\s*(claude|codex|antigravity|opencode)\s+~?\s*(\d+(?:\.\d+)?)%", linha)
         if m and float(m.group(2)) >= 80:
-            altas.append(f"{m.group(1)} {m.group(2)}%")
+            altas.append(f"{m.group(1)} {m.group(2)}%" + (" (estimado)" if "~" in linha.split("%")[0] else ""))
+        elif m and re.search(r"VELHA|OLD", linha):
+            altas.append(f"{m.group(1)}: leitura velha")
     parado = bool(retomar) and not re.search(r"nada parado|nothing stopped", retomar, re.I)
     lider = bspa / "lider.md"
     if EN:

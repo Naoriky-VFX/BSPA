@@ -935,6 +935,9 @@ def _equipe_aqui(args, pasta, criados):
     tarefa_hash = hashlib.sha1(tarefa.encode("utf-8")).hexdigest()[:10]
     contrato = _ler_contrato(pasta)
     interino = bool(getattr(args, "interino", False))
+    # 5.7.2 (N1): o interino roda como a mesma IA de uma equipe; os itens dele ficam em itens-interino.json (nunca
+    # apaga os itens da equipe).
+    chave_it = "interino" if interino else args.ia
     pausa = _ler_pausa(pasta)
     if pausa:
         # Pausa do líder (cota): nenhuma tarefa nova é lançada, nem a do interino.
@@ -976,7 +979,7 @@ def _equipe_aqui(args, pasta, criados):
         if area is not None and not args.sem_aviso_area:
             tarefa += _texto_area(area, contrato.get("contratos") or "contratos/", contrato.get("versao", 1))
     if not args.sem_aviso_area:
-        tarefa += _texto_itens(args.ia)
+        tarefa += _texto_itens(chave_it)
     # Cota da IA antes de lançar (sem gastar cota): alerta em 80%; em 90% não lança sem o líder decidir.
     medida = _cota_de(args.ia, pasta, real=not args.simulador, porta=args.porta, contrato=contrato) \
         if args.ia != "opencode" else _cota_opencode(pasta)
@@ -1024,6 +1027,10 @@ def _equipe_aqui(args, pasta, criados):
         exe = _exe_codex()
         # "-" = tarefa pela entrada padrão: o codex.cmd do Windows corta o texto na primeira quebra de linha.
         cmd = [exe, "exec", "--json", "--skip-git-repo-check", "--approve-for-me", "-C", str(pasta), "-"]
+        if (contrato or {}).get("codex_rede", True):
+            # 5.7.2 (#17): o sandbox workspace-write do Codex bloqueia a rede (provado com 'codex sandbox'); npm/pip
+            # install e testes com rede precisam dela. "codex_rede": false no contrato desliga.
+            cmd[2:2] = ["-c", "sandbox_workspace_write.network_access=true"]
         traduzir = _evento_codex
         modelo = args.modelo or "padrão do Codex"
     elif args.ia == "opencode":
@@ -1066,7 +1073,7 @@ def _equipe_aqui(args, pasta, criados):
         _registrar(pasta, **base, evento=evento, detalhe=detalhe, codigo=codigo, **extra)
 
     # A cópia da trava é tirada AQUI, antes de a IA rodar (a do _VigiaCodigo muda durante o trabalho).
-    extras = [f".bspa/itens-{args.ia}.json"] + ([".bspa/interino.md"] if interino else [])
+    extras = [f".bspa/itens-{chave_it}.json"] + ([".bspa/interino.md"] if interino else [])
     trava = _Trava(pasta, args.ia, contrato, area=area, extras=extras) if contrato is not None and area is not None else None
     if trava and trava.incompleta:
         _linha("erro", "!", "Pasta com arquivos demais: a trava guardou só os primeiros 20000.")
@@ -1090,9 +1097,9 @@ def _equipe_aqui(args, pasta, criados):
         pasta_t = pasta / PASTA_BSPA / "tarefas"
         pasta_t.mkdir(parents=True, exist_ok=True)
         (pasta_t / f"{args.ia}-{_nome_seguro(tid or 'sem-id')}.md").write_text(tarefa_base, encoding="utf-8")
-        if _preparar_itens(pasta, args.ia, tid, tarefa_hash, itens_base):
-            _linha("cinza", "☐", tr(f"{len(itens_base)} itens numerados em .bspa/itens-{args.ia}.json",
-                                    f"{len(itens_base)} numbered items in .bspa/itens-{args.ia}.json"))
+        if _preparar_itens(pasta, chave_it, tid, tarefa_hash, itens_base):
+            _linha("cinza", "☐", tr(f"{len(itens_base)} itens numerados em .bspa/itens-{chave_it}.json",
+                                    f"{len(itens_base)} numbered items in .bspa/itens-{chave_it}.json"))
     except OSError:
         pass
     foto_seg = getattr(args, "foto_seg", None) or 60 * float((contrato or {}).get("foto_min") or 2)
@@ -1168,7 +1175,7 @@ def _equipe_aqui(args, pasta, criados):
         if agora - ultima_pausa_check >= 1.0:
             ultima_pausa_check = agora
             if _arquivo_pausa(pasta).exists():
-                dados_it = _ler_itens(pasta, args.ia)
+                dados_it = _ler_itens(pasta, chave_it)
                 feitos = len([i for i in (dados_it or {}).get("itens") or [] if i["estado"] == "feito"])
                 metade = len([i for i in (dados_it or {}).get("itens") or [] if i["estado"] == "metade"])
                 if pausa_vista is None:
@@ -1327,7 +1334,7 @@ def _equipe_aqui(args, pasta, criados):
         registrar("liberada", f"liberada (caiu, código {rc})", rc, motivo="caiu")
     else:
         # 5.7.1: saiu com código 0 mas deixou itens sem começar ou pela metade: NÃO é feita (fica incompleta).
-        dados_it = _ler_itens(pasta, args.ia) or {}
+        dados_it = _ler_itens(pasta, chave_it) or {}
         if tid and dados_it.get("tarefa_id") is not None and str(dados_it.get("tarefa_id")) != str(tid):
             dados_it = {}                # itens de outra tarefa: não valem para esta
         faltam = [it for it in (dados_it.get("itens") or []) if it["estado"] != "feito"]
@@ -1495,7 +1502,11 @@ def _modelo_contrato():
             tr("volta_automatica: true (padrão). Quando o líder pausa ou uma equipe para por cota, o kit liga sozinho o "
                "aguardar-cota em segundo plano (autônomo volta sozinho; guiado avisa). false = só manual.",
                "volta_automatica: true (default). When the leader pauses or a team stops on quota, the kit starts "
-               "aguardar-cota in the background by itself (autonomous resumes by itself; guided notifies). false = manual only.")],
+               "aguardar-cota in the background by itself (autonomous resumes by itself; guided notifies). false = manual only."),
+            tr("codex_rede: true (padrão). A equipe Codex roda com rede liberada dentro da área (install e testes que baixam "
+               "pacotes). false = Codex sem rede.",
+               "codex_rede: true (default). The Codex team runs with network allowed inside its area (installs and tests that "
+               "download packages). false = Codex without network.")],
         "versao": 1,
         "historico": [{"versao": 1, "data": _hoje(), "mudou": tr("contrato criado", "contract created"), "afeta": []}],
         "areas": {"claude": ["contratos/", "README.md"], "codex": ["backend/"], "antigravity": ["frontend/"],
@@ -1516,6 +1527,7 @@ def _modelo_contrato():
         "permissoes_retomada": False,
         "fable": dict(FABLE_PADRAO),
         "volta_automatica": True,
+        "codex_rede": True,
     }
 
 
@@ -2102,6 +2114,10 @@ def contract_run(args):
             if str(item).startswith("!"):
                 continue                 # 5.7.1: exclusão (o arquivo pode nem existir ainda)
             if not any(ch in item for ch in "*?[") and not (pasta / item.rstrip("/")).exists():
+                if not item.endswith("/") and (pasta / item).parent.is_dir():
+                    # 5.7.2 (N5): arquivo de item ainda não começado (ex.: recebido num rebalanceamento): só avisa.
+                    print(tr(f"Aviso: {item} (área de {a}) ainda não foi criado.", f"Heads-up: {item} ({a}'s area) not created yet."))
+                    continue
                 problemas.append(tr(f"não existe: {item} (área de {a})", f"does not exist: {item} (area of {a})"))
             if a != "claude" and _sobrepoe(item, contratos):
                 problemas.append(tr(f"{a} tem '{item}' dentro da pasta de contratos (só o líder muda)",
@@ -2934,6 +2950,9 @@ def _proximo_passo(t, contrato, itens):
         return tr("nada: entra na revisão final do líder.", "nothing: goes to the leader's final review.")
     if t["estado"] == "andamento":
         return tr("aguardar (a equipe está trabalhando).", "wait (the team is working).")
+    if t.get("papel") == "interino":
+        return tr("o líder volta e decide; ou relançar o interino: python bspa.py lider interino --pasta .",
+                  "the leader comes back and decides; or relaunch the acting leader: python bspa.py lider interino --pasta .")
     m = t["motivo"]
     if m == "pausa":
         return tr("retoma quando a cota do líder voltar (ou: python bspa.py retomar --continuar).",
@@ -2971,6 +2990,8 @@ def _cota_do_escritorio(porta=None, conta=None):
     import json
     import urllib.request
     porta = porta or int(os.environ.get("HABBLAUD_PORT", "4747"))
+    # 5.7.2 (N3/N9): só a conta desta sessão (id = pasta de configuração da instância). Sem ela, o valor não é usado.
+    conta = conta or _conta_claude()
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{porta}/api/snapshot", timeout=3) as r:
             snap = json.loads(r.read().decode("utf-8"))
@@ -2980,7 +3001,7 @@ def _cota_do_escritorio(porta=None, conta=None):
     for a in snap.get("accounts") or []:
         if (a.get("provider") or "claude") != "claude":
             continue
-        if conta and conta not in (a.get("id"), a.get("name"), a.get("short")):
+        if conta not in (a.get("id"), a.get("name"), a.get("short")):
             continue
         uso = a.get("usage") or {}
         lida = _iso_de_segundos(uso["fetchedAt"] / 1000.0) if isinstance(uso.get("fetchedAt"), (int, float)) else None
@@ -2995,10 +3016,10 @@ def _cota_do_escritorio(porta=None, conta=None):
                                  a.get("name") or a.get("id"), a.get("sessions") or 0, lida))
     if not melhores:
         return None
-    # A conta em uso (com sessão aberta) primeiro; na dúvida, a janela mais cheia; empate: a da semana (volta mais longe).
-    ativas = [m for m in melhores if m[5]] or melhores
-    pct, _, volta, janela, nome, _, lida = max(ativas, key=lambda m: (m[0], m[1]))
-    return pct, volta, janela, nome, lida
+    # As duas janelas da mesma conta (5 h e semana); vale a mais cheia; empate: a da semana.
+    pct, _, volta, janela, nome, _, lida = max(melhores, key=lambda m: (m[0], m[1]))
+    janelas = [{"pct": m[0], "janela": m[3], "volta": m[2]} for m in melhores]
+    return pct, volta, janela, nome, lida, janelas
 
 
 def _leitura_lider(porta=None, conta=None):
@@ -3009,7 +3030,7 @@ def _leitura_lider(porta=None, conta=None):
         idade = _idade_min(lido[4]) if lido else None
         if not lido or idade is None or idade > LEITURA_VELHA_MIN:
             return None
-        return lido[0], lido[1], lido[2], f"escritório ({lido[3]})"
+        return lido[0], lido[1], lido[2], tr(f"escritório (conta {lido[3]})", f"office (account {lido[3]})")
     m = _cota_claude(True, porta)
     if m["pct"] is None or m.get("velha"):
         return None
@@ -3170,7 +3191,7 @@ def resume_run(args):
                                                           "nothing: whoever took over finished; goes to the leader's final review.")
                   if todas else tr("acompanhar quem assumiu (veja as equipes abaixo).", "follow whoever took over (see the teams below).")))
             continue
-        dados = _ler_itens(pasta, eq)
+        dados = _ler_itens(pasta, "interino" if t.get("papel") == "interino" else eq)
         itens = dados["itens"] if dados and (not dados.get("tarefa_id") or str(dados.get("tarefa_id")) == str(t.get("tarefa_id"))) else None
         if itens:
             feito, metade, nao = _resumo_itens(itens)
@@ -3571,12 +3592,13 @@ def _lider_cota(pasta, contrato, args):
         leitura = _leitura_lider(args.porta, args.conta)
         if not leitura:
             # 5.7.1: sem leitura atual a cota do líder é DESCONHECIDA (nunca 0%): o kit não pausa sozinho às cegas.
-            print(tr("Cota do líder DESCONHECIDA: não há leitura atual (o medidor do BSPA não gravou nada recente e o "
-                     "escritório não tem número com data). Trate com cautela: ligue o medidor (python bspa.py preparar "
-                     "--ligar-medidor) ou informe à mão: python bspa.py lider cota 87 --volta 21:40",
-                     "Leader quota UNKNOWN: there is no current reading (the BSPA meter saved nothing recent and the "
-                     "office has no dated number). Be careful: turn on the meter (python bspa.py preparar --ligar-medidor) "
-                     "or give it by hand: python bspa.py lider cota 87 --volta 21:40"))
+            # 5.7.2: o Claude é o pilar: sem leitura ele é considerado disponível; a pausa só vale com leitura real.
+            print(tr(f"Cota do líder: sem leitura atual da conta {_conta_claude()} (considerado disponível). A pausa de "
+                     "85/90% só age com leitura real: ligue o medidor (python bspa.py preparar --ligar-medidor) ou informe "
+                     "à mão: python bspa.py lider cota 87 --volta 21:40",
+                     f"Leader quota: no current reading for account {_conta_claude()} (considered available). The 85/90% "
+                     "pause only acts on a real reading: turn on the meter (python bspa.py preparar --ligar-medidor) or "
+                     "give it by hand: python bspa.py lider cota 87 --volta 21:40"))
             return 1
         pct, volta_lida, janela_lida, conta = leitura
         volta = volta or volta_lida
@@ -4303,6 +4325,8 @@ def _uso_opencode(modelo=None):
             except (TypeError, ValueError):
                 volta = None
             uso["ultimo_erro"] = _iso_de_segundos(criado / 1000.0)
+            if criado >= hoje_ms and uso["pedidos"] > 0:
+                uso["limite_visto"] = uso["pedidos"]     # 5.7.2 (#16): em quantos pedidos o limite bateu hoje
             uso["volta"] = _iso_de_segundos(volta) if volta else None
             uso["limitado"] = bool(volta and volta > time.time())
             continue
@@ -4312,7 +4336,36 @@ def _uso_opencode(modelo=None):
             uso["tokens"] += int(t.get("input") or 0) + int(t.get("output") or 0)
     if uso["volta"] and not uso["limitado"]:
         uso["volta"] = None
+    if uso.get("limite_visto") and not os.environ.get("BSPA_OPENCODE_DB"):
+        _guardar_limite_opencode(uso["limite_visto"])   # só o banco real ensina o limite (nunca o de teste)
     return uso
+
+
+def _arquivo_limite_opencode():
+    return Path(os.environ.get("BSPA_CASA") or Path.home()) / ".bspa" / "opencode-limite.json"
+
+
+def _guardar_limite_opencode(pedidos):
+    """5.7.2 (#16): o limite grátis do OpenCode não é publicado; o kit aprende com o que viu (o último dia em que
+    bateu) e usa esse número nas estimativas, no lugar do ~250 de fábrica."""
+    import json
+    try:
+        arq = _arquivo_limite_opencode()
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        _gravar_atomico(arq, json.dumps({"data": time.strftime("%Y-%m-%d"), "pedidos": int(pedidos)}) + chr(10))
+    except OSError:
+        pass
+
+
+def _limite_opencode():
+    import json
+    try:
+        d = json.loads(_arquivo_limite_opencode().read_text(encoding="utf-8"))
+        if int(d.get("pedidos") or 0) >= 20:
+            return int(d["pedidos"])
+    except (OSError, ValueError, TypeError):
+        pass
+    return OPENCODE_LIMITE_VISTO
 
 
 def _disponivel(m):
@@ -4326,6 +4379,10 @@ def _disponivel(m):
                       f"OpenCode free: AT THE LIMIT now (back {_quando(u['volta'])})")
         return tr(f"OpenCode grátis (com limite; hoje {u['pedidos']} pedidos, estimado)",
                   f"OpenCode free (limited; {u['pedidos']} requests today, estimated)")
+    if m["ia"] == "claude" and (m["pct"] is None or m.get("velha")):
+        extra = tr(f", leitura de {_idade_txt(m.get('idade_min'))} ignorada", f", reading {_idade_txt(m.get('idade_min'))} ignored") \
+            if m.get("velha") else ""
+        return tr(f"Claude sem leitura (considerado disponível{extra})", f"Claude no reading (considered available{extra})")
     if m["pct"] is None:
         return tr(f"{NOME_IA[m['ia']]} desconhecida", f"{NOME_IA[m['ia']]} unknown")
     txt = f"{NOME_IA[m['ia']]} {max(0.0, 100 - m['pct']):.0f}%"
@@ -4343,17 +4400,19 @@ def _risco_ia(m, faixa):
             return "baixo", None, tr("estimado: o OpenCode grátis não informa a cota", "estimated: free OpenCode reports no quota")
         if u["limitado"]:
             return "alto", u["volta"], tr("no limite grátis agora", "at the free limit now")
-        if u["pedidos"] + hi > OPENCODE_LIMITE_VISTO:
-            return ("alto" if u["pedidos"] + lo > OPENCODE_LIMITE_VISTO else "medio"), None, \
-                tr(f"estimado: hoje {u['pedidos']} pedidos; o limite grátis já bateu perto de {OPENCODE_LIMITE_VISTO}",
-                   f"estimated: {u['pedidos']} requests today; the free limit has hit near {OPENCODE_LIMITE_VISTO}")
+        if u["pedidos"] + hi > _limite_opencode():
+            return ("alto" if u["pedidos"] + lo > _limite_opencode() else "medio"), None, \
+                tr(f"estimado: hoje {u['pedidos']} pedidos; o limite grátis já bateu perto de {_limite_opencode()}",
+                   f"estimated: {u['pedidos']} requests today; the free limit has hit near {_limite_opencode()}")
         return "baixo", None, tr(f"estimado: hoje {u['pedidos']} pedidos", f"estimated: {u['pedidos']} requests today")
+    if m.get("ia") == "claude" and (m["pct"] is None or m.get("velha")):
+        # 5.7.2 (regra do dono): o Claude é o pilar; a pessoa só roda o plugin com cota nele. Sem leitura real (ou
+        # com leitura velha), ele é considerado disponível e não piora o risco nem a recomendação.
+        return "baixo", None, tr("sem leitura: considerado disponível", "no reading: considered available")
     if m["pct"] is None:
-        # 5.7.1: cota desconhecida nunca vale como livre: risco médio, com cautela.
-        dica = tr("; ligue o medidor: python bspa.py preparar --ligar-medidor",
-                  "; turn on the meter: python bspa.py preparar --ligar-medidor") if m.get("ia") == "claude" else ""
+        # 5.7.1: cota desconhecida de outra IA nunca vale como livre: risco médio, com cautela.
         return "medio", None, tr("cota desconhecida (sem leitura confiável): trate com cautela",
-                                 "unknown quota (no reliable reading): be careful") + dica
+                                 "unknown quota (no reliable reading): be careful")
     pior, volta = "baixo", None
     for j in m.get("janelas") or []:
         livre = PAUSA_PCT - float(j["pct"])
@@ -4369,7 +4428,52 @@ def _risco_ia(m, faixa):
     return pior, volta, ""
 
 
-def _avaliar_risco(pasta, mid, peso, categoria=None, real=True, porta=None, medidas=None):
+def _motivo_fora(ia, m):
+    """5.7.2: por que uma IA (que não é o Claude) fica FORA da divisão agora: zerada (90% ou mais na janela que vale,
+    leitura atual) ou o OpenCode no limite grátis. None = pode trabalhar."""
+    if ia == "claude" or not m:
+        return None
+    if ia == "opencode":
+        u = m.get("uso") or {}
+        if u.get("limitado"):
+            return tr(f"no limite grátis agora (volta {_quando(u.get('volta'))})" if u.get("volta") else "no limite grátis agora",
+                      f"at the free limit now (back {_quando(u.get('volta'))})" if u.get("volta") else "at the free limit now")
+        est = m.get("pct_estimado")
+        if est is not None and est >= PAUSA_PCT:
+            return tr(f"~{est:.0f}% do limite grátis de hoje (estimado)", f"~{est:.0f}% of today's free limit (estimated)")
+        return None
+    if m.get("pct") is None or m.get("velha") or m["pct"] < PAUSA_PCT:
+        return None
+    jan = tr("semana", "week") if m.get("janela") == "semana" else tr("janela de 5 h", "5-hour window")
+    volta = tr(f", volta {_quando(m['volta'])}", f", back {_quando(m['volta'])}") if m.get("volta") else ""
+    return tr(f"sem cota: {m['pct']:.0f}% usado na {jan}{volta}", f"no quota: {m['pct']:.0f}% used in the {jan}{volta}")
+
+
+def _fora_agora(medidas, sem_login=()):
+    """{ia: motivo} das IAs que ficam fora da divisão agora (zeradas ou sem login)."""
+    fora = {}
+    for ia in ("codex", "antigravity", "opencode"):
+        if ia in (sem_login or ()):
+            fora[ia] = tr("instalado, sem login", "installed, not signed in")
+        elif _motivo_fora(ia, medidas.get(ia)):
+            fora[ia] = _motivo_fora(ia, medidas.get(ia))
+    return fora
+
+
+def _metodo_sem(mid, fora, peso=None):
+    """A metodologia mais próxima de 'mid' sem as IAs que estão fora (o Claude sempre lidera)."""
+    if not fora or mid not in GASTO_BASE:
+        return None
+    sobra = set(GASTO_BASE[mid]) - set(fora)
+    cand = [c for c in GASTO_BASE if c != mid and set(GASTO_BASE[c]) <= sobra | {"claude"}]
+    multi = [c for c in cand if len(GASTO_BASE[c]) > 1]
+    if not multi:
+        return "03" if _peso(peso or "medio") == "leve" else "06"
+    maior = max(len(GASTO_BASE[c]) for c in multi)
+    return min((c for c in multi if len(GASTO_BASE[c]) == maior), key=lambda c: (abs(int(c) - int(mid)), c))
+
+
+def _avaliar_risco(pasta, mid, peso, categoria=None, real=True, porta=None, medidas=None, sem_login=()):
     contrato = _contrato_ou_none(pasta) if pasta and Path(pasta).is_dir() else None
     gasto = _gasto_estimado(mid, peso, categoria)
     ias = ["claude", "codex", "antigravity", "opencode"]
@@ -4381,15 +4485,21 @@ def _avaliar_risco(pasta, mid, peso, categoria=None, real=True, porta=None, medi
                 m["uso"] = _uso_opencode(modelo_opencode())
             medidas[ia] = m
     por_ia = {}
+    fora = {ia: mot for ia, mot in _fora_agora(medidas, sem_login).items() if ia in gasto}
     for ia, faixa in gasto.items():
+        if ia in fora:
+            # 5.7.2: zerada ou sem login fica FORA (0% do trabalho): não trava o projeto nem entra no risco.
+            por_ia[ia] = {"risco": None, "volta": None, "detalhe": fora[ia], "faixa": faixa, "fora": True}
+            continue
         r, volta, detalhe = _risco_ia(medidas[ia], faixa)
         por_ia[ia] = {"risco": r, "volta": volta, "detalhe": detalhe, "faixa": faixa}
     lidos = [x for x in por_ia.values() if x["risco"]]
     geral = max((x["risco"] for x in lidos), key=lambda r: ORDEM_RISCO[r], default=None)
     culpadas = [ia for ia, x in por_ia.items() if geral and x["risco"] == geral and geral != "baixo"]
-    nao_lidas = [ia for ia, x in por_ia.items() if medidas[ia].get("pct") is None and ia != "opencode"]
+    nao_lidas = [ia for ia, x in por_ia.items() if medidas[ia].get("pct") is None and ia not in ("opencode", "claude")
+                 and ia not in fora]
     return {"metodo": mid, "peso": _peso(peso), "categoria": (categoria or "AE").upper(), "medidas": medidas,
-            "gasto": gasto, "por_ia": por_ia, "risco": geral, "culpadas": culpadas, "nao_lidas": nao_lidas}
+            "gasto": gasto, "por_ia": por_ia, "risco": geral, "culpadas": culpadas, "nao_lidas": nao_lidas, "fora": fora}
 
 
 def _faixa_txt(ia, faixa):
@@ -4415,14 +4525,19 @@ def _renova_txt(m):
 def _linhas_risco(av):
     """As linhas do cardápio: cota disponível, gasto estimado e a linha do risco (sempre)."""
     med = av["medidas"]
-    linhas = [tr("Cota disponível agora: ", "Quota available now: ") + " · ".join(_disponivel(med[ia]) for ia in
-                                                                               ("claude", "codex", "antigravity", "opencode"))]
-    linhas.append(tr("Renova: ", "Renews: ") + " · ".join(_renova_txt(med[ia]) for ia in ("claude", "codex", "antigravity", "opencode")))
+    ias = list(av["gasto"])              # 5.7.2 (#21): só as IAs da metodologia
+    linhas = [tr("Cota disponível agora: ", "Quota available now: ") + " · ".join(_disponivel(med[ia]) for ia in ias)]
+    linhas.append(tr("Renova: ", "Renews: ") + " · ".join(_renova_txt(med[ia]) for ia in ias))
+    unidade = tr(" (em % da janela de 5 h; o OpenCode em pedidos por dia; estimativa calibrada pelo teste real; não é exato)",
+                 " (in % of the 5-hour window; OpenCode in requests per day; estimate calibrated by the real test; not exact)") \
+        if "opencode" in av["gasto"] else tr(" da janela de 5 h (estimativa calibrada pelo teste real; não é exato)",
+                                             " of the 5-hour window (estimate calibrated by the real test; not exact)")
     linhas.append(tr(f"Gasto estimado (metodologia {av['metodo']}, peso {av['peso']}): ",
                      f"Estimated spend (methodology {av['metodo']}, weight {av['peso']}): ")
-                  + " · ".join(_faixa_txt(ia, f) for ia, f in av["gasto"].items())
-                  + tr(" da janela de 5 h (estimativa calibrada pelo teste real; não é exato)",
-                       " of the 5-hour window (estimate calibrated by the real test; not exact)"))
+                  + " · ".join(_faixa_txt(ia, f) for ia, f in av["gasto"].items()) + unidade)
+    for ia, mot in (av.get("fora") or {}).items():
+        linhas.append("⛔ " + tr(f"{NOME_IA[ia]} fica FORA da divisão (0% do trabalho): {mot}. O projeto segue com as outras.",
+                                f"{NOME_IA[ia]} is OUT of the split (0% of the work): {mot}. The project goes on with the others."))
     if av["risco"] in (None, "baixo"):
         linha = "🟢 " + tr("Risco de pausa: baixo", "Pause risk: low")
         if av["nao_lidas"]:
@@ -4431,8 +4546,13 @@ def _linhas_risco(av):
         linhas.append(linha)
         return linhas
     nome = " e ".join(NOME_IA[i] for i in av["culpadas"]) if not EN else " and ".join(NOME_IA[i] for i in av["culpadas"])
-    voltas = "; ".join(f"{NOME_IA[i]}: {_quando(av['por_ia'][i]['volta']) if av['por_ia'][i]['volta'] else tr(f'o kit confere a cada {INTERVALO_VOLTA} segundos', f'the kit checks every {INTERVALO_VOLTA} seconds')}"
-                       for i in av["culpadas"])
+    def _volta_de(i):
+        if av["por_ia"][i]["volta"]:
+            return _quando(av["por_ia"][i]["volta"])
+        if i == "opencode":   # 5.7.2 (#23): o limite grátis do OpenCode é diário
+            return tr("o limite grátis é diário (volta quando o dia renovar)", "the free limit is daily (back when the day renews)")
+        return tr(f"o kit confere a cada {INTERVALO_VOLTA} segundos", f"the kit checks every {INTERVALO_VOLTA} seconds")
+    voltas = "; ".join(f"{NOME_IA[i]}: {_volta_de(i)}" for i in av["culpadas"])
     marca = "🔴 " + tr("Risco de pausa: alto", "Pause risk: high") if av["risco"] == "alto" else \
         "🟡 " + tr("Risco de pausa: médio", "Pause risk: medium")
     linhas.append(marca)
@@ -4498,7 +4618,7 @@ def _livre_e_capacidade(ia, m, faixa):
         u = m.get("uso")
         if u is None:
             return None, None
-        livre = 0.0 if u["limitado"] else max(0.0, OPENCODE_LIMITE_VISTO - u["pedidos"])
+        livre = 0.0 if u["limitado"] else max(0.0, _limite_opencode() - u["pedidos"])
         return livre, livre / max(hi, 1.0)
     if m.get("pct") is None or m.get("velha"):
         return None, None            # 5.7.1: desconhecida ou velha: sem número (cautela)
@@ -4519,14 +4639,32 @@ def _fatias(av):
     if not base:
         return None
     caps, pesos = {}, {}
+    fora = av.get("fora") or {}
     for ia, b in base.items():
         livre, cap = _livre_e_capacidade(ia, av["medidas"][ia], av["gasto"][ia])
         caps[ia] = (livre, cap)
-        pesos[ia] = b * (1.0 if cap is None else min(cap, FATIA_TETO_FOLGA))
-    total = sum(pesos.values())
-    if total <= 0:
-        pesos, total = dict(base), float(sum(base.values()))
-    bruto = {ia: 100.0 * p / total for ia, p in pesos.items()}
+        if ia in fora:
+            pesos[ia] = 0.0                  # 5.7.2: zerada ou sem login: 0% do trabalho
+        elif ia == "claude":
+            pesos[ia] = b * (1.0 if cap is None else min(cap, 1.0))   # o líder nunca ganha mais que a parte dele
+        else:
+            pesos[ia] = b * (1.0 if cap is None else min(cap, FATIA_TETO_FOLGA))
+    outras = [ia for ia in pesos if ia != "claude" and pesos[ia] > 0]
+    if "claude" in pesos and outras:
+        # 5.7.2 (N7 + regra do dono): o Claude fica com a parte dele (menos, se a cota dele está baixa) e nunca mais que
+        # ela; o resto é dividido entre as outras IAs pela cota livre de cada uma. Zerada/sem login: 0%.
+        claude = pesos["claude"]
+        resto = sum(pesos[ia] for ia in outras)
+        bruto = {ia: (claude if ia == "claude" else (100.0 - claude) * pesos[ia] / resto if ia in outras else 0.0)
+                 for ia in pesos}
+    elif "claude" in pesos:
+        bruto = {ia: (100.0 if ia == "claude" else 0.0) for ia in pesos}      # as outras estão fora: o Claude faz tudo
+    else:
+        total = sum(pesos.values())
+        if total <= 0:
+            pesos = {ia: (0.0 if ia in fora else float(b)) for ia, b in base.items()}
+            total = sum(pesos.values()) or 1.0
+        bruto = {ia: 100.0 * p / total for ia, p in pesos.items()}
     if bruto.get("claude", 0) < FATIA_MIN_LIDER:
         resto = sum(v for ia, v in bruto.items() if ia != "claude") or 1.0
         bruto = {ia: (FATIA_MIN_LIDER if ia == "claude" else v * (100 - FATIA_MIN_LIDER) / resto) for ia, v in bruto.items()}
@@ -4540,14 +4678,24 @@ def _fatias(av):
         m = av["medidas"][ia]
         if ia == "opencode":
             u = m.get("uso") or {}
-            num = tr(f"hoje {u.get('pedidos', '?')} de ~{OPENCODE_LIMITE_VISTO} pedidos grátis",
-                     f"{u.get('pedidos', '?')} of ~{OPENCODE_LIMITE_VISTO} free requests today") if u else tr("uso não lido", "usage not read")
+            num = tr(f"hoje {u.get('pedidos', '?')} de ~{_limite_opencode()} pedidos grátis",
+                     f"{u.get('pedidos', '?')} of ~{_limite_opencode()} free requests today") if u else tr("uso não lido", "usage not read")
         elif m.get("pct") is None:
             num = tr("cota desconhecida", "unknown quota")
         else:
             num = tr(f"{max(0.0, 100 - m['pct']):.0f}% livre", f"{max(0.0, 100 - m['pct']):.0f}% free") + (
                 tr(", leitura velha", ", old reading") if m.get("velha") else "")
-        if f == 0:
+        if ia in fora:
+            motivo = tr(f"fica fora ({fora[ia]}): 0% do trabalho", f"is out ({fora[ia]}): 0% of the work")
+        elif ia == "claude":
+            leit = tr("sem leitura, considerado disponível", "no reading, considered available") \
+                if m.get("pct") is None or m.get("velha") else num
+            motivo = tr(f"lidera, planeja e revisa ({leit})", f"leads, plans and reviews ({leit})") if f == 100 or f >= base[ia] - 2 else \
+                tr(f"está com pouca cota ({leit}): lidera e revisa, constrói menos", f"is low on quota ({leit}): leads and reviews, builds less")
+            if f == 100:
+                motivo = tr(f"faz tudo com a própria equipe ({leit}), porque as outras estão fora",
+                            f"does everything with its own team ({leit}), because the others are out")
+        elif f == 0:
             motivo = tr(f"sem cota agora ({num}): não recebe trabalho", f"no quota now ({num}): gets no work")
         elif cap is None:
             motivo = tr(f"{num}: recebe menos, por cautela", f"{num}: gets less, to be safe") if f < base[ia] else \
@@ -4623,7 +4771,7 @@ def _gastando_rapido(ia, x, m, prog):
     hi = float(x["gasto"][1])
     if ia == "opencode":
         u = m.get("uso") or {}
-        agora, limite, margem = u.get("pedidos"), float(OPENCODE_LIMITE_VISTO), REBAL_MARGEM_OC
+        agora, limite, margem = u.get("pedidos"), float(_limite_opencode()), REBAL_MARGEM_OC
         if u.get("limitado"):
             return True, None, None, tr("no limite grátis agora", "at the free limit now")
     else:
@@ -4862,16 +5010,24 @@ def _ficha_completa(pasta, ficha, args):
         if ia == "opencode":
             u = m.get("uso") or {}
             item["faixa"] = tr(f"{lo:.0f} a {hi:.0f} pedidos (grátis)", f"{lo:.0f} to {hi:.0f} requests (free)")
-            item["uso_max"] = round(hi / OPENCODE_LIMITE_VISTO * 100)
+            item["uso_max"] = round(hi / _limite_opencode() * 100)
             if u and not u.get("limitado"):
-                item["disponivel"] = max(0, round(100 - u.get("pedidos", 0) / OPENCODE_LIMITE_VISTO * 100))
+                item["disponivel"] = max(0, round(100 - u.get("pedidos", 0) / _limite_opencode() * 100))
             item["disponivel_txt"] = tr("limite grátis não publicado (estimado)", "free limit not published (estimated)")
         else:
             n = (lambda x: f"{x:g}") if EN else (lambda x: f"{x:g}".replace(".", ","))
             item["faixa"] = tr(f"{n(lo)} a {n(hi)}%", f"{n(lo)} to {n(hi)}%")
             item["uso_max"] = hi
-            if m.get("pct") is not None:
+            if ia == "claude" and (m.get("pct") is None or m.get("velha")):
+                item["disponivel_txt"] = tr("sem leitura: considerado disponível", "no reading: considered available")
+            elif m.get("velha"):
+                item["disponivel_txt"] = tr(f"leitura velha ({_idade_txt(m.get('idade_min'))}): não usada",
+                                            f"old reading ({_idade_txt(m.get('idade_min'))}): not used")
+            elif m.get("pct") is not None:
                 item["disponivel"] = max(0, round(100 - m["pct"]))
+        if ia in (av.get("fora") or {}):
+            item.pop("disponivel", None)
+            item["disponivel_txt"] = tr(f"fora agora: {av['fora'][ia]}", f"out now: {av['fora'][ia]}")
         gasto.append(item)
     f["gasto"] = gasto
     nivel = av["risco"]
@@ -5283,8 +5439,8 @@ def _itens_preparo(s, tipo=None):
         add(ias, "medidor", "ok" if med == "ok" else "aviso",
             tr("Medidor de cota do Claude: ", "Claude quota meter: ") + {"ok": tr("ligado", "on"),
                                                                         "outra": tr("já existe outra statusline", "another statusline exists")}.get(med, tr("desligado", "off")),
-            "" if med == "ok" else tr("sem ele a cota do Claude fica desconhecida: o kit trata com cautela e não pausa sozinho em 85/90%",
-                                     "without it Claude's quota is unknown: the kit is careful and does not pause by itself at 85/90%"),
+            "" if med == "ok" else tr("sem ele o Claude fica 'sem leitura, considerado disponível' e não pausa sozinho em 85/90%",
+                                     "without it Claude is 'no reading, considered available' and does not pause by itself at 85/90%"),
             None if med == "ok" else {"todos": "python bspa.py preparar --ligar-medidor"})
     if s["codex"] and s.get("codex_mcp") is not None:
         add(ias, "codex_mcp", "ok", tr(f"Conectores MCP do Codex: {s['codex_mcp']} configurados (o Claude diz na tarefa quais a equipe usa)",
@@ -5363,6 +5519,8 @@ def prepare_run(args):
         # Da segunda vez em diante: confere calado e só fala se algo piorou desde a última vez que estava pronta.
         mudou = _mudou_na_maquina(dados, itens)
         dados["ultima_checagem"] = time.strftime("%Y-%m-%d %H:%M")
+        # 5.7.2 (N4): guarda o estado de agora: o mesmo aviso não volta em toda sessão, só se piorar de novo.
+        dados["estados"] = {x["item"]: [x["estado"], x["texto"]] for x in itens}
         _gravar_atomico(_arquivo_preparado(), json.dumps(dados, ensure_ascii=False))
         if not mudou:
             return 0
@@ -5466,9 +5624,12 @@ def risk_run(args):
             m["uso"] = _uso_opencode(modelo_opencode())
         medidas[ia] = m
     metodos = [args.metodo] if args.metodo and not args.todas else sorted(GASTO_BASE)
-    avs = {mid: _avaliar_risco(pasta, mid, peso, cat, medidas=medidas) for mid in metodos}
+    avs = {mid: _avaliar_risco(pasta, mid, peso, cat, medidas=medidas, sem_login=sem_login) for mid in metodos}
     sugerida = args.metodo or (metodos[0] if len(metodos) == 1 else None)
-    ideal = _ideal_pelo_risco(avs, sugerida, instaladas, peso) if args.todas else sugerida
+    # 5.7.2: zerada fica fora: a metodologia que depende dela não é recomendada agora.
+    zeradas = {ia: mot for ia, mot in _fora_agora(medidas).items() if instaladas.get(ia)}
+    usaveis = {ia: ok and ia not in zeradas for ia, ok in instaladas.items()}
+    ideal = _ideal_pelo_risco(avs, sugerida, usaveis, peso) if args.todas else sugerida
     if args.json:
         print(json.dumps({"ideal": ideal, "instaladas": instaladas, "avaliacoes": avs}, ensure_ascii=False, indent=1, default=str))
         return 0
@@ -5476,6 +5637,14 @@ def risk_run(args):
     print(tr("IAs instaladas: ", "Installed AIs: ") + " · ".join(NOME_IA[i] for i, ok in instaladas.items() if ok))
     for linha in _linhas_risco(principal):
         print(linha)
+    if principal.get("fora") and len(principal["gasto"]) > 1:
+        alt = _metodo_sem(principal["metodo"], principal["fora"], peso)
+        if alt:
+            quem = ", ".join(NOME_IA[i] for i in principal["fora"])
+            print(tr(f"A {principal['metodo']} conta com {quem}, que está fora agora: a mais próxima sem ela é a {alt} "
+                     f"(python bspa.py risco --metodo {alt}). Ou siga na {principal['metodo']} com as outras, como na divisão abaixo.",
+                     f"{principal['metodo']} counts on {quem}, which is out now: the closest one without it is {alt} "
+                     f"(python bspa.py risco --metodo {alt}). Or go on with {principal['metodo']} and the others, as in the split below."))
     if not args.todas:
         # 5.7.0: depois da escolha, a divisão do trabalho pela cota (uma IA só: nada muda).
         fat = _fatias(principal)
@@ -5491,9 +5660,11 @@ def risk_run(args):
         for mid, av in avs.items():
             falta = [NOME_IA[i] for i in av["gasto"] if not instaladas.get(i) and i not in sem_login]
             sem = [NOME_IA[i] for i in av["gasto"] if i in sem_login]
-            sinal = "⚪" if falta or sem else {"alto": "🔴", "medio": "🟡"}.get(av["risco"], "🟢")
+            zer = [f"{NOME_IA[i]} {zeradas[i]}" for i in av["gasto"] if i in zeradas]
+            sinal = "⚪" if falta or sem or zer else {"alto": "🔴", "medio": "🟡"}.get(av["risco"], "🟢")
             texto = "; ".join(([tr("falta instalar ", "missing ") + ", ".join(falta)] if falta else []) +
-                              ([tr("falta login no ", "not signed in to ") + ", ".join(sem)] if sem else [])) if falta or sem else \
+                              ([tr("falta login no ", "not signed in to ") + ", ".join(sem)] if sem else []) +
+                              zer) if falta or sem or zer else \
                 tr({"alto": "não cabe na cota agora", "medio": "pode pausar"}.get(av["risco"], "cabe na cota"),
                    {"alto": "does not fit the quota now", "medio": "may pause"}.get(av["risco"], "fits the quota"))
             print(f"  {sinal} {mid} · {texto} · " + " · ".join(_faixa_txt(i, f) for i, f in av["gasto"].items()))
@@ -5502,14 +5673,16 @@ def risk_run(args):
                      "com autonomia e economia.",
                      "Only Claude is here, and that is me. I will work with my own team (agents and subagents), "
                      "autonomously and economically."))
-        if any(not all(instaladas.get(i) for i in av["gasto"]) for av in avs.values()):
-            print(tr("As metodologias com ⚪ ficam indisponíveis por enquanto. Dá para liberar instalando a IA que falta "
-                     "(opcional, com a configuração guiada: bspa.py preparar).",
-                     "The methodologies with ⚪ are unavailable for now. They can be unlocked by installing the missing AI "
-                     "(optional, with the guided setup: bspa.py preparar)."))
-        if sugerida and ideal != sugerida and sugerida in avs and not all(instaladas.get(i) for i in avs[sugerida]["gasto"]):
-            print(tr(f"Ideal com as IAs que você tem: {ideal} (a {sugerida} precisa de uma IA que não está instalada).",
-                     f"Ideal with the AIs you have: {ideal} ({sugerida} needs an AI that is not installed)."))
+        if any(not all(usaveis.get(i) for i in av["gasto"]) for av in avs.values()):
+            print(tr("As metodologias com ⚪ ficam indisponíveis por enquanto: falta instalar ou fazer login numa IA, ou ela está "
+                     "sem cota agora (volta sozinha quando a cota renovar). Instalar é opcional (bspa.py preparar).",
+                     "The methodologies with ⚪ are unavailable for now: an AI is missing, not signed in, or out of quota now "
+                     "(comes back when the quota renews). Installing is optional (bspa.py preparar)."))
+        if sugerida and ideal != sugerida and sugerida in avs and not all(usaveis.get(i) for i in avs[sugerida]["gasto"]):
+            print(tr(f"Ideal com as IAs que você tem: {ideal} (a {sugerida} precisa de uma IA que não está instalada, está sem "
+                     f"login ou está sem cota agora).",
+                     f"Ideal with the AIs you have: {ideal} ({sugerida} needs an AI that is not installed, not signed in or "
+                     f"out of quota now)."))
         elif sugerida and ideal != sugerida:
             print(tr(f"Ideal pelo risco: {ideal} (a {sugerida} pode pausar; a {ideal} divide o trabalho com IAs que têm cota; "
                      f"o Claude/Opus continua liderando).",
@@ -5762,8 +5935,17 @@ def _hora_dos_dados(dados, arq=None):
     return _hora_arquivo(Path(arq)) if arq else None
 
 
-def _arquivo_uso_claude():
-    return Path(os.environ.get("BSPA_CASA") or Path.home()) / ".bspa" / "claude-uso.json"
+def _conta_claude():
+    """5.7.2 (N3): a conta do Claude desta sessão = a pasta de configuração da instância do Claude Code
+    (CLAUDE_CONFIG_DIR; sem ela, ~/.claude). Duas instâncias = duas contas, nunca misturadas."""
+    pasta = os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
+    return Path(pasta.rstrip("/\\")).name or ".claude"
+
+
+def _arquivo_uso_claude(conta=None):
+    import re as _re
+    nome = _re.sub(r"[^A-Za-z0-9._-]", "_", conta or _conta_claude())
+    return Path(os.environ.get("BSPA_CASA") or Path.home()) / ".bspa" / f"claude-uso-{nome}.json"
 
 
 # ---- 5.7.1: medidor de cota do Claude ------------------------------------------------------------------------------
@@ -5779,18 +5961,22 @@ except ValueError:
     dados = {}
 rl = dados.get("rate_limits") or {}
 saida = []
+# Uma conta por instância do Claude Code (a pasta de configuração): duas contas nunca se misturam.
+cfg = os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
+conta = Path(cfg.rstrip("/\\")).name or ".claude"
 if rl:
-    arq = Path(os.environ.get("BSPA_CASA") or Path.home()) / ".bspa" / "claude-uso.json"
+    import re
+    arq = Path(os.environ.get("BSPA_CASA") or Path.home()) / ".bspa" / ("claude-uso-" + re.sub(r"[^A-Za-z0-9._-]", "_", conta) + ".json")
     arq.parent.mkdir(parents=True, exist_ok=True)
     tmp = arq.with_name(arq.name + "." + str(os.getpid()) + ".tmp")
     tmp.write_text(json.dumps({"hora": time.strftime("%Y-%m-%dT%H:%M:%S") + time.strftime("%z")[:3] + ":" + time.strftime("%z")[3:],
-                               "rate_limits": rl}), encoding="utf-8")
+                               "conta": conta, "config_dir": cfg, "rate_limits": rl}), encoding="utf-8")
     os.replace(tmp, arq)
     for chave, nome in (("five_hour", "5h"), ("seven_day", "sem")):
         w = rl.get(chave) or {}
         if isinstance(w.get("used_percentage"), (int, float)):
             saida.append(nome + " " + str(round(w["used_percentage"])) + "%")
-print("BSPA · Claude " + (" · ".join(saida) if saida else "cota ?"))
+print("BSPA · Claude (" + conta + ") " + (" · ".join(saida) if saida else "cota ?"))
 '''
 
 
@@ -5849,10 +6035,12 @@ def _ligar_medidor():
     _gravar_atomico(arq, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
     print(tr(f"Medidor de cota do Claude ligado: {arq}" + (f" (cópia do anterior: {arq.name}.antes-do-bspa)" if copia else "") + f". A cada resposta do "
              f"Claude Code a cota da conta em uso vai para {_arquivo_uso_claude()} (só contas Pro/Max; não gasta cota). "
-             "Na extensão do VS Code a statusline pode não rodar: aí a cota fica 'desconhecida' e o kit trata com cautela.",
+             f"Esta é a conta {_conta_claude()}; com outra instância do Claude Code (outra conta), rode o mesmo comando nela. "
+             "Na extensão do VS Code a statusline pode não rodar: aí o Claude fica 'sem leitura, considerado disponível'.",
              f"Claude quota meter on: {arq}" + (f" (previous copy: {arq.name}.antes-do-bspa)" if copia else "") + f". On every Claude Code answer the quota "
              f"of the account in use goes to {_arquivo_uso_claude()} (Pro/Max accounts only; no quota spent). In the VS Code "
-             "extension the statusline may not run: then the quota stays 'unknown' and the kit is careful."))
+             f"extension the statusline may not run: then Claude stays 'no reading, considered available'. This is account "
+             f"{_conta_claude()}; with another Claude Code instance (another account), run the same command there."))
     return 0
 
 
@@ -5873,10 +6061,9 @@ def _cota_claude(real=True, porta=None):
     candidatos = []
     if arq:
         candidatos = [(Path(arq), "statusline (arquivo)")]
-    elif real:
-        candidatos.append((_arquivo_uso_claude(), tr("medidor do BSPA (statusline)", "BSPA meter (statusline)")))
     else:
-        candidatos.append((_arquivo_uso_claude(), tr("medidor do BSPA (statusline)", "BSPA meter (statusline)")))
+        candidatos.append((_arquivo_uso_claude(), tr(f"medidor do BSPA (conta {_conta_claude()})",
+                                                     f"BSPA meter (account {_conta_claude()})")))
     melhor = None
     for c, nome in candidatos:
         try:
@@ -5889,20 +6076,12 @@ def _cota_claude(real=True, porta=None):
     if melhor is None and real and not arq:
         leitura = _cota_do_escritorio(porta)
         if leitura:
-            pct, volta, janela, conta, hora = leitura
-            return _medida("claude", [{"pct": pct, "janela": janela, "volta": volta}], f"escritório ({conta})", hora)
-        pasta_uso = Path.home() / ".habblaud" / "usage"
-        arquivos = sorted(pasta_uso.glob("*.json"), key=lambda p: p.stat().st_mtime) if pasta_uso.is_dir() else []
-        if arquivos:
-            try:
-                d = json.loads(arquivos[-1].read_text(encoding="utf-8"))
-                if isinstance(d, dict) and _janelas_claude(d):
-                    melhor = (d, str(arquivos[-1]), "statusline (~/.habblaud/usage)")
-            except (OSError, ValueError):
-                pass
+            pct, volta, janela, conta, hora, janelas = leitura
+            return _medida("claude", janelas, tr(f"escritório (conta {conta})", f"office (account {conta})"), hora)
+        # 5.7.2 (N3): ~/.habblaud/usage não diz de qual conta é: não é usado.
     if melhor is None:
-        return _medida("claude", [], tr("desconhecida: sem leitura confiável (ligue o medidor: bspa.py preparar)",
-                                        "unknown: no reliable reading (turn on the meter: bspa.py preparar)"))
+        return _medida("claude", [], tr(f"sem leitura da conta {_conta_claude()}: considerado disponível",
+                                        f"no reading for account {_conta_claude()}: considered available"))
     dados, arq_lido, fonte = melhor
     return _medida("claude", _janelas_claude(dados), fonte, _hora_dos_dados(dados, arq_lido))
 
@@ -6113,7 +6292,7 @@ def _cota_opencode(pasta=None):
             m["volta"] = uso["volta"]
             m["fonte"] += tr(f"; NO LIMITE, volta {_quando(uso['volta'])}", f"; AT THE LIMIT, back {_quando(uso['volta'])}")
         # 5.7.1: porcentagem ESTIMADA (pedidos de hoje / limite grátis visto) para o alerta de 80/90%, como as outras IAs.
-        m["pct_estimado"] = 100.0 if uso["limitado"] else round(min(100.0, 100.0 * uso["pedidos"] / OPENCODE_LIMITE_VISTO), 1)
+        m["pct_estimado"] = 100.0 if uso["limitado"] else round(min(100.0, 100.0 * uso["pedidos"] / _limite_opencode()), 1)
         m["janela_estimada"] = "dia"
     if pasta:
         for l in reversed(_ler_registro(pasta)):
@@ -6265,13 +6444,15 @@ def quotas_run(args):
                 nivel = _nivel_alerta(m["pct_estimado"], contrato)
                 marca = {"maximo": tr("  << QUASE NO MÁXIMO", "  << ALMOST MAX"), "atencao": tr("  < atenção", "  < heads-up")}.get(nivel, "")
                 print(f"  {m['ia']:<12} ~{m['pct_estimado']:4.0f}% " + tr("(estimado, limite grátis ~", "(estimated, free limit ~")
-                      + f"{OPENCODE_LIMITE_VISTO}" + tr(" pedidos/dia)", " requests/day)") + f" · {m['fonte']}{extra}{marca}")
+                      + f"{_limite_opencode()}" + tr(" pedidos/dia)", " requests/day)") + f" · {m['fonte']}{extra}{marca}")
                 continue
-            print(f"  {m['ia']:<12} " + (tr("DESCONHECIDA", "UNKNOWN") if m["ia"] == "claude" else tr("sem número", "no number")) + f" · {m['fonte']}{extra}")
+            print(f"  {m['ia']:<12} " + (tr("sem leitura (considerado disponível)", "no reading (considered available)")
+                                         if m["ia"] == "claude" else tr("sem número", "no number")) + f" · {m['fonte']}{extra}")
             continue
         nivel = _nivel_alerta(m["pct"], contrato)
         marca = {"maximo": tr("  << QUASE NO MÁXIMO", "  << ALMOST MAX"), "atencao": tr("  < atenção", "  < heads-up")}.get(nivel, "")
-        outras = ", ".join(f"{j['janela']} {j['pct']:.0f}%" for j in m["janelas"])
+        outras = ", ".join(f"{j['janela']} {j['pct']:.0f}%" + (tr(" volta ", " back ") + _quando(j["volta"]) if j.get("volta") else "")
+                           for j in m["janelas"])
         lida = tr(" · lida ", " · read ") + _idade_txt(m.get("idade_min")) + (tr(" (VELHA: trate com cautela)", " (OLD: be careful)") if m.get("velha") else "")
         print(f"  {m['ia']:<12} {m['pct']:5.1f}% · " + tr("janela ", "window ") + f"{m['janela']} · {_texto_volta(m['volta'], m['janela'])}"
               f" · {m['fonte']} ({outras}){lida}{marca}")
@@ -6422,11 +6603,12 @@ def substitute_run(args):
         return _aplicar_divisao(pasta, eq, [sub], aplicar, trabalhando, args, cota=f"{sub}={candidatas[0][0]:g}")
     print(tr("2) Outra IA do mesmo nível com cota: nenhuma.", "2) Another same-level AI with quota: none."))
     # 3) Dividir entre as que ficaram.
-    restantes = [ia for ia, md in medidas.items() if ia != eq and _pct_alerta(md) is not None and not md.get("velha")
-                 and _pct_alerta(md) < maximo]
+    restantes = [ia for ia, md in medidas.items() if ia != eq and ((_pct_alerta(md) is not None and not md.get("velha")
+                 and _pct_alerta(md) < maximo) or (ia == "claude" and (md.get("pct") is None or md.get("velha"))))]
     if restantes:
         print(tr(f"3) Dividir entre as que ficaram: {', '.join(restantes)}.", f"3) Split among the ones left: {', '.join(restantes)}."))
-        cota = ",".join(f"{ia}={_pct_alerta(medidas[ia]):g}" for ia in restantes)
+        cota = ",".join(f"{ia}={(_pct_alerta(medidas[ia]) if _pct_alerta(medidas[ia]) is not None and not medidas[ia].get('velha') else 50):g}"
+                        for ia in restantes)      # Claude sem leitura: considerado disponível (peso neutro)
         return _aplicar_divisao(pasta, eq, restantes, aplicar, trabalhando, args, cota=cota)
     # 4) Pausa até a cota voltar.
     volta = m.get("volta")

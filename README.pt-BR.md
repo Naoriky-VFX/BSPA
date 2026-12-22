@@ -161,6 +161,21 @@ python bspa.py cotas --pasta .                                       # cota de c
 python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
 ```
 
+### Novo na 5.7.2: o Claude é o pilar, as outras IAs dividem pela cota
+
+Correções da segunda auditoria (23/12), com a regra do dono sobre o Claude.
+
+- **O Claude é o pilar.** Quem roda o plugin tem cota no Claude. Sem leitura, o kit mostra "Claude: sem leitura, considerado disponível" e isso não piora o risco nem a metodologia (nada de 🟡 por falta de leitura). Leitura real vale normalmente, e a pausa do líder em 85/90% só age com leitura real.
+- **O foco da cota são as outras IAs.** O kit vê qual está baixa e qual está zerada. A que está zerada (90% ou mais) ou sem login **fica fora da divisão**: 0% do trabalho, com aviso claro, e o projeto segue com as outras. Se a metodologia escolhida dependia dela, o `risco` sugere a mais próxima sem ela (ex.: Codex 100% na semana → a 08 vira 09).
+- **Duas contas do Claude nunca se misturam.** O medidor grava por conta (`~/.bspa/claude-uso-<conta>.json`) e diz de qual conta é cada leitura; o escritório só usa a conta desta instância. Usa duas instâncias? Rode `preparar --ligar-medidor` nas duas. Sem saber a conta, o valor não é usado.
+- **Janela de 5 h e semana sempre juntas**, de cada IA, com a hora de renovar (Claude, Codex e Antigravity).
+- **Líder interino com arquivo de itens próprio** (`.bspa/itens-interino.json`): não apaga mais os itens da equipe da mesma IA.
+- **Codex com rede** dentro da área (install e testes que baixam pacotes); `"codex_rede": false` no contrato desliga.
+- **OpenCode aprende o limite grátis** do erro real (guardado em `~/.bspa/opencode-limite.json`); a unidade (pedidos por dia) e a renovação diária aparecem no `risco`.
+- O `risco` mostra só as IAs da metodologia; arquivo da área ainda não criado é aviso, não problema; `preparar --silencioso` não repete o mesmo aviso; o gancho da sessão tem mais tempo e entende a leitura estimada e a velha.
+
+Testado só no computador (`python fontes/testar_572.py`, 35 verificações de comportamento, todas passaram), com cotas de exemplo, um Codex falso, um escritório falso e as equipes no simulador; nenhuma IA foi usada.
+
 ### Novo na 5.7.1: cota de verdade, nunca número velho
 
 Correções da auditoria de 22/12, pensando no teste real da metodologia 12 (Claude + Antigravity + OpenCode).
@@ -428,7 +443,7 @@ python bspa.py retomar --checar --pasta .                        # ao abrir a se
 4. **Integração.** Cada coordenador consolida os testes da sua área. O Claude junta as versões, resolve conflitos e roda o teste integrado.
 5. **Revisão final.** O Opus estuda o projeto inteiro, inclusive o que as outras IAs e os ajudantes fizeram, e só então entrega.
 
-## Em construção: versão 5.1
+## Motor de Scripts e inglês (desde a 5.1)
 
 <p align="center">
   <img src="assets/bspa-scripts.png" alt="Motor de Scripts BSPA: os agentes Claude, Codex e Antigravity pedem ao motor, e scripts locais (vigia, trecho, resumo, gerar, conferir, fila) fazem o trabalho braçal sem gastar cota" width="100%" />

@@ -161,6 +161,21 @@ python bspa.py cotas --pasta .                                       # quota of 
 python bspa.py substituir --equipe codex --pasta .                   # who takes over when the quota runs out
 ```
 
+### New in 5.7.2: Claude is the pillar, the other AIs split by quota
+
+Fixes from the second audit (23/12), with the owner's rule about Claude.
+
+- **Claude is the pillar.** Whoever runs the plugin has Claude quota. With no reading, the kit shows "Claude: no reading, considered available" and that never makes the risk or the methodology worse (no 🟡 for a missing reading). A real reading is used normally, and the leader's 85/90% pause acts only on a real reading.
+- **The quota focus is the other AIs.** The kit sees which one is low and which is used up. One that is used up (90% or more) or not signed in **stays out of the split**: 0% of the work, with a clear warning, and the project goes on with the others. If the chosen methodology depended on it, `risco` suggests the nearest one without it (e.g. Codex at 100% for the week → 08 becomes 09).
+- **Two Claude accounts are never mixed.** The meter saves per account (`~/.bspa/claude-uso-<account>.json`) and says which account each reading is from; the office only uses this instance's account. Using two instances? Run `preparar --ligar-medidor` in both. If the account is unknown, the value is not used.
+- **5-hour window and week always together**, for each AI, with the renewal time (Claude, Codex and Antigravity).
+- **The acting leader has its own items file** (`.bspa/itens-interino.json`): it no longer erases the items of the same AI's team.
+- **Codex with network** inside its area (installs and tests that download packages); `"codex_rede": false` in the contract turns it off.
+- **OpenCode learns the free limit** from the real error (saved in `~/.bspa/opencode-limite.json`); the unit (requests per day) and the daily renewal show in `risco`.
+- `risco` shows only the methodology's AIs; an area file not created yet is a heads-up, not a problem; `preparar --silencioso` does not repeat the same warning; the session hook has more time and understands estimated and old readings.
+
+Tested only on the computer (`python fontes/testar_572.py`, 35 behavior checks, all passed), with sample quotas, a fake Codex, a fake office and the teams in the simulator; no AI was used.
+
 ### New in 5.7.1: real quota, never an old number
 
 Fixes from the 22/12 audit, aimed at the real test of methodology 12 (Claude + Antigravity + OpenCode).
@@ -424,7 +439,7 @@ python bspa.py retomar --checar --pasta .                    # when a session op
 4. **Integration.** Each coordinator consolidates the tests of its area. Claude merges the versions, resolves conflicts and runs the integration test.
 5. **Final review.** Opus studies the whole project, including what the other AIs and the helpers did, and only then delivers.
 
-## In progress: version 5.1
+## Script Engine and English (since 5.1)
 
 <p align="center">
   <img src="assets/bspa-scripts.en.png" alt="BSPA Script Engine: Claude, Codex and Antigravity ask the engine, and local scripts (watch, slice, summary, build, check, queue) do the grunt work with zero quota" width="100%" />

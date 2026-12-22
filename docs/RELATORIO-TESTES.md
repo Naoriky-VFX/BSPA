@@ -136,6 +136,22 @@ Os dois testes começaram do jeito que qualquer pessoa usa o plugin: `/bspa:bspa
 
 Limites: os dois testes são o mesmo tipo de projeto (site leve), feitos pelo autor, uma vez cada. O gasto de cota não foi medido com precisão nestes dois testes.
 
+## Teste local da 5.7.2 · segunda auditoria e o Claude como pilar (sem IA)
+
+Feito em 23/12/2026 com `python fontes/testar_572.py`: testes de **comportamento**. Cotas de exemplo, um Codex falso (um `.bat` que só grava os argumentos), um escritório falso num servidor local com duas contas do Claude e as equipes no simulador. Nenhuma IA foi usada, nenhuma janela abriu, nenhuma notificação. **35 verificações, todas passaram.** Continuaram passando: 571 43, divisão 24, preparar 50, apresentação 34, risco 43, fable 48, correções 40, comunidade 29, sugestões 48 e recuperação 81.
+
+| O que foi testado | Resultado |
+|---|---|
+| Claude sem leitura: "sem leitura (considerado disponível)", risco 🟢 sem 🟡, a pausa do líder não age às cegas; com 92% real a pausa age | passou |
+| Codex 100%: ⚪ na 07/08 com o motivo, ideal 09; na 08 escolhida: "⛔ Codex fica FORA da divisão (0% do trabalho)", sugestão da 09, divisão com Codex 0% somando 100%; Codex 86%: continua | passou |
+| Duas contas: escritório e medidor leem cada um só a sua conta (70% x 12%), com 5 h e semana; conta sem medidor não pega número de outra | passou |
+| Líder interino: itens em `itens-interino.json`; os itens da equipe da mesma IA ficam intactos e o `retomar` os mostra | passou |
+| `conferir`: arquivo da área ainda não criado = aviso; `preparar --silencioso` não repete o aviso | passou |
+| OpenCode: limite aprendido (180) vale; número absurdo não vale | passou |
+| Codex: com `codex_rede` padrão o comando leva a rede liberada; com `false`, não | passou |
+| `risco` da 03 não lista outras IAs; a 12 explica "pedidos por dia" e "o limite grátis é diário"; o gancho entende "~ 92%" | passou |
+| Testes antigos de texto viraram comportamento: abrir o PDF só com `--abrir` (0 e 1 vez) e o mesmo Codex para equipe e cota | passou |
+
 ## Teste local da 5.7.1 · correções da auditoria (sem IA)
 
 Feito em 23/12/2026 com `python fontes/testar_571.py`: testes de **comportamento** (o kit roda e o resultado é conferido), não de texto no código. Cotas de exemplo, um Codex falso que responde como o `codex app-server`, um escritório falso num servidor local e as equipes no simulador. Nenhuma IA foi usada, nenhuma janela abriu, nenhuma notificação. **42 verificações, todas passaram.** Continuaram passando: divisão 24, preparar 50, apresentação 33, risco 41, Fable 48, correções 40, comunidade 29, sugestões 48 e recuperação 81.

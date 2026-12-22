@@ -54,7 +54,8 @@ def main():
     for p in passos:
         passo_agy += 1
         if "item" in p:
-            arq = Path(".bspa") / f"itens-{ia}.json"
+            # 5.7.2 (N1): o líder interino marca os itens no arquivo dele (a tarefa diz qual), como a IA real faria.
+            arq = Path(".bspa") / ("itens-interino.json" if "itens-interino.json" in tarefa else f"itens-{ia}.json")
             dados = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else {"itens": []}
             itens = dados.setdefault("itens", [])
             it = next((i for i in itens if int(i.get("n", 0)) == int(p["item"])), None)
