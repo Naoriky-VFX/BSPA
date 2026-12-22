@@ -120,10 +120,21 @@ Regras do cardápio:
 - Se a conexão das multi-IA ainda não foi provada nesta pasta, diga isso em uma linha depois da lista.
 - Se a pessoa já escreveu a metodologia e o modo no pedido, pule o cardápio: confirme em uma linha e comece. Se escreveu só um dos dois, mostre só a parte que falta.
 - "ok" (ou "sim", "pode") = a ideal com o modo indicado. Depois da resposta, veja o risco da escolhida (`bspa.py risco --pasta . --metodo NN --peso P`):
-  - **Risco baixo:** comece direto, **sem mais perguntas** (nos modos guiados, a próxima parada é a aprovação do plano).
+  - **Risco baixo:** nenhuma pergunta sobre cota; siga para a apresentação (abaixo).
   - **Risco médio ou alto:** pergunte, e espere a resposta (vale também no modo autônomo, porque é antes de começar): "Seu projeto pode pausar por limite de cota do <IA>. Se pausar, tudo fica salvo e ele continua sozinho quando a cota renovar (<data e hora>). Quer continuar assim mesmo? Responda sim ou não."
-    - **sim:** comece. Se pausar, o kit liga sozinho o vigia de volta e o projeto continua na renovação.
+    - **sim:** siga para a apresentação (abaixo). Se o projeto pausar depois, o kit liga sozinho o vigia de volta e ele continua na renovação.
     - **não:** não comece. Grave o plano (`bspa.py lider atualizar --pasta . --plano "..."`) e rode `bspa.py risco --pasta . --adiar --ia <ia>`: o projeto fica pronto e começa sozinho quando a cota renovar. Diga a data e a hora.
+
+### Apresentação do projeto em PDF (antes de começar, custo zero)
+
+Depois que a pessoa responder tudo (a escolha da metodologia e, se houve risco, o sim ou não), faça a apresentação. **Seja breve: é a única parte que gasta tokens.**
+
+1. Escreva `.bspa/apresentacao.json` só com o curto (do que você já entendeu na conversa; não pergunte nada novo):
+   `{"nome": "...", "tipo": "dashboard", "resumo": "1 ou 2 frases", "para_quem": "1 frase", "partes": [{"titulo": "...", "texto": "1 frase curta"}], "indicadores": [{"rotulo": "...", "valor": "47", "detalhe": "de 50"}], "itens": "Bots", "exemplos": ["nomes que aparecem nas telas de exemplo"], "fluxo": ["Passo 1", "Passo 2", "Passo 3"], "chaves": ["chave ou conta que a pessoa fornece no fim"]}`
+   Limites: até 6 partes, 4 indicadores, 12 exemplos, 5 passos no fluxo, 5 chaves. `tipo` é a chave do cardápio (site, loja, dashboard, crm, bot, api, android...): ela escolhe o modelo de tela (painel, site, loja, sistema com lista e formulário, app de celular, bot, API sem tela). O resto o **kit preenche sozinho**: tipo, peso, metodologia e modo, equipes e papéis, etapas, gasto estimado por IA, cota disponível e risco de pausa.
+2. `python bspa.py apresentar --pasta . --metodo NN --peso P` gera `.bspa/apresentacao.pdf` (5 páginas, A4 paisagem) no navegador que já existe na máquina (Edge ou Chrome), invisível, sem IA e sem cota. Sem navegador: o kit avisa em uma linha; pule este passo e comece.
+3. Explique de forma profissional, por exemplo: "Antes de começar, preparei uma apresentação do seu projeto em PDF, gerada sem custo de cota. Ela mostra o que será construído, exemplos das telas e como o trabalho será feito. Quer que eu abra para você conferir? Se algo não estiver como você imagina, me diga o que mudar e eu ajusto antes de começar."
+4. Abra o PDF **só se a pessoa pedir** (`apresentar ... --abrir`). Mudanças: ajuste a ficha e rode `apresentar` de novo (o PDF não custa nada). Aprovou (ou não quis ver): comece, e daí em diante segue como combinado (autônomo sem perguntas; guiado com a aprovação do plano). Com o "não" ao risco, o projeto começa sozinho na renovação.
 
 É só indicação: qualquer metodologia serve para qualquer projeto. A pessoa escolhe.
 
@@ -287,10 +298,21 @@ Menu rules:
 - If the multi-AI connection has not been proven in this folder yet, say so in one line after the list.
 - If the person already wrote the methodology and the mode in the request, skip the menu: confirm in one line and start. If they wrote only one of the two, show only the missing part.
 - "ok" (or "yes", "go") = the ideal one with the suggested mode. After the reply, check the chosen one's risk (`bspa.py risco --pasta . --metodo NN --peso W`):
-  - **Low risk:** start right away, **with no more questions** (in guided modes, the next stop is the plan approval).
+  - **Low risk:** no quota question; go to the presentation (below).
   - **Medium or high risk:** ask, and wait for the answer (also in autonomous mode, because it is before starting): "Your project may pause because of <AI>'s quota limit. If it pauses, everything is saved and it goes on by itself when the quota renews (<date and time>). Do you want to go on anyway? Answer yes or no."
-    - **yes:** start. If it pauses, the kit starts the return watcher by itself and the project goes on at the renewal.
+    - **yes:** go to the presentation (below). If the project pauses later, the kit starts the return watcher by itself and it goes on at the renewal.
     - **no:** do not start. Save the plan (`bspa.py lider atualizar --pasta . --plano "..."`) and run `bspa.py risco --pasta . --adiar --ia <ai>`: the project is ready and starts by itself when the quota renews. Say the date and time.
+
+### Project presentation in PDF (before starting, zero cost)
+
+After the person answers everything (the methodology choice and, if there was a risk, the yes or no), make the presentation. **Be brief: it is the only part that spends tokens.**
+
+1. Write `.bspa/apresentacao.json` with only the short part (from what you already understood in the conversation; do not ask anything new):
+   `{"nome": "...", "tipo": "dashboard", "resumo": "1 or 2 sentences", "para_quem": "1 sentence", "partes": [{"titulo": "...", "texto": "1 short sentence"}], "indicadores": [{"rotulo": "...", "valor": "47", "detalhe": "of 50"}], "itens": "Bots", "exemplos": ["names that show up in the sample screens"], "fluxo": ["Step 1", "Step 2", "Step 3"], "chaves": ["key or account the person provides at the end"]}`
+   Limits: up to 6 parts, 4 indicators, 12 examples, 5 flow steps, 5 keys. `tipo` is the menu key (site, loja, dashboard, crm, bot, api, android...): it picks the screen model (dashboard, site, store, system with list and form, phone app, bot, API with no screen). Everything else the **kit fills in by itself**: type, weight, methodology and mode, teams and roles, steps, estimated spend per AI, available quota and pause risk.
+2. `python bspa.py apresentar --pasta . --metodo NN --peso P` makes `.bspa/apresentacao.pdf` (5 pages, landscape A4) in the browser already on the machine (Edge or Chrome), invisible, with no AI and no quota. No browser: the kit says so in one line; skip this step and start.
+3. Explain professionally, for example: "Before starting, I prepared a PDF presentation of your project, made at no quota cost. It shows what will be built, sample screens and how the work will be done. Do you want me to open it so you can check? If something is not how you imagine it, tell me what to change and I will adjust it before starting."
+4. Open the PDF **only if the person asks** (`apresentar ... --abrir`). Changes: adjust the sheet and run `apresentar` again (the PDF costs nothing). Approved (or the person does not want to see it): start, and from there it goes on as agreed (autonomous with no questions; guided with the plan approval). With the "no" to the risk, the project starts by itself at the renewal.
 
 It is only a suggestion: any methodology works for any project. The person chooses.
 

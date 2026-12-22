@@ -140,6 +140,22 @@ Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request 
 
 Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
 
+## Local test of 5.5.0 · project presentation as a PDF (no AI, no quota)
+
+Done on 23/12/2026 with `python fontes/testar_apresentacao.py`: sample quotas and the Edge already installed, invisible (`--headless --print-to-pdf`, no window, its own profile in a temporary folder); no PDF viewer was opened. **33 checks, all passed.** Still passing: testar_risco.py (40), testar_fable.py (48), testar_correcoes.py (40), testar_comunidade.py (29), testar_sugestoes.py (48) and testar_recuperacao.py (81).
+
+| What was tested | Result |
+|---|---|
+| With no sheet, the kit shows the short format; a sheet with no name is refused | passed |
+| The kit fills in type, weight, methodology and mode, teams and roles, spend range, available quota (Codex 91% used = 9%) and risk (high because of Codex, with the renewal); what Opus wrote stays the same | passed |
+| With no `--metodo`: it uses the contract; with no contract, the last `risco` evaluation (01 light: Claude only) | passed |
+| No Edge, Chrome or Playwright: exit code 0, one warning line, no PDF and the `apresentacao sem_navegador` log entry | passed |
+| The 7 screen models (dashboard, site, store, system, app, bot, API) become 5-page landscape A4 PDFs in the invisible Edge; a sheet with overly long texts still gives 5 pages | passed |
+| English: pages and what the kit fills in | passed |
+| Nothing opens a window (`--headless`, `CREATE_NO_WINDOW`); the PDF opens only with `--abrir`; no test browser is left open | passed |
+
+The pages of the 7 models (and of a sheet with overly long texts) were rendered as images and checked: nothing cut, nothing overlapping. Not tested on Mac or Linux (the Chrome and Edge paths are in the code, with no real test).
+
 ## Local test of 5.4.0 · quota pause risk and automatic return (no AI, no quota)
 
 Done on 23/12/2026 with `python fontes/testar_risco.py`: sample quotas (Claude statusline, Codex rollout, Antigravity `agy usage` and an OpenCode database built in the test), teams on the simulator and a fake command in place of Claude. All in the background, no window opened. **40 checks, all passed.** Still passing: testar_fable.py (48), testar_correcoes.py (40), testar_comunidade.py (29), testar_sugestoes.py (48) and testar_recuperacao.py (81).
@@ -241,6 +257,7 @@ Research done on December 18, 2026, based on what each project shows publicly. S
 - The 5.2.2 fixes (C1 to C6) were also tested only on the computer (`python fontes/testar_correcoes.py`, 21 checks, all passed; against the previous code the write-lock test fails, which confirms the bug). Finding Codex and opening the terminal on Mac and Linux were tested by simulating those systems on Windows.
 - The 5.2.3 finishing touches (A1 to A6) and the new menu were also tested only on the computer, with no real AI (`python fontes/testar_correcoes.py`, 40 checks, all passed). The `permissoes_retomada` field comes off and was not proven with a really reopened Claude.
 - The 5.2 improvements were tested only on the computer (simulator and real data, no quota spent), not with the real AIs yet.
+- The PDF presentation (5.5.0) was tested only on Windows, with an invisible Edge (`python fontes/testar_apresentacao.py`, 33 checks, all passed). Mac and Linux were not tested.
 - The pause risk and the automatic return (5.4.0) were tested only on the computer (`python fontes/testar_risco.py`, 40 checks, all passed). The spend range starts from a single real measurement (a light project) and the conversion to the week was not measured.
 - Fable as Opus's reserve (5.3.0) was tested only on the computer, with a fake command in place of Claude (`python fontes/testar_fable.py`, 48 checks, all passed). Fable was never actually opened. There is also no automatic watcher: if Opus gets stuck or does not notice the error, nobody calls Fable.
 

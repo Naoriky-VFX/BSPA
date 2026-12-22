@@ -166,6 +166,10 @@ Before starting, `python bspa.py risco --pasta . --metodo NN --peso leve|medio|p
 
 If the leader or any team (Codex, Antigravity, OpenCode) stops on quota, the kit saves everything, tells you, and starts the return watcher in the background by itself. At the end, `python bspa.py entrega --pasta .` shows the real spend per AI and the pauses. The spend range is an estimate calibrated by one real measurement; free OpenCode has no published limit, so its numbers are marked as estimated.
 
+## 8c. Project presentation as a PDF (5.5)
+
+After you answer everything (the methodology and, if there was a risk, the yes or no), Opus prepares a 5-page PDF of your project: the cover, what will be built, a sample of the main screen, other screens and how the work will be done (teams, steps, estimated quota and pause risk). It costs no quota: Opus writes only a short sheet (`.bspa/apresentacao.json`) and `python bspa.py apresentar --pasta .` builds the PDF in the Edge or Chrome already on your computer, invisibly. Opus asks whether you want to open it; if something is not as you imagine, say what to change and it is redone before starting. With no Edge or Chrome, the kit says so in one line and the project goes on without the PDF.
+
 ## 9. Fable (Opus's reserve)
 
 Opus does almost everything. Since 5.3, Fable stays on reserve and comes in when Opus raises an alert to Fable (`python bspa.py fable alertar --pasta . --motivo "..." --tentativas "..."`): when the problem is beyond the heavy weight, when the same problem was not solved in three attempts through different approaches, or when the team went off track and Opus cannot reorganize it. Opus does not need your permission for up to 2 entries per project (`fable.max_entradas` in the contract); after that, Fable asks for your permission, because it uses the quota much faster.

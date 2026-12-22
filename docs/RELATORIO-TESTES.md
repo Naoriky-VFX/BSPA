@@ -136,6 +136,22 @@ Os dois testes começaram do jeito que qualquer pessoa usa o plugin: `/bspa:bspa
 
 Limites: os dois testes são o mesmo tipo de projeto (site leve), feitos pelo autor, uma vez cada. O gasto de cota não foi medido com precisão nestes dois testes.
 
+## Teste local da 5.5.0 · apresentação do projeto em PDF (sem IA, sem cota)
+
+Feito em 23/12/2026 com `python fontes/testar_apresentacao.py`: cotas de exemplo e o Edge já instalado, invisível (`--headless --print-to-pdf`, sem janela, perfil próprio numa pasta temporária); nenhum visualizador de PDF foi aberto. **33 verificações, todas passaram.** Continuaram passando: testar_risco.py (40), testar_fable.py (48), testar_correcoes.py (40), testar_comunidade.py (29), testar_sugestoes.py (48) e testar_recuperacao.py (81).
+
+| O que foi testado | Resultado |
+|---|---|
+| Sem a ficha, o kit mostra o formato curto; ficha sem nome é recusada | passou |
+| O kit preenche sozinho tipo, peso, metodologia e modo, equipes e papéis, gasto em faixa, cota disponível (Codex 91% usado = 9%) e risco (alto pelo Codex, com a renovação); o que o Opus escreveu fica igual | passou |
+| Sem `--metodo`: usa o contrato; sem contrato, a última avaliação do `risco` (01 leve: só o Claude) | passou |
+| Sem Edge, Chrome e Playwright: código 0, uma linha de aviso, nenhum PDF e o registro `apresentacao sem_navegador` | passou |
+| Os 7 modelos de tela (painel, site, loja, sistema, app, bot, API) viram PDF de 5 páginas A4 paisagem no Edge invisível; ficha com textos longos demais continua com 5 páginas | passou |
+| Inglês: páginas e o que o kit preenche | passou |
+| Nada abre janela (`--headless`, `CREATE_NO_WINDOW`); o PDF só abre com `--abrir`; nenhum navegador do teste fica aberto | passou |
+
+As páginas dos 7 modelos (e de uma ficha com textos longos demais) foram renderizadas em imagem e conferidas: nada cortado, nada sobreposto. Não foi testado no Mac nem no Linux (os caminhos do Chrome e do Edge estão no código, sem teste real).
+
 ## Teste local da 5.4.0 · risco de pausa por cota e volta automática (sem IA, sem cota)
 
 Feito em 23/12/2026 com `python fontes/testar_risco.py`: cotas de exemplo (statusline do Claude, rollout do Codex, `agy usage` do Antigravity e um banco do OpenCode montado no teste), equipes no simulador e um comando falso no lugar do Claude. Tudo em segundo plano, sem abrir janela. **40 verificações, todas passaram.** Continuaram passando: testar_fable.py (48), testar_correcoes.py (40), testar_comunidade.py (29), testar_sugestoes.py (48) e testar_recuperacao.py (81).
@@ -237,6 +253,7 @@ Pesquisa feita em 18/12/2026, com base no que cada projeto mostra publicamente. 
 - As correções da 5.2.2 (C1 a C6) também foram testadas só no computador (`python fontes/testar_correcoes.py`, 21 verificações, todas passaram; contra o código anterior o teste da trava falha, o que confirma a falha). A busca do Codex e a abertura do terminal no Mac e no Linux foram testadas simulando esses sistemas no Windows.
 - Os acabamentos da 5.2.3 (A1 a A6) e o cardápio novo também foram testados só no computador, sem IA real (`python fontes/testar_correcoes.py`, 40 verificações, todas passaram). O campo `permissoes_retomada` vem desligado e não foi provado com o Claude reaberto de verdade.
 - As melhorias da 5.2 foram testadas só no computador (simulador e dados reais, sem gastar cota), ainda não com as IAs reais.
+- A apresentação em PDF (5.5.0) foi testada só no Windows, com o Edge invisível (`python fontes/testar_apresentacao.py`, 33 verificações, todas passaram). Mac e Linux não foram testados.
 - O risco de pausa e a volta automática (5.4.0) foram testados só no computador (`python fontes/testar_risco.py`, 40 verificações, todas passaram). A faixa de gasto parte de uma só medição real (projeto leve) e a conversão para a semana não foi medida.
 - O Fable como reserva do Opus (5.3.0) foi testado só no computador, com um comando falso no lugar do Claude (`python fontes/testar_fable.py`, 48 verificações, todas passaram). O Fable nunca foi aberto de verdade. Também não há vigia automático: se o Opus travar ou não perceber o erro, ninguém chama o Fable.
 

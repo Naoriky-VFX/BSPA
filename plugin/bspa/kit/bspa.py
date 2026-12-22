@@ -5,6 +5,7 @@
 'aguardar-cota' espera sem gastar cota e, no modo autônomo, abre o Claude numa conversa nova quando a cota volta.
 'fable alertar' (o Opus emite um alerta ao Fable) abre o Claude Code com o modelo Fable numa conversa nova.
 'risco' e 'entrega' só leem a cota (como o 'cotas') e o registro: não gastam cota.
+'apresentar' monta o PDF da apresentação sem IA, no Edge ou Chrome já instalado (invisível); sem navegador, avisa e segue.
 Só 'conectar --provar' e 'equipe' chamam outra ferramenta (Codex, Antigravity, OpenCode), e apenas quando você pede.
 'equipe' e 'escritorio' avisam o escritório dos robôs, se ele estiver ligado neste computador (127.0.0.1)."""
 from __future__ import annotations
@@ -4347,6 +4348,169 @@ def _ideal_pelo_risco(avs, sugerida, instaladas):
                                          usaveis[mid]["gasto"]["claude"][1], mid != sugerida, mid))
 
 
+# ---- apresentação do projeto em PDF, custo zero (5.5.0) ----
+FICHA_APRESENTACAO = "apresentacao.json"
+PDF_APRESENTACAO = "apresentacao.pdf"
+PAPEL_IA = {
+    "claude": ("Líder: planeja, divide e revisa", "Leader: plans, splits and reviews"),
+    "codex": ("Back-end, API e banco de dados", "Back end, API and database"),
+    "antigravity": ("Telas, visual e testes no navegador", "Screens, look and browser tests"),
+    "opencode": ("Testes e tarefas de apoio", "Tests and support tasks"),
+}
+PESO_NOME = {"leve": ("Leve", "Light"), "medio": ("Médio", "Medium"), "pesado": ("Pesado", "Heavy"), "super": ("Super", "Super")}
+
+
+def _ultimo_risco(pasta):
+    """A última escolha avaliada pelo `risco` (metodologia e peso), se houver."""
+    for ev in reversed(_ler_registro(pasta)):
+        if ev.get("evento") == "risco":
+            return ev
+    return {}
+
+
+def _ficha_completa(pasta, ficha, args):
+    """O kit completa a ficha com o que já calcula: tipo, peso, metodologia e modo, equipes e papéis, gasto estimado
+    por IA, cota disponível e o risco de pausa. O Opus escreve só o curto (nome, resumo, para quem, partes...)."""
+    r = regras()
+    contrato = _contrato_ou_none(pasta)
+    ultimo = _ultimo_risco(pasta)
+    mid = str(args.metodo or ficha.get("metodo") or (contrato or {}).get("metodo") or ultimo.get("metodo") or "01").zfill(2)
+    if mid not in GASTO_BASE:
+        raise SystemExit(tr(f"Metodologia desconhecida: {mid} (use 01 a 12).", f"Unknown methodology: {mid} (use 01 to 12)."))
+    peso = _peso(args.peso or ficha.get("peso_chave") or ultimo.get("peso") or "medio")
+    cat = (args.categoria or (contrato or {}).get("categoria") or ficha.get("categoria") or "AE").upper()
+    tipo_chave = (args.tipo or ficha.get("tipo_chave") or ficha.get("tipo") or "outro").lower()
+    nomes = {p[0]: p[1] for p in r["projects"]}
+    f = dict(ficha)
+    f["tipo_chave"] = tipo_chave if tipo_chave in nomes else "outro"
+    f["tipo"] = nomes.get(tipo_chave) or ficha.get("tipo") or nomes["outro"]
+    f["peso"] = tr(*PESO_NOME[peso])
+    met = r["methods"][int(mid) - 1]
+    f["metodologia"] = {"numero": mid, "nome": met["name"], "modo": r["categories"].get(cat, {}).get("name", cat)}
+    ias = list(GASTO_BASE[mid])
+    if not ficha.get("equipes"):
+        eq = [{"ia": NOME_IA[i], "papel": tr(*PAPEL_IA[i])} for i in ias]
+        if ias == ["claude"]:
+            eq[0]["papel"] = tr("Planeja, constrói, testa e revisa", "Plans, builds, tests and reviews") \
+                if mid in ("01", "02", "03", "04") else tr("Líder com ajudantes especializados (subagentes)", "Leader with specialized helpers (subagents)")
+        f["equipes"] = eq
+    av = _avaliar_risco(pasta, mid, peso, cat, real=not args.sem_real, porta=args.porta)
+    gasto = []
+    for ia, (lo, hi) in av["gasto"].items():
+        m = av["medidas"][ia]
+        item = {"ia": NOME_IA[ia]}
+        if ia == "opencode":
+            u = m.get("uso") or {}
+            item["faixa"] = tr(f"{lo:.0f} a {hi:.0f} pedidos (grátis)", f"{lo:.0f} to {hi:.0f} requests (free)")
+            item["uso_max"] = round(hi / OPENCODE_LIMITE_VISTO * 100)
+            if u and not u.get("limitado"):
+                item["disponivel"] = max(0, round(100 - u.get("pedidos", 0) / OPENCODE_LIMITE_VISTO * 100))
+            item["disponivel_txt"] = tr("limite grátis não publicado (estimado)", "free limit not published (estimated)")
+        else:
+            n = (lambda x: f"{x:g}") if EN else (lambda x: f"{x:g}".replace(".", ","))
+            item["faixa"] = tr(f"{n(lo)} a {n(hi)}%", f"{n(lo)} to {n(hi)}%")
+            item["uso_max"] = hi
+            if m.get("pct") is not None:
+                item["disponivel"] = max(0, round(100 - m["pct"]))
+        gasto.append(item)
+    f["gasto"] = gasto
+    nivel = av["risco"]
+    if nivel in (None, "baixo"):
+        texto = tr("O gasto estimado cabe na cota disponível agora.", "The estimated spend fits the quota available now.")
+        if av["nao_lidas"]:
+            texto += tr(" (Sem a cota de ", " (Without the quota of ") + ", ".join(NOME_IA[i] for i in av["nao_lidas"]) + \
+                tr(", que não foi lida.)", ", which was not read.)")
+        f["risco"] = {"nivel": tr("baixo", "low"), "texto": texto}
+    else:
+        quem = (" e " if not EN else " and ").join(NOME_IA[i] for i in av["culpadas"])
+        voltas = "; ".join(f"{NOME_IA[i]}: " + (_quando(av["por_ia"][i]["volta"]) if av["por_ia"][i]["volta"] else
+                                                tr(f"o kit confere a cada {INTERVALO_VOLTA} segundos", f"the kit checks every {INTERVALO_VOLTA} seconds"))
+                           for i in av["culpadas"])
+        f["risco"] = {"nivel": tr({"alto": "alto", "medio": "médio"}[nivel], {"alto": "high", "medio": "medium"}[nivel]),
+                      "texto": tr(f"Pode pausar por limite de cota do {quem}. Se pausar, tudo fica salvo e o projeto continua "
+                                  f"sozinho quando a cota renovar ({voltas}).",
+                                  f"It may pause because of {quem}'s quota limit. If it pauses, everything is saved and the project "
+                                  f"goes on by itself when the quota renews ({voltas}).")}
+    return f
+
+
+def _abrir_arquivo(arq):
+    """Abre o PDF no visualizador da pessoa: só quando ela pede (--abrir)."""
+    try:
+        if os.name == "nt":
+            os.startfile(str(arq))  # noqa: S606 (pedido explícito da pessoa)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(arq)])
+        else:
+            subprocess.Popen(["xdg-open", str(arq)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except OSError:
+        return False
+
+
+def present_run(args):
+    import json
+    sys.path.insert(0, str(ROOT))
+    import apresentacao
+    pasta = Path(args.pasta).resolve()
+    ficha_arq = Path(args.ficha) if args.ficha else pasta / PASTA_BSPA / FICHA_APRESENTACAO
+    if not ficha_arq.is_absolute():
+        ficha_arq = pasta / ficha_arq
+    if not ficha_arq.exists():
+        print(tr(f"Falta a ficha {ficha_arq}. Formato (o Opus escreve só isto, curto):",
+                 f"The sheet {ficha_arq} is missing. Format (Opus writes only this, short):"))
+        print(json.dumps(EXEMPLO_FICHA, ensure_ascii=False, indent=1))
+        return 1
+    try:
+        ficha = json.loads(ficha_arq.read_text(encoding="utf-8"))
+    except ValueError as erro:
+        print(tr(f"A ficha não é um JSON válido: {erro}", f"The sheet is not valid JSON: {erro}"))
+        return 1
+    if not str(ficha.get("nome", "")).strip():
+        print(tr("A ficha precisa ao menos do \"nome\" do projeto.", "The sheet needs at least the project \"nome\" (name)."))
+        return 1
+    completa = _ficha_completa(pasta, ficha, args)
+    if args.mostrar_ficha:
+        print(json.dumps(completa, ensure_ascii=False, indent=1))
+        return 0
+    saida = Path(args.saida) if args.saida else pasta / PASTA_BSPA / PDF_APRESENTACAO
+    if not saida.is_absolute():
+        saida = pasta / saida
+    pdf, como = apresentacao.gerar_pdf(completa, saida, en=EN)
+    modelo = apresentacao.modelo_de(completa)
+    if not pdf:
+        print(tr("Sem Edge ou Chrome nesta máquina: a apresentação em PDF fica de fora e o projeto segue normalmente.",
+                 "No Edge or Chrome on this machine: the PDF presentation is skipped and the project goes on normally.")
+              if como == "sem_navegador" else
+              tr("O navegador não conseguiu gerar o PDF: a apresentação fica de fora e o projeto segue normalmente.",
+                 "The browser could not make the PDF: the presentation is skipped and the project goes on normally."))
+        if pasta.is_dir() and (pasta / PASTA_BSPA).is_dir():
+            _registrar(pasta, equipe="claude", ia="kit", evento="apresentacao", detalhe=como, modelo=modelo)
+        return 0
+    if (pasta / PASTA_BSPA).is_dir():
+        _registrar(pasta, equipe="claude", ia="kit", evento="apresentacao", detalhe=str(pdf), modelo=modelo,
+                   metodo=completa["metodologia"]["numero"], navegador=como)
+    print(tr(f"Apresentação pronta: {pdf} (5 páginas, modelo de tela: {modelo}; gerada sem IA e sem cota, pelo {como}).",
+             f"Presentation ready: {pdf} (5 pages, screen model: {modelo}; made with no AI and no quota, by {como})."))
+    if args.abrir:
+        _abrir_arquivo(pdf)
+    return 0
+
+
+EXEMPLO_FICHA = {
+    "nome": "Nome curto do projeto",
+    "tipo": "dashboard",
+    "resumo": "Uma ou duas frases: o que é e para que serve.",
+    "para_quem": "Quem vai usar, numa frase.",
+    "partes": [{"titulo": "Parte", "texto": "Uma frase curta."}],
+    "indicadores": [{"rotulo": "Número de exemplo", "valor": "47", "detalhe": "de 50"}],
+    "itens": "Como chamar os itens da lista (ex.: Bots, Produtos, Pacientes)",
+    "exemplos": ["nomes que aparecem nas telas de exemplo"],
+    "fluxo": ["Passo 1", "Passo 2", "Passo 3"],
+    "chaves": ["Chave ou conta que a pessoa vai fornecer no fim"],
+}
+
+
 def risk_run(args):
     import json
     pasta = Path(args.pasta).resolve()
@@ -5252,6 +5416,19 @@ def main():
     en.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
     en.add_argument("--sem-real", action="store_true", help=argparse.SUPPRESS)
     en.set_defaults(run=delivery_run)
+    ap = sub.add_parser("apresentar", help="Apresentação do projeto em PDF (5 páginas, sem IA e sem cota) a partir da ficha .bspa/apresentacao.json.")
+    ap.add_argument("--pasta", default=".", help="Pasta do projeto.")
+    ap.add_argument("--ficha", help="Ficha curta escrita pelo Opus (padrão .bspa/apresentacao.json).")
+    ap.add_argument("--saida", help="Onde gravar o PDF (padrão .bspa/apresentacao.pdf).")
+    ap.add_argument("--metodo", help="Metodologia (01 a 12). Padrão: contrato, ficha ou a última avaliação do risco.")
+    ap.add_argument("--peso", help="leve, medio, pesado ou super (padrão: a última avaliação do risco, senão medio).")
+    ap.add_argument("--categoria", help="G, GE, A ou AE (padrão: contrato, senão AE).")
+    ap.add_argument("--tipo", help="Tipo do projeto (chave do cardápio: site, loja, dashboard, bot, api, android...).")
+    ap.add_argument("--abrir", action="store_true", help="Abrir o PDF no visualizador. Só quando a pessoa pedir.")
+    ap.add_argument("--mostrar-ficha", action="store_true", help="Mostrar a ficha completa (com o que o kit preenche) sem gerar o PDF.")
+    ap.add_argument("--porta", type=int, help="Porta do escritório (padrão 4747).")
+    ap.add_argument("--sem-real", action="store_true", help=argparse.SUPPRESS)
+    ap.set_defaults(run=present_run)
     o = sub.add_parser("escritorio", help="Avisar o escritório dos robôs: líder e ajudantes do Claude.")
     o.add_argument("evento", choices=["start", "prompt", "activity", "waiting", "idle", "end"])
     o.add_argument("--equipe", choices=sorted(EQUIPES), default="lider")

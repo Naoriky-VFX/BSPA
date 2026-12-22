@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.4-29D7FF?style=flat-square" />
+  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.5-29D7FF?style=flat-square" />
   <img alt="metodologias" src="https://img.shields.io/badge/metodologias-12-5FD3B0?style=flat-square" />
   <img alt="IAs" src="https://img.shields.io/badge/IAs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
   <img alt="testes reais" src="https://img.shields.io/badge/testes%20reais-aprovados-5FD3B0?style=flat-square" />
@@ -157,6 +157,20 @@ python bspa.py contrato criar --metodo 08 --categoria AE --pasta .   # contrato 
 python bspa.py retomar --pasta .                                     # o que parou, por quê, e o próximo passo
 python bspa.py cotas --pasta .                                       # cota de cada IA
 python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
+```
+
+### Novo na 5.5: apresentação do projeto em PDF, com custo zero
+
+Antes de começar, o Opus prepara um PDF de 5 páginas do seu projeto: capa, o que vai ser construído, um exemplo da tela principal, outras telas e como o trabalho vai ser feito (equipes, etapas, cota estimada e risco de pausa). Ele pergunta se você quer abrir; se algo não estiver como você imagina, é só dizer o que mudar e o PDF é refeito antes de começar.
+
+- **Custo zero de cota.** O Opus escreve só uma ficha curta (nome, resumo, partes, exemplos); o kit completa o resto (metodologia, equipes, gasto estimado, cota e risco) e monta o PDF sem IA.
+- **Nada para instalar.** O PDF sai do Edge ou do Chrome que já existe no computador (o Edge já vem no Windows), invisível, sem abrir janela. Sem navegador, o kit avisa em uma linha e o projeto segue sem o PDF.
+- **Sete modelos de tela**, escolhidos pelo tipo do projeto: painel, site, loja, sistema com lista e formulário, app de celular, bot e API sem tela.
+
+Testado só no computador (`python fontes/testar_apresentacao.py`, 33 verificações, todas passaram), com o Edge invisível: nenhuma IA real foi usada.
+
+```bash
+python bspa.py apresentar --pasta . --metodo 08 --peso medio   # gera .bspa/apresentacao.pdf
 ```
 
 ### Novo na 5.4: risco de pausa por cota no cardápio
@@ -402,8 +416,9 @@ python bspa.py retomar --checar --pasta .                        # ao abrir a se
 ## Requisitos
 
 - **Claude Code** com o modelo Opus (confira com `/model`). O kit não troca o modelo nem instala nada sozinho.
-- **Python 3.9+** para o `bspa.py`.
-- Para as multi-IA, as IAs da equipe escolhida: **Codex** e **Antigravity** (07 e 08), **Antigravity** (09 e 10), **Antigravity** e **OpenCode** (11 e 12). O `bspa.py conectar` encontra os dois, inclusive o Codex que vem dentro da extensão do VS Code.
+- **Python 3.9+** para o `bspa.py` (só a biblioteca padrão: nenhum pacote extra).
+- As IAs da metodologia escolhida: nas 01 a 06, só o Claude; **Codex** e **Antigravity** (07 e 08), **Antigravity** (09 e 10), **Antigravity** e **OpenCode** (11 e 12). O `bspa.py conectar` encontra todas, inclusive o Codex que vem dentro da extensão do VS Code.
+- Para a apresentação em PDF: o **Edge** ou o **Chrome** (o Edge já vem no Windows). Sem eles, o projeto segue sem o PDF.
 
 ## Privacidade
 
