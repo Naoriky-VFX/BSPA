@@ -136,6 +136,19 @@ Os dois testes começaram do jeito que qualquer pessoa usa o plugin: `/bspa:bspa
 
 Limites: os dois testes são o mesmo tipo de projeto (site leve), feitos pelo autor, uma vez cada. O gasto de cota não foi medido com precisão nestes dois testes.
 
+## Teste local da 5.7.4 · quarta auditoria: vale o limite que acaba primeiro (sem IA)
+
+Feito em 23/12/2026 com `python fontes/testar_574.py`: testes de **comportamento**. Nenhuma IA foi usada, nenhuma janela abriu, nenhuma notificação. **16 verificações, todas passaram.** Continuaram passando: 573 21, 572 35, 571 43, divisão 24, preparar 50, apresentação 34, risco 43, fable 48, correções 40, comunidade 29, sugestões 48 e recuperação 81 (13 suítes, 512 verificações).
+
+| O que foi testado | Resultado |
+|---|---|
+| Cotas reais de hoje na 12 (Antigravity com 19% livre na semana): ele fica com a MENOR fatia, o texto diz "pouca folga na semana (19% livre na semana)", soma 100% | passou |
+| OpenCode limitado pela estimativa do limite grátis diário; Claude com a parte de líder ou mais | passou |
+| Fator da semana: sem medida vale 1,0 (regra do mínimo); medido, passa a valer | passou |
+| `substituir` com o Codex em 100% na 08: o Antigravity com folga recebe, não o Claude; sem outra com folga, o Claude faz por último | passou |
+| Cota livre efetiva: o mínimo até 90%, com a margem da semana | passou |
+| `--en`: "weight medium"; NUCLEO pt/en atualizado; PDFs pt e en com as regras atuais | passou |
+
 ## Teste local da 5.7.3 · terceira auditoria: a mesma regra em todo lugar (sem IA)
 
 Feito em 23/12/2026 com `python fontes/testar_573.py`: testes de **comportamento**. O gancho de abertura rodou de verdade, com cotas de exemplo. Nenhuma IA foi usada, nenhuma janela abriu, nenhuma notificação. **21 verificações, todas passaram.** Continuaram passando: 572 35, 571 43, divisão 24, preparar 50, apresentação 34, risco 43, fable 48, correções 40, comunidade 29, sugestões 48 e recuperação 81.

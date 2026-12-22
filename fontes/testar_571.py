@@ -222,7 +222,7 @@ def t8_motivos_e_exclusoes():
     linha = next((l for l in out.splitlines() if l.startswith("Divisão do trabalho")), "")
     import re
     motivos = re.findall(r"(?:Claude|Antigravity|OpenCode) [^;()]*\(([^)]*)\)", linha.split(" (", 1)[1] if " (" in linha else "")
-    confere("todo motivo dito traz o número da IA (x% livre / pedidos)", "Antigravity está com pouca cota (15% livre)" in linha
+    confere("todo motivo dito traz o número da IA (x% livre / pedidos)", "Antigravity está com pouca cota (15% livre na janela de 5 h)" in linha
             and motivos and all("livre" in m or "pedidos" in m or "desconhecida" in m for m in motivos), linha)
     confere("ninguém com menos cota aparece como 'tem mais cota'", "tem mais cota" not in linha, linha)
     confere("exclusão: 'backend/' + '!backend/c.py' não inclui c.py", not bspa._na_area("backend/c.py", ["backend/", "!backend/c.py"])

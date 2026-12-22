@@ -4248,7 +4248,16 @@ GASTO_BASE = {
     "12": {"claude": (2, 4), "antigravity": (2, 5), "opencode": (30, 90)},
 }
 INTERVALO_VOLTA = 30             # segundos entre as conferências do vigia de volta (aguardar-cota)
-SEMANA_FATOR = 0.2               # estimado: 1 ponto da janela de 5 h ~ 0,2 ponto da semana (não medido)
+SEMANA_FATOR = None              # 5.7.4 (P1): quanto 1 ponto da janela de 5 h gasta da semana. Só vale MEDIDO no teste
+                                 # real; sem medida (None) vale 1,0: a regra do mínimo (o limite que acaba primeiro).
+
+
+MARGEM_SEMANA = 0.8              # 5.7.4 (P1): sem o fator medido, a semana só conta 80% da folga (margem de segurança)
+
+
+def _fator_semana():
+    """5.7.4 (P1): fator da semana só se medido; sem medida, 1,0 (nunca supor que a semana aguenta mais)."""
+    return SEMANA_FATOR if isinstance(SEMANA_FATOR, (int, float)) and SEMANA_FATOR > 0 else 1.0
 OPENCODE_LIMITE_VISTO = 250      # pedidos/dia em que o limite grátis já bateu nesta máquina (não publicado; varia)
 NOME_IA = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity", "opencode": "OpenCode"}
 ORDEM_RISCO = {"baixo": 0, "medio": 1, "alto": 2}
@@ -4433,7 +4442,7 @@ def _risco_ia(m, faixa):
     pior, volta = "baixo", None
     for j in m.get("janelas") or []:
         livre = PAUSA_PCT - float(j["pct"])
-        f = SEMANA_FATOR if j["janela"] == "semana" else 1.0
+        f = _fator_semana() if j["janela"] == "semana" else 1.0
         r = "baixo" if hi * f <= livre else "medio" if lo * f <= livre else "alto"
         if ORDEM_RISCO[r] > ORDEM_RISCO[pior] or (r == pior and r != "baixo" and not volta):
             pior, volta = r, j.get("volta")
@@ -4552,8 +4561,9 @@ def _linhas_risco(av):
                  " (in % of the 5-hour window; OpenCode in requests per day; estimate calibrated by the real test; not exact)") \
         if "opencode" in av["gasto"] else tr(" da janela de 5 h (estimativa calibrada pelo teste real; não é exato)",
                                              " of the 5-hour window (estimate calibrated by the real test; not exact)")
-    linhas.append(tr(f"Gasto estimado (metodologia {av['metodo']}, peso {av['peso']}): ",
-                     f"Estimated spend (methodology {av['metodo']}, weight {av['peso']}): ")
+    pn = PESO_NOME.get(av["peso"], (av["peso"], av["peso"]))      # 5.7.4 (P3): o nome do peso no idioma da pessoa
+    linhas.append(tr(f"Gasto estimado (metodologia {av['metodo']}, peso {pn[0].lower()}): ",
+                     f"Estimated spend (methodology {av['metodo']}, weight {pn[1].lower()}): ")
                   + " · ".join(_faixa_txt(ia, f) for ia, f in av["gasto"].items()) + unidade)
     for ia, mot in (av.get("fora") or {}).items():
         linhas.append("⛔ " + tr(f"{NOME_IA[ia]} fica FORA da divisão (0% do trabalho): {mot}. O projeto segue com as outras.",
@@ -4638,19 +4648,22 @@ def _livre_e_capacidade(ia, m, faixa):
         u = m.get("uso")
         if u is None:
             return None, None
-        livre = 0.0 if u["limitado"] else max(0.0, _limite_opencode() - u["pedidos"])
+        # 5.7.4: a mesma margem das outras (até 90% do limite grátis estimado).
+        livre = 0.0 if u["limitado"] else max(0.0, _limite_opencode() * PAUSA_PCT / 100 - u["pedidos"])
         return livre, livre / max(hi, 1.0)
     if m.get("pct") is None or m.get("velha"):
         return None, None            # 5.7.1: desconhecida ou velha: sem número (cautela)
-    cap = None
-    livre5 = None
+    # 5.7.4 (P1): a cota livre que vale é a MENOR entre a janela de 5 h e a semana (o limite que acaba primeiro),
+    # com a margem até 90%. O fator da semana só entra se foi medido.
+    cap, livre_min = None, None
     for j in m.get("janelas") or []:
         livre = max(0.0, PAUSA_PCT - float(j["pct"]))
-        c = livre / max(hi * (SEMANA_FATOR if j["janela"] == "semana" else 1.0), 0.1)
+        c = livre / max(hi * (_fator_semana() if j["janela"] == "semana" else 1.0), 0.1)
+        if j["janela"] == "semana" and SEMANA_FATOR is None:
+            c *= MARGEM_SEMANA           # sem medida: regra do mínimo + margem
         cap = c if cap is None else min(cap, c)
-        if j["janela"] != "semana":
-            livre5 = livre if livre5 is None else min(livre5, livre)
-    return (livre5 if livre5 is not None else max(0.0, PAUSA_PCT - float(m["pct"]))), cap
+        livre_min = livre if livre_min is None else min(livre_min, livre)
+    return (livre_min if livre_min is not None else max(0.0, PAUSA_PCT - float(m["pct"]))), cap
 
 
 def _fatias(av):
@@ -4670,13 +4683,33 @@ def _fatias(av):
         else:
             pesos[ia] = b * (1.0 if cap is None else min(cap, FATIA_TETO_FOLGA))
     outras = [ia for ia in pesos if ia != "claude" and pesos[ia] > 0]
+    limitadas = {}
     if "claude" in pesos and outras:
-        # 5.7.2 (N7 + regra do dono): o Claude fica com a parte dele (menos, se a cota dele está baixa) e nunca mais que
-        # ela; o resto é dividido entre as outras IAs pela cota livre de cada uma. Zerada/sem login: 0%.
+        # 5.7.2 (N7 + regra do dono): o Claude fica com a parte dele (menos, se a cota dele está baixa); o resto é
+        # dividido entre as outras IAs pela cota livre de cada uma. 5.7.4 (P1): nenhuma recebe mais do que a cota livre
+        # efetiva aguenta (teto = parte base x capacidade, até o dobro). O que sobra vai para as outras com folga e,
+        # por último, para o Claude. Zerada/sem login: 0%.
         claude = pesos["claude"]
-        resto = sum(pesos[ia] for ia in outras)
-        bruto = {ia: (claude if ia == "claude" else (100.0 - claude) * pesos[ia] / resto if ia in outras else 0.0)
-                 for ia in pesos}
+        teto = {ia: base[ia] * min(FATIA_TETO_FOLGA, caps[ia][1] if caps[ia][1] is not None else 1.0) for ia in outras}
+        bruto = {ia: (claude if ia == "claude" else 0.0) for ia in pesos}
+        livres = list(outras)
+        restante = 100.0 - claude
+        for _ in range(len(outras) + 1):
+            if restante <= 0.01 or not livres:
+                break
+            soma = sum(pesos[ia] for ia in livres) or 1.0
+            parte = {ia: restante * pesos[ia] / soma for ia in livres}
+            restante = 0.0
+            for ia in list(livres):
+                cabe = teto[ia] - bruto[ia]
+                if parte[ia] > cabe + 0.01:
+                    bruto[ia] = teto[ia]
+                    restante += parte[ia] - max(0.0, cabe)
+                    limitadas[ia] = True
+                    livres.remove(ia)
+                else:
+                    bruto[ia] += parte[ia]
+        bruto["claude"] += restante          # ninguém mais aguenta: o Claude faz com a própria equipe
     elif "claude" in pesos:
         bruto = {ia: (100.0 if ia == "claude" else 0.0) for ia in pesos}      # as outras estão fora: o Claude faz tudo
     else:
@@ -4686,20 +4719,8 @@ def _fatias(av):
             total = sum(pesos.values()) or 1.0
         bruto = {ia: 100.0 * p / total for ia, p in pesos.items()}
     aviso_oc = None
-    if "opencode" in bruto and "opencode" not in fora and bruto["opencode"] > 0:
-        # 5.7.3 (M9): o OpenCode grátis não carrega mais do que o limite grátis aguenta (estimativa): no máximo a parte
-        # dele vezes a folga que cabe nos pedidos de hoje (e nunca mais que o dobro da parte dele). O resto vai para
-        # as outras IAs com cota; se não houver, para o Claude, com aviso.
-        cap_oc = caps["opencode"][1]
-        teto = base["opencode"] * min(FATIA_TETO_FOLGA, cap_oc if cap_oc is not None else 1.0)
-        if bruto["opencode"] > teto + 0.5:
-            sobra = bruto["opencode"] - teto
-            quem = [ia for ia in bruto if ia not in ("claude", "opencode") and pesos.get(ia, 0) > 0] or ["claude"]
-            soma = sum(bruto[ia] for ia in quem) or 1.0
-            for ia in quem:
-                bruto[ia] += sobra * (bruto[ia] / soma if len(quem) > 1 else 1.0)
-            aviso_oc = (round(bruto["opencode"]), round(teto))
-            bruto["opencode"] = teto
+    if limitadas.get("opencode"):
+        aviso_oc = (None, round(bruto["opencode"]))
     if bruto.get("claude", 0) < FATIA_MIN_LIDER:
         resto = sum(v for ia, v in bruto.items() if ia != "claude") or 1.0
         bruto = {ia: (FATIA_MIN_LIDER if ia == "claude" else v * (100 - FATIA_MIN_LIDER) / resto) for ia, v in bruto.items()}
@@ -4718,15 +4739,18 @@ def _fatias(av):
         elif m.get("pct") is None:
             num = tr("cota desconhecida", "unknown quota")
         else:
-            num = tr(f"{max(0.0, 100 - m['pct']):.0f}% livre", f"{max(0.0, 100 - m['pct']):.0f}% free") + (
+            # 5.7.4 (P1): o número é o do limite que acaba primeiro, dito com a janela ("19% livre na semana").
+            sem = m.get("janela") == "semana"
+            num = tr(f"{max(0.0, 100 - m['pct']):.0f}% livre" + (" na semana" if sem else " na janela de 5 h"),
+                     f"{max(0.0, 100 - m['pct']):.0f}% free" + (" in the week" if sem else " in the 5-hour window")) + (
                 tr(", leitura velha", ", old reading") if m.get("velha") else "")
         if ia in fora:
             motivo = tr(f"fica fora ({fora[ia]}): 0% do trabalho", f"is out ({fora[ia]}): 0% of the work")
         elif ia == "opencode" and aviso_oc:
-            motivo = tr(f"grátis: ficaria com {aviso_oc[0]}%, limitado a {aviso_oc[1]}% pela estimativa do limite grátis "
-                        f"({num}); o resto foi para quem tem cota",
-                        f"free: would get {aviso_oc[0]}%, limited to {aviso_oc[1]}% by the free-limit estimate ({num}); "
-                        f"the rest went to whoever has quota")
+            motivo = tr(f"grátis: limitado a {aviso_oc[1]}% pela estimativa do limite grátis diário ({num}); o resto foi "
+                        f"para quem tem cota",
+                        f"free: limited to {aviso_oc[1]}% by the daily free-limit estimate ({num}); the rest went to "
+                        f"whoever has quota")
         elif ia == "claude":
             leit = tr("sem leitura, considerado disponível", "no reading, considered available") \
                 if m.get("pct") is None or m.get("velha") else num
@@ -4744,8 +4768,10 @@ def _fatias(av):
             motivo = tr(f"{num}: recebe menos, por cautela", f"{num}: gets less, to be safe") if f < base[ia] else \
                 tr(f"{num}: parte normal, com cautela", f"{num}: normal part, with care")
         elif cap < 1.0:
-            motivo = tr(f"está com pouca cota ({num}): fica com as partes menores e rápidas, como revisão, testes e telas simples",
-                        f"is low on quota ({num}): gets the smaller, quick parts, like review, tests and simple screens")
+            folga = tr("está com pouca folga na semana" if m.get("janela") == "semana" else "está com pouca cota",
+                       "has little room in the week" if m.get("janela") == "semana" else "is low on quota")
+            motivo = tr(f"{folga} ({num}): fica com as partes menores e rápidas, como revisão, testes e telas simples",
+                        f"{folga} ({num}): gets the smaller, quick parts, like review, tests and simple screens")
         elif f > base[ia] + 2:
             motivo = tr(f"tem folga ({num}): fica com as partes grandes",
                         f"has room to spare ({num}): gets the big parts")
@@ -6611,6 +6637,31 @@ def _opcao_modelo(pasta, contrato, ia, real=True):
                      f"no allowed model of another group (outside {grupo_atual}) with quota under {atencao:g}%"), None
 
 
+LIVRE_MIN_RECEBER = 10.0          # 5.7.4 (P2): pontos de cota livre efetiva para receber a parte de quem saiu
+
+
+def _livre_efetivo(ia, m):
+    """5.7.4 (P1/P2): % livre que vale = a MENOR entre a janela de 5 h e a semana, até 90% (a semana sem o fator medido
+    conta só MARGEM_SEMANA). OpenCode: % do limite grátis estimado. None = sem leitura atual."""
+    if not m:
+        return None
+    if ia == "opencode":
+        u = m.get("uso") or _uso_opencode(modelo_opencode())
+        if u is None or u.get("limitado"):
+            return None if u is None else 0.0
+        lim = _limite_opencode()
+        return max(0.0, (lim * PAUSA_PCT / 100 - u["pedidos"]) / lim * 100)
+    if m.get("pct") is None or m.get("velha"):
+        return None
+    livres = []
+    for j in m.get("janelas") or [{"pct": m["pct"], "janela": m.get("janela")}]:
+        v = max(0.0, PAUSA_PCT - float(j["pct"]))
+        if j.get("janela") == "semana" and SEMANA_FATOR is None:
+            v *= MARGEM_SEMANA
+        livres.append(v)
+    return min(livres) if livres else None
+
+
 def substitute_run(args):
     pasta = Path(args.pasta).resolve()
     c = _ler_contrato(pasta)
@@ -6672,33 +6723,33 @@ def substitute_run(args):
         print(tr(f"Aplicado (contrato v{v}): relance a mesma tarefa de {eq}; o 'equipe' já usa o modelo {novo}.",
                  f"Applied (contract v{v}): relaunch {eq}'s task; 'equipe' already uses model {novo}."))
         return 0
-    # 2) Outra IA do mesmo nível com cota.
+    # 2) 5.7.4 (P2): a parte de quem saiu vai para as OUTRAS IAs da metodologia, pela cota livre efetiva (o limite que
+    #    acaba primeiro, 5 h ou semana, com margem). O Claude é o líder: só recebe por último, se nenhuma outra tiver folga.
     nivel_eq = _ORDEM_NIVEL.get(niveis.get(eq, "alto"), 2)
-    candidatas = []
+    candidatas = {}
     for ia, md in medidas.items():
-        if ia == eq or _ORDEM_NIVEL.get(niveis.get(ia, "alto"), 2) < nivel_eq:
+        if ia in (eq, "claude") or _ORDEM_NIVEL.get(niveis.get(ia, "alto"), 2) < nivel_eq or _motivo_fora(ia, md):
             continue
-        pct_c = _pct_alerta(md)
-        if pct_c is None or md.get("velha") or pct_c >= atencao:
-            continue                     # 5.7.1: sem leitura atual não recebe a área (cautela)
-        candidatas.append((pct_c, ia))
-    candidatas.sort()                    # menos usada = mais folga
+        livre = _livre_efetivo(ia, md)
+        if livre is None or livre < LIVRE_MIN_RECEBER:
+            continue                     # sem leitura atual ou sem folga: não recebe (cautela)
+        candidatas[ia] = livre
     if candidatas:
-        sub = candidatas[0][1]
-        print(tr(f"2) Trocar por outra IA do mesmo nível com cota: {sub} ({medidas[sub]['pct'] if medidas[sub]['pct'] is not None else '?'}%). "
-                 "Ela recebe só o que falta (itens, foto e área).",
-                 f"2) Swap for another same-level AI with quota: {sub} ({medidas[sub]['pct'] if medidas[sub]['pct'] is not None else '?'}%). "
-                 "It gets only what is left (items, snapshot and area)."))
-        return _aplicar_divisao(pasta, eq, [sub], aplicar, trabalhando, args, cota=f"{sub}={candidatas[0][0]:g}")
-    print(tr("2) Outra IA do mesmo nível com cota: nenhuma.", "2) Another same-level AI with quota: none."))
-    # 3) Dividir entre as que ficaram.
-    restantes = [ia for ia, md in medidas.items() if ia != eq and ((_pct_alerta(md) is not None and not md.get("velha")
-                 and _pct_alerta(md) < maximo) or (ia == "claude" and (md.get("pct") is None or md.get("velha"))))]
-    if restantes:
-        print(tr(f"3) Dividir entre as que ficaram: {', '.join(restantes)}.", f"3) Split among the ones left: {', '.join(restantes)}."))
-        cota = ",".join(f"{ia}={(_pct_alerta(medidas[ia]) if _pct_alerta(medidas[ia]) is not None and not medidas[ia].get('velha') else 50):g}"
-                        for ia in restantes)      # Claude sem leitura: considerado disponível (peso neutro)
-        return _aplicar_divisao(pasta, eq, restantes, aplicar, trabalhando, args, cota=cota)
+        txt = ", ".join(f"{ia} ({v:.0f}% livre)" for ia, v in sorted(candidatas.items(), key=lambda kv: -kv[1]))
+        print(tr(f"2) Passar para as outras IAs da metodologia, pela cota livre efetiva (o limite que acaba primeiro): {txt}. "
+                 "Elas recebem só o que falta (itens, foto e área).",
+                 f"2) Hand over to the methodology's other AIs, by effective free quota (the limit that runs out first): {txt}. "
+                 "They get only what is left (items, snapshot and area)."))
+        cota = ",".join(f"{ia}={max(0.0, 100.0 - v):g}" for ia, v in candidatas.items())
+        return _aplicar_divisao(pasta, eq, list(candidatas), aplicar, trabalhando, args, cota=cota)
+    print(tr("2) Outras IAs da metodologia com folga: nenhuma.", "2) The methodology's other AIs with room: none."))
+    # 3) Por último, o Claude (o pilar: sem leitura, considerado disponível; com leitura real, só abaixo do máximo).
+    mc = medidas.get("claude") or _cota_de("claude", pasta, real=real, porta=args.porta, contrato=c)
+    pct_c = _pct_alerta(mc)
+    if pct_c is None or mc.get("velha") or pct_c < maximo:
+        print(tr("3) O Claude faz com a própria equipe (nenhuma outra tem folga agora).",
+                 "3) Claude does it with its own team (no other AI has room now)."))
+        return _aplicar_divisao(pasta, eq, ["claude"], aplicar, trabalhando, args)
     # 4) Pausa até a cota voltar.
     volta = m.get("volta")
     print(tr(f"4) Pausar {eq} até a cota voltar ({_texto_volta(volta, m.get('janela'))}). Vigia: python bspa.py aguardar-cota --pasta . --equipe {eq}",

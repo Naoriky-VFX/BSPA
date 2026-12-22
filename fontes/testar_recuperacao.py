@@ -487,8 +487,10 @@ def teste_substituir():
     rc, out = rodar("substituir", "--pasta", pasta, "--equipe", "codex", "--sem-real", extra=env)
     print("--- substituir codex (guiado) ---\n" + out.rstrip())
     confere("codex: trocar de modelo não ajuda (vai direto ao passo 2)", "1) Trocar de modelo" in out and
-            "janela de 5 h é única" in out and "2) Trocar por outra IA" in out, out)
-    confere("codex: outra IA do mesmo nível com cota (antigravity 15%, não opencode)", "outra IA do mesmo nível com cota: antigravity" in out
+            "janela de 5 h é única" in out and "2) Passar para as outras IAs da metodologia" in out, out)
+    # 5.7.4 (P2): a parte vai para as OUTRAS IAs pela cota livre efetiva (o limite que acaba primeiro), nunca o Claude antes
+    confere("codex: passa para a outra IA com folga, pela cota livre efetiva (antigravity, não o Claude)",
+            "pela cota livre efetiva (o limite que acaba primeiro): antigravity (64% livre)" in out and "--para antigravity " in out
             and contrato(pasta)["versao"] == v, out)
     rc, out = rodar("substituir", "--pasta", pasta, "--equipe", "codex", "--sem-real", "--aplicar", extra=env)
     c = contrato(pasta)
@@ -512,8 +514,8 @@ def teste_substituir():
     p2 = projeto("G")
     env3 = exemplos(p2.parent / (p2.name + "-ex"), claude_pct=85, codex_pct=91, gemini_resto=0.15)
     rc, out = rodar("substituir", "--pasta", p2, "--equipe", "codex", "--sem-real", extra=env3)
-    confere("sem IA do mesmo nível com cota: passo 3, dividir", "2) Outra IA do mesmo nível com cota: nenhuma" in out and
-            "3) Dividir entre as que ficaram" in out and "Proposta" in out, out)
+    confere("nenhuma outra IA com folga: passo 3, o Claude (abaixo do máximo) faz por último", "2) Outras IAs da metodologia com folga: nenhuma" in out and
+            "3) O Claude faz com a própria equipe" in out and "--para claude " in out and "Proposta" in out, out)
     # Ninguém com cota: pausar até a volta.
     c2 = contrato(p2)
     del c2["areas"]["opencode"]

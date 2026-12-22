@@ -56,8 +56,8 @@ def t1_divisao_inicial():
     rc, out = rodar("risco", "--pasta", pasta, "--metodo", "08", "--peso", "medio", "--sem-real", env=env)
     g = fatias_da_saida(out)
     confere("Codex com pouca cota (86%): fatia menor e o motivo em palavras", g.get("Codex", 99) < f["Codex"]
-            and g["Codex"] < g["Antigravity"] and "Codex está com pouca cota (14% livre): fica com as partes menores e rápidas" in out, out[-500:])
-    confere("quem tem mais cota fica com as partes grandes", "Antigravity tem folga (90% livre): fica com as partes grandes" in out, out[-500:])
+            and g["Codex"] < g["Antigravity"] and "Codex está com pouca cota (14% livre na janela de 5 h): fica com as partes menores e rápidas" in out, out[-500:])
+    confere("quem tem mais cota fica com as partes grandes", "Antigravity tem folga (90% livre na semana): fica com as partes grandes" in out, out[-500:])
     env = cotas_env(pasta, claude=10, codex=10, gemini_resto=0.9, pedidos=10, erro_ms=3_600_000)
     rc, out = rodar("risco", "--pasta", pasta, "--metodo", "12", "--peso", "medio", "--sem-real", env=env)
     h = fatias_da_saida(out)

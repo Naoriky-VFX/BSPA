@@ -161,6 +161,17 @@ python bspa.py cotas --pasta .                                       # quota of 
 python bspa.py substituir --equipe codex --pasta .                   # who takes over when the quota runs out
 ```
 
+### New in 5.7.4: the limit that runs out first counts
+
+Fixes from the fourth audit (23/12).
+
+- **The split uses the limit that runs out first.** Each AI's free quota is the SMALLER of the 5-hour window and the week. An AI with little room in the week gets the smaller parts, and the text says so with the number ("little room in the week (19% free in the week)"). The week factor only counts if it was measured; without a measurement, the minimum rule and a safety margin apply.
+- **Free OpenCode respects the daily free-limit estimate.** What it cannot take goes to Claude, which leads and does with its own team what the others cannot take now.
+- **`substituir` hands the leaving AI's part to the methodology's OTHER AIs**, by effective free quota (the same rule). Claude only gets it last, if no other AI has room; the pause only comes if Claude has no quota either.
+- Texts translated (the weight shows as "weight medium" in English), NUCLEO pt/en updated and both PDFs (pt and en) regenerated with the current rules.
+
+Tested only on the computer (`python fontes/testar_574.py`, 16 behavior checks, all passed), with sample quotas (today's real ones copied as numbers) and the teams in the simulator; no AI was used.
+
 ### New in 5.7.3: the same rule everywhere
 
 Fixes from the third audit (23/12).

@@ -9,7 +9,7 @@
     {
       "name": "bspa",
       "description": "O Opus conversa com você, sugere a metodologia BSPA ideal e lidera o trabalho. / Opus talks with you, suggests the right BSPA methodology and leads the work.",
-      "version": "5.7.3",
+      "version": "5.7.4",
       "source": "./plugin/bspa",
       "author": { "name": "Evandro Tavares (Naoriky)" }
     }

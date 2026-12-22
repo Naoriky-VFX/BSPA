@@ -161,6 +161,17 @@ python bspa.py cotas --pasta .                                       # cota de c
 python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
 ```
 
+### Novo na 5.7.4: vale o limite que acaba primeiro
+
+Correções da quarta auditoria (23/12).
+
+- **A divisão usa o limite que acaba primeiro.** A cota livre de cada IA é a MENOR entre a janela de 5 h e a semana. Quem tem pouca folga na semana fica com as partes menores, e o texto diz isso com o número ("pouca folga na semana (19% livre na semana)"). O fator da semana só vale se for medido; sem medida, valem a regra do mínimo e uma margem de segurança.
+- **O OpenCode grátis respeita a estimativa do limite grátis diário.** O que ele não aguenta vai para o Claude, que lidera e faz com a própria equipe o que as outras não aguentam agora.
+- **`substituir` passa a parte de quem saiu para as OUTRAS IAs da metodologia**, pela cota livre efetiva (a mesma regra). O Claude só recebe por último, se nenhuma outra tiver folga; a pausa só vem se nem ele tiver cota.
+- Textos traduzidos (o peso aparece como "weight medium" em inglês), NUCLEO pt/en atualizado e os dois PDFs (pt e en) regerados com as regras atuais.
+
+Testado só no computador (`python fontes/testar_574.py`, 16 verificações de comportamento, todas passaram), com cotas de exemplo (as reais de hoje copiadas em números) e as equipes no simulador; nenhuma IA foi usada.
+
 ### Novo na 5.7.3: a mesma regra em todo lugar
 
 Correções da terceira auditoria (23/12).

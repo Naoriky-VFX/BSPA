@@ -140,6 +140,19 @@ Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request 
 
 Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
 
+## Local test of 5.7.4 · fourth audit: the limit that runs out first counts (no AI)
+
+Done on 23/12/2026 with `python fontes/testar_574.py`: **behavior** tests. No AI was used, no window opened, no notification. **16 checks, all passed.** Still passing: 573 21, 572 35, 571 43, split 24, prepare 50, presentation 34, risk 43, fable 48, fixes 40, community 29, suggestions 48 and recovery 81 (13 suites, 512 checks).
+
+| What was tested | Result |
+|---|---|
+| Today's real quotas in 12 (Antigravity with 19% free in the week): it gets the SMALLEST share, the text says "little room in the week (19% free in the week)", adding up to 100% | passed |
+| OpenCode limited by the daily free-limit estimate; Claude with the leader's part or more | passed |
+| Week factor: without a measurement it is 1.0 (minimum rule); measured, it counts | passed |
+| `substituir` with Codex at 100% in 08: Antigravity, which has room, gets the work, not Claude; with no other AI with room, Claude does it last | passed |
+| Effective free quota: the minimum up to 90%, with the week margin | passed |
+| `--en`: "weight medium"; NUCLEO pt/en updated; pt and en PDFs with the current rules | passed |
+
 ## Local test of 5.7.3 · third audit: the same rule everywhere (no AI)
 
 Done on 23/12/2026 with `python fontes/testar_573.py`: **behavior** tests. The session hook ran for real, with sample quotas. No AI was used, no window opened, no notification. **21 checks, all passed.** Still passing: 572 35, 571 43, split 24, preparar 50, presentation 34, risk 43, fable 48, fixes 40, community 29, suggestions 48 and recovery 81.
