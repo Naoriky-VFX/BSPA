@@ -161,6 +161,28 @@ python bspa.py cotas --pasta .                                       # quota of 
 python bspa.py substituir --equipe codex --pasta .                   # who takes over when the quota runs out
 ```
 
+### New in 5.7.5: cascade work handoff, coordinated by Opus
+
+The owner's decision (22/12) on the fifth audit.
+
+- **When an AI's quota really runs out** (a real reading at the max, or the task stopped on quota), Opus hands its part to ONE AI: the one with the most effective free quota among the methodology's others, by the limit that runs out first. Claude only gets it if no other AI has quota, because it has to stay free to lead.
+- **The level lock still holds day to day.** It opens by itself only when the quota really runs out; then even the basic AI (OpenCode) can receive. This is logged and the person is told.
+- **Cascade:** if the AI that received also runs out, its work (its own and the inherited) goes to the next AI with the most quota, down to the last one. If not even Claude has quota, the pause with automatic resume applies.
+- **Handoff package** (`.bspa/passagens/`), built by script from `.bspa/`:
+  - what is done, with files and commits;
+  - what is left, item by item;
+  - the decisions;
+  - the new area;
+  - the next steps;
+  - the A → B → C chain.
+
+  The contract is updated, and the receiving AI's task already carries the package: it only starts after it. `retomar` shows the handoffs.
+- **Quality:** a hard item that lands on a basic AI gets a Claude review at the end (in the plan), with a warning.
+- **The modes stay as they are:** in autonomous mode (A/AE) the kit applies and only tells. In guided mode (G/GE), chosen by the person, it shows the proposal and waits for the ok.
+- Texts that still came out only in Portuguese with `--en` are translated.
+
+Tested only on the computer (`python fontes/testar_575.py`, 26 behavior checks, all passed), with 4 AIs running out one by one in the simulator; no AI was used.
+
 ### New in 5.7.4: the limit that runs out first counts
 
 Fixes from the fourth audit (23/12).

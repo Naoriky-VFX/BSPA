@@ -161,6 +161,28 @@ python bspa.py cotas --pasta .                                       # cota de c
 python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
 ```
 
+### Novo na 5.7.5: passagem de trabalho em cascata, coordenada pelo Opus
+
+Decisão do dono (22/12) sobre a quinta auditoria.
+
+- **Quando a cota de uma IA acaba de verdade** (leitura real no máximo ou a tarefa parou por cota), o Opus passa a parte dela para UMA IA: a com mais cota livre efetiva entre as outras da metodologia, pelo limite que acaba primeiro. O Claude só recebe se nenhuma outra tiver cota, porque ele precisa ficar livre para liderar.
+- **A trava de nível continua no dia a dia.** Ela se abre sozinha só quando a cota acaba de verdade; aí até a IA básica (o OpenCode) pode receber. Isso fica no registro e a pessoa é avisada.
+- **Cascata:** se a IA que recebeu também ficar sem cota, o trabalho dela (o próprio e o herdado) vai para a próxima com mais cota, até a última. Se nem o Claude tiver cota, vale a pausa com retomada automática.
+- **Pacote de passagem** (`.bspa/passagens/`), montado por script a partir do `.bspa/`:
+  - o que já foi feito, com arquivos e commits;
+  - o que falta, item por item;
+  - as decisões;
+  - a área nova;
+  - os próximos passos;
+  - a cadeia A → B → C.
+
+  O contrato é atualizado, e a tarefa da IA que recebe já traz o pacote: ela só começa depois dele. O `retomar` mostra as passagens.
+- **Qualidade:** um item difícil que cai numa IA básica ganha revisão do Claude no final (no plano), com aviso.
+- **Os modos continuam como são:** no autônomo (A/AE), o kit aplica e só avisa. No guiado (G/GE), escolhido pela pessoa, ele mostra a proposta e espera o ok.
+- Textos que ainda saíam só em português com `--en` foram traduzidos.
+
+Testado só no computador (`python fontes/testar_575.py`, 26 verificações de comportamento, todas passaram), com 4 IAs zerando uma a uma no simulador; nenhuma IA foi usada.
+
 ### Novo na 5.7.4: vale o limite que acaba primeiro
 
 Correções da quarta auditoria (23/12).

@@ -77,7 +77,7 @@ def t2_substituir_entre_as_outras():
     env = cotas_env(pasta, claude=20, codex=100, gemini_resto=0.6)
     rc, out = rodar("substituir", "--pasta", pasta, "--equipe", "codex", "--sem-real", env=env)
     confere("Codex 100%: o Antigravity com folga recebe (não o Claude)", "antigravity" in out.lower()
-            and "antigravity (50% livre)" in out and "3) O Claude faz com a própria equipe" not in out, out[-1200:])
+            and "antigravity 50% livre" in out and "3) O Claude faz com a própria equipe" not in out, out[-1200:])
     pasta = projeto("08")
     (pasta / ".bspa" / "itens-codex.json").write_text(json.dumps({"equipe": "codex", "itens": itens}), encoding="utf-8")
     env = cotas_env(pasta, claude=20, codex=100, gemini_resto=0.05)

@@ -483,14 +483,16 @@ def teste_substituir():
     print("\n[8] Substituição nos 90% (modelo, outra IA, dividir, pausar)")
     pasta = projeto("G")
     env = exemplos(pasta.parent / (pasta.name + "-ex"), claude_pct=42, codex_pct=91, gemini_resto=0.85)
+    from testar_risco import banco_opencode     # 5.7.5: OpenCode com poucos pedidos livres (10%): o Antigravity tem mais
+    env["BSPA_OPENCODE_DB"] = banco_opencode(pasta.parent / (pasta.name + "-oc.db"), 200)
     v = contrato(pasta)["versao"]
     rc, out = rodar("substituir", "--pasta", pasta, "--equipe", "codex", "--sem-real", extra=env)
     print("--- substituir codex (guiado) ---\n" + out.rstrip())
     confere("codex: trocar de modelo não ajuda (vai direto ao passo 2)", "1) Trocar de modelo" in out and
-            "janela de 5 h é única" in out and "2) Passar para as outras IAs da metodologia" in out, out)
+            "janela de 5 h é única" in out and "2) O Opus indica: a parte de codex vai para antigravity" in out, out)
     # 5.7.4 (P2): a parte vai para as OUTRAS IAs pela cota livre efetiva (o limite que acaba primeiro), nunca o Claude antes
-    confere("codex: passa para a outra IA com folga, pela cota livre efetiva (antigravity, não o Claude)",
-            "pela cota livre efetiva (o limite que acaba primeiro): antigravity (64% livre)" in out and "--para antigravity " in out
+    confere("codex: passa para a IA com mais cota livre efetiva (antigravity, não o Claude)",
+            "antigravity 64% livre" in out and "--para antigravity " in out
             and contrato(pasta)["versao"] == v, out)
     rc, out = rodar("substituir", "--pasta", pasta, "--equipe", "codex", "--sem-real", "--aplicar", extra=env)
     c = contrato(pasta)
@@ -513,8 +515,9 @@ def teste_substituir():
     # Sem outra IA do mesmo nível com cota: dividir entre as que ficaram.
     p2 = projeto("G")
     env3 = exemplos(p2.parent / (p2.name + "-ex"), claude_pct=85, codex_pct=91, gemini_resto=0.15)
+    env3["BSPA_OPENCODE_DB"] = banco_opencode(p2.parent / (p2.name + "-oc.db"), 215)    # 5.7.5: OpenCode sem folga (4%)
     rc, out = rodar("substituir", "--pasta", p2, "--equipe", "codex", "--sem-real", extra=env3)
-    confere("nenhuma outra IA com folga: passo 3, o Claude (abaixo do máximo) faz por último", "2) Outras IAs da metodologia com folga: nenhuma" in out and
+    confere("nenhuma outra IA com folga: passo 3, o Claude (abaixo do máximo) faz por último", "2) Outras IAs da metodologia com cota: nenhuma" in out and
             "3) O Claude faz com a própria equipe" in out and "--para claude " in out and "Proposta" in out, out)
     # Ninguém com cota: pausar até a volta.
     c2 = contrato(p2)

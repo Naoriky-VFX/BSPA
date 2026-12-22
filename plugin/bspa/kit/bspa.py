@@ -170,7 +170,7 @@ def source(path):
         enc = "utf-16"
     elif b"\0" in start:
         raw.close()
-        raise ValueError("Arquivo binário ou sem codificação reconhecida. Use UTF-8.")
+        raise ValueError(tr("Arquivo binário ou sem codificação reconhecida. Use UTF-8.", "Binary file or unknown encoding. Use UTF-8."))
     else:
         enc = "utf-8-sig"
     return io.TextIOWrapper(raw, encoding=enc, errors="replace")
@@ -258,12 +258,15 @@ def summary(args):
     add(reversed(warnings))
     add(reversed(tail))
     code = args.codigo
-    tag = "não informado" if code is None else str(code) + (" (falha)" if code else " (saída zero)")
-    print(f"Linhas lidas: {count} | Exibidas: {len(selected)} | Código de origem: {tag}")
-    print(f"Indícios textuais de erro: {err} | Avisos: {warn} | Linhas com dado sensível escondido: {hidden}")
+    tag = tr("não informado", "not given") if code is None else str(code) + (tr(" (falha)", " (failure)") if code else tr(" (saída zero)", " (zero exit)"))
+    print(tr(f"Linhas lidas: {count} | Exibidas: {len(selected)} | Código de origem: {tag}",
+             f"Lines read: {count} | Shown: {len(selected)} | Source exit code: {tag}"))
+    print(tr(f"Indícios textuais de erro: {err} | Avisos: {warn} | Linhas com dado sensível escondido: {hidden}",
+             f"Text signs of error: {err} | Warnings: {warn} | Lines with hidden sensitive data: {hidden}"))
     for n, line in sorted(selected.items()):
         print(f"L{n} | {line}")
-    print("Recorte parcial. Verifique as linhas no original antes de concluir. Revise dados sensíveis.")
+    print(tr("Recorte parcial. Verifique as linhas no original antes de concluir. Revise dados sensíveis.",
+             "Partial excerpt. Check the lines in the original before concluding. Review sensitive data."))
     return 0 if code in (None, 0) else (code if 0 < code <= 255 else 1)
 
 
@@ -273,7 +276,7 @@ ATIVOS = re.compile(r"(?i)\b(?:participantes\s+ativos|agentes\s+ativos|ativos)\s
 def status(args):
     path = local_path(args.arquivo)
     if path.stat().st_size > 131072:
-        raise ValueError("Registro grande demais para revisão rápida. Preserve o original e separe os detalhes.")
+        raise ValueError(tr("Registro grande demais para revisão rápida. Preserve o original e separe os detalhes.", "Log too big for a quick review. Keep the original and split out the details."))
     with source(path) as src:
         data = src.read()
     n = len(data.split())
@@ -476,7 +479,7 @@ def connect(args):
     import os
     import time
     if args.barreira and not args.provar:
-        raise ValueError("--barreira faz parte da prova: use conectar --provar --barreira (gasta um pouco de cota).")
+        raise ValueError(tr("--barreira faz parte da prova: use conectar --provar --barreira (gasta um pouco de cota).", "--barreira is part of the proof: use conectar --provar --barreira (spends a little quota)."))
     quer = set(MULTI[args.metodo][0]) if args.metodo else {"Claude", "Codex", "Antigravity", "OpenCode"}
     if args.simulador:
         # Só para o teste local (fontes/testar_sugestoes.py): a barreira roda com o simulador, sem IA real.
@@ -541,10 +544,12 @@ def connect(args):
             print("Barreira sem: " + ", ".join(sem) + " (não encontrado; o Antigravity precisa do agy).")
         ok_total &= _provar_barreira({n for n in quer if achadas.get(n)}, args)
     if not args.provar:
-        print("Sem --provar: só conferi a instalação. A delegação real não foi testada.")
-    resultado = "completa" if ok_total and args.provar else "parcial"
-    alvo = args.metodo or "07 a 12"
-    print(f"Para o CHECKPOINT: conexão {alvo} {resultado}. Declare a metodologia completa só com a prova de cada IA da equipe.")
+        print(tr("Sem --provar: só conferi a instalação. A delegação real não foi testada.",
+                 "Without --provar: I only checked the install. Real delegation was not tested."))
+    resultado = tr("completa", "complete") if ok_total and args.provar else tr("parcial", "partial")
+    alvo = args.metodo or tr("07 a 12", "07 to 12")
+    print(tr(f"Para o CHECKPOINT: conexão {alvo} {resultado}. Declare a metodologia completa só com a prova de cada IA da equipe.",
+             f"For the CHECKPOINT: connection {alvo} {resultado}. Declare the methodology complete only with proof from each AI of the team."))
     return 0 if ok_total else 1
 
 
@@ -583,7 +588,8 @@ def _provar_subagentes(quer, claude, args):
         chamou = bool(re.search(r'"name":\s*"(Agent|Task)"', saida))
         ok = rc == 0 and chamou and "BSPA-SUB-OK" in saida
         ok_total &= ok
-        print(f"Claude Code: ajudante {'respondeu ✅' if ok else 'não foi chamado ❌' if not chamou else 'chamado, mas sem resposta ❌'}",
+        print(tr("Claude Code: ajudante ", "Claude Code: helper ") + (tr("respondeu ✅", "answered ✅") if ok else
+              tr("não foi chamado ❌", "was not called ❌") if not chamou else tr("chamado, mas sem resposta ❌", "called, but no answer ❌")),
               flush=True)
     fim = time.time() + args.tempo * 2
     while esperar and time.time() < fim:
@@ -592,14 +598,14 @@ def _provar_subagentes(quer, claude, args):
                 r = json.loads(arq.read_text(encoding="utf-8"))
                 ok = r["codigo"] == 0 and r["ajudantes"] >= 1 and "BSPA-SUB-OK" in r["fala"]
                 ok_total &= ok
-                motivo = "respondeu ✅" if ok else "não foi chamado ❌" if not r["ajudantes"] else "chamado, mas sem resposta ❌"
-                print(f"{nome}: ajudante {motivo}", flush=True)
+                motivo = tr("respondeu ✅", "answered ✅") if ok else tr("não foi chamado ❌", "was not called ❌") if not r["ajudantes"]                     else tr("chamado, mas sem resposta ❌", "called, but no answer ❌")
+                print(f"{nome}: " + tr("ajudante ", "helper ") + motivo, flush=True)
                 arq.unlink(missing_ok=True)
                 del esperar[nome]
         time.sleep(2)
     for nome in esperar:
         ok_total = False
-        print(f"{nome}: sem resultado no tempo ❌ (confira a janela)")
+        print(tr(f"{nome}: sem resultado no tempo ❌ (confira a janela)", f"{nome}: no result in time ❌ (check the window)"))
     return ok_total
 
 
@@ -877,7 +883,7 @@ def team_run(args):
     Com .bspa/contrato.json na pasta: trava de escrita fora da área. Sempre: registro, vigia de silêncio e teto."""
     pasta = Path(args.pasta).resolve()
     if not pasta.is_dir():
-        raise ValueError(f"pasta não encontrada: {pasta}")
+        raise ValueError(tr(f"pasta não encontrada: {pasta}", f"folder not found: {pasta}"))
     bloqueio = _fable_bloqueio(pasta, args)      # 23/12 (5.3.0): Fable coordenando ou orientação ainda não lida
     if bloqueio:
         print(bloqueio)
@@ -900,7 +906,8 @@ def team_run(args):
                 cmd += [opcao]
         if not _abrir_terminal(cmd, pasta):  # 23/12 (A1): janela nova também no Mac/Linux (Windows igual)
             return 1
-        print(f"Equipe {args.ia} aberta numa janela nova, trabalhando em {pasta}.")
+        print(tr(f"Equipe {args.ia} aberta numa janela nova, trabalhando em {pasta}.",
+                 f"Team {args.ia} opened in a new window, working in {pasta}."))
         return 0
     criados = []      # 23/12 (A5): anexos temporários que esta rodada criou (o .bspa-tarefa-agy.md)
     try:
@@ -1429,10 +1436,10 @@ def _ler_contrato(pasta):
     try:
         dados = json.loads(arq.read_text(encoding="utf-8-sig"))
     except ValueError as exc:
-        raise ValueError(f"{arq}: JSON inválido ({exc}).") from exc
+        raise ValueError(tr(f"{arq}: JSON inválido ({exc}).", f"{arq}: invalid JSON ({exc}).")) from exc
     areas = dados.get("areas")
     if not isinstance(areas, dict) or not all(isinstance(v, list) for v in areas.values()):
-        raise ValueError(f"{arq}: 'areas' precisa ser {{\"equipe\": [\"pasta/\", ...]}}.")
+        raise ValueError(tr(f"{arq}: 'areas' precisa ser {{\"equipe\": [\"pasta/\", ...]}}.", f"{arq}: 'areas' must be {{\"team\": [\"folder/\", ...]}}."))
     dados.setdefault("contratos", "contratos/")
     dados.setdefault("teto_min", {})
     dados.setdefault("teto_cota", {})
@@ -1756,7 +1763,7 @@ def return_run(args):
     (.bspa/devolucoes/<tarefa>.md) e no registro. Quando a equipe reabre a tarefa, recebe só esse motivo."""
     pasta = Path(args.pasta).resolve()
     if not pasta.is_dir():
-        raise ValueError(f"pasta não encontrada: {pasta}")
+        raise ValueError(tr(f"pasta não encontrada: {pasta}", f"folder not found: {pasta}"))
     equipe = (args.equipe or "").strip().lower()
     if equipe not in EQUIPES_CONTRATO or equipe == "claude":
         raise ValueError(tr("devolver precisa de --equipe codex, antigravity ou opencode.",
@@ -2022,7 +2029,7 @@ def _sobrepoe(a, b):
 def contract_run(args):
     pasta = Path(args.pasta).resolve()
     if not pasta.is_dir():
-        raise ValueError(f"pasta não encontrada: {pasta}")
+        raise ValueError(tr(f"pasta não encontrada: {pasta}", f"folder not found: {pasta}"))
     if args.oque == "criar":
         arq = _arquivo_contrato(pasta)
         if arq.exists() and not args.forcar:
@@ -2681,11 +2688,18 @@ def _ler_itens(pasta, ia):
         arquivos = it.get("arquivos") or it.get("files") or []
         if isinstance(arquivos, str):
             arquivos = [arquivos]
-        itens.append({"n": it.get("n", i), "texto": str(it.get("texto") or it.get("text") or ""),
+        texto_it = str(it.get("texto") or it.get("text") or "")
+        novo = {"n": it.get("n", i), "texto": texto_it,
                       "estado": _estado_item(it.get("estado") or it.get("status")),
                       "arquivos": [str(a).replace("\\", "/").lstrip("./") if not str(a).startswith("../") else str(a)
-                                   for a in arquivos if a]})
+                                   for a in arquivos if a]}
+        if it.get("dificil") or it.get("difficult") or _ITEM_DIFICIL.search(texto_it):
+            novo["dificil"] = True       # 5.7.5: tarefa difícil (ganha revisão do Claude se cair numa IA básica)
+        itens.append(novo)
     return {"tarefa_id": dados.get("tarefa_id") if isinstance(dados, dict) else None, "itens": itens}
+
+
+_ITEM_DIFICIL = re.compile(r"[\[(](dif[ií]cil|hard)[\])]", re.I)
 
 
 def _itens_da_tarefa(tarefa):
@@ -3161,6 +3175,11 @@ def resume_run(args):
     if alertas_txt:
         print(tr("Alertas de cota (últimas 6 h): ", "Quota alerts (last 6 h): ") + ", ".join(alertas_txt) +
               tr(". Veja: python bspa.py cotas --pasta .", ". See: python bspa.py cotas --pasta ."))
+    passagens = _ler_passagens(pasta)
+    if passagens:      # 5.7.5: a cadeia de passagens por cota, para o Opus acompanhar quem está com o quê
+        print(tr("Passagens por cota (o Opus decidiu; cada uma com pacote): ", "Quota handoffs (Opus decided; each with a package): ")
+              + "; ".join(f"{' -> '.join(p.get('cadeia') or [p.get('de'), p.get('para')])} (v{p.get('versao')}, {p.get('pacote')})"
+                          for p in passagens[-4:]))
     if not tarefas:
         print(tr("Nenhuma tarefa no registro (.bspa/registro.jsonl).", "No task in the log (.bspa/registro.jsonl)."))
         return 0
@@ -3293,6 +3312,124 @@ def _grupos_pendentes(itens):
     return list(grupos.values())
 
 
+# ---- passagem em cascata (5.7.5): o Opus decide, monta o pacote e avisa ---------------------------------------------
+def _arq_passagens(pasta):
+    return Path(pasta) / PASTA_BSPA / "passagens.json"
+
+
+def _ler_passagens(pasta):
+    import json
+    try:
+        d = json.loads(_arq_passagens(pasta).read_text(encoding="utf-8"))
+        return d if isinstance(d, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _cadeia_ate(pasta, ia):
+    """A cadeia de passagens que chegou até a IA (A -> B -> ia), pelo .bspa/passagens.json."""
+    ps = _ler_passagens(pasta)
+    cadeia, atual = [ia], ia
+    while True:
+        ant = next((p["de"] for p in reversed(ps) if p.get("para") == atual and p.get("de") not in cadeia), None)
+        if not ant:
+            return cadeia
+        cadeia.insert(0, ant)
+        atual = ant
+
+
+def _herdados_pendentes(pasta, ia, dados, tarefas):
+    """Itens que a IA herdou numa passagem e ainda não fez (a tarefa herdada não terminou e não está no itens dela)."""
+    tid_atual = str((dados or {}).get("tarefa_id"))
+    textos = {it["texto"] for it in (dados or {}).get("itens") or []}
+    feitas = {str(t.get("tarefa_id")) for t in tarefas if t.get("estado") == "feita"}
+    saida = []
+    for p in _ler_passagens(pasta):
+        if p.get("para") != ia or str(p.get("tarefa_id")) in (tid_atual, *feitas):
+            continue
+        for it in p.get("itens") or []:
+            if it.get("estado") != "feito" and it["texto"] not in textos and it["texto"] not in {o["texto"] for o in saida}:
+                saida.append(dict(it, herdado_de=p.get("de")))
+    return saida
+
+
+def _commits_de(pasta, arquivos, n=8):
+    """Últimos commits que mexeram nos arquivos (git, sem janela); [] sem git."""
+    import subprocess
+    alvos = [a for a in arquivos if a and not str(a).startswith("!")]
+    if not alvos or not (Path(pasta) / ".git").exists():
+        return []
+    try:
+        r = subprocess.run(["git", "-C", str(pasta), "log", f"-n{n}", "--format=%h %ad %s", "--date=short", "--", *alvos],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
+                           stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return [l for l in r.stdout.splitlines() if l.strip()][:n]
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
+def _pacote_passagem(pasta, c, de, para, versao, motivo, cadeia, feitos, falta, arquivos, tid, revisao):
+    """Monta o PACOTE DE PASSAGEM (por script, a partir do .bspa/): feito (com arquivos e commits), o que falta item
+    por item, decisões, área nova, próximos passos e a cadeia. Grava em .bspa/passagens/ e devolve (caminho, texto)."""
+    nome = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity", "opencode": "OpenCode"}
+    t = [tr(f"# PACOTE DE PASSAGEM: {nome.get(de, de)} -> {nome.get(para, para)} (contrato v{versao})",
+            f"# HANDOFF PACKAGE: {nome.get(de, de)} -> {nome.get(para, para)} (contract v{versao})"), "",
+         tr(f"O líder (Opus) decidiu: {nome.get(para, para)}, você vai assumir esta parte do {nome.get(de, de)} porque "
+            f"ele ficou sem cota ({motivo}). Leia este pacote inteiro antes de começar.",
+            f"The leader (Opus) decided: {nome.get(para, para)}, you take over this part of {nome.get(de, de)} because "
+            f"it ran out of quota ({motivo}). Read this whole package before you start."), "",
+         tr("## Cadeia da passagem", "## Handoff chain"), "- " + " -> ".join(nome.get(x, x) for x in cadeia), "",
+         tr("## O que já foi feito", "## What is already done")]
+    t += [f"- {it['texto']} [{', '.join(it['arquivos']) or '-'}]" for it in feitos] or [tr("- (nada marcado como feito)", "- (nothing marked done)")]
+    commits = _commits_de(pasta, arquivos)
+    if commits:
+        t += ["", tr("Commits nos arquivos desta parte:", "Commits on this part's files:")] + [f"- {x}" for x in commits]
+    t += ["", tr("## O que falta, item por item", "## What is left, item by item")]
+    for it in falta:
+        extra = tr(" (PELA METADE: teste antes de continuar)", " (HALF-DONE: test before going on)") if it["estado"] == "metade" else ""
+        origem = tr(f" (herdado de {nome.get(it['herdado_de'], it['herdado_de'])})", f" (inherited from {nome.get(it['herdado_de'], it['herdado_de'])})") \
+            if it.get("herdado_de") else ""
+        t.append(f"- {it['texto']}{extra}{origem} [{', '.join(it['arquivos']) or '-'}]")
+    if not falta:
+        t.append(tr("- terminar a parte da área abaixo", "- finish the area part below"))
+    decis = []
+    lider = Path(pasta) / PASTA_BSPA / "lider.md"
+    if lider.exists():
+        m = re.search(r"^## Decisões[^\n]*\n(.*?)(?=^## |^Atualizado em:|\Z)", lider.read_text(encoding="utf-8"), re.S | re.M)
+        decis = [l.strip() for l in (m.group(1) if m else "").splitlines() if l.strip().startswith("-")][-6:]
+    decis += [f"- v{h.get('versao')}: {h.get('mudou')}" for h in (c.get("historico") or [])[-4:]]
+    t += ["", tr("## Decisões tomadas", "## Decisions made")] + (decis or [tr("- (nenhuma registrada)", "- (none recorded)")])
+    t += ["", tr("## Área e arquivos que passam a ser seus", "## Area and files that are now yours")]
+    t += [f"- {a}" for a in arquivos] or ["-"]
+    t += ["", tr("## Próximos passos", "## Next steps"),
+          tr(f"- Comece só depois de ler este pacote; mexa só na sua área (contrato v{versao}).",
+             f"- Start only after reading this package; touch only your area (contract v{versao})."),
+          tr("- O que estava pela metade: teste o que já existe antes de continuar.",
+             "- Anything half-done: test what exists before going on."),
+          tr(f"- Faça os itens na ordem e marque cada um em .bspa/itens-{para}.json.",
+             f"- Do the items in order and mark each one in .bspa/itens-{para}.json."),
+          tr(f"- Tarefa: {tid}. Se a sua cota também acabar, o Opus passa tudo (o seu e o herdado) para a próxima IA com cota.",
+             f"- Task: {tid}. If your quota also runs out, Opus hands everything (yours and the inherited) to the next AI with quota.")]
+    if revisao:
+        t.append(tr("- Itens difíceis numa IA básica: o Claude revisa no final (item de revisão no plano).",
+                    "- Hard items on a basic AI: Claude reviews at the end (review item in the plan)."))
+    pasta_p = Path(pasta) / PASTA_BSPA / "passagens"
+    pasta_p.mkdir(parents=True, exist_ok=True)
+    arq = pasta_p / f"pacote-v{versao}-{de}-para-{para}.md"
+    texto = "\n".join(t) + "\n"
+    _gravar_atomico(arq, texto)
+    return arq, texto
+
+
+def _registrar_passagem(pasta, registro):
+    import json
+    ps = _ler_passagens(pasta)
+    ps.append(registro)
+    arq = _arq_passagens(pasta)
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    _gravar_atomico(arq, json.dumps(ps, ensure_ascii=False, indent=2) + "\n")
+
+
 def split_run(args):
     import json
     pasta = Path(args.pasta).resolve()
@@ -3352,6 +3489,13 @@ def split_run(args):
     peso = {eq: (100.0 - usada.get(eq, 0.0)) / 100.0 for eq in para}
     dados = _ler_itens(pasta, de)
     itens = dados["itens"] if dados else None
+    # 5.7.5 (cascata): o trabalho de quem sai é o próprio + o que ele herdou numa passagem e ainda não fez.
+    herdados = _herdados_pendentes(pasta, de, dados, tarefas)
+    if herdados:
+        itens = (itens or []) + herdados
+        print(tr(f"{de} também tinha trabalho herdado ({len(herdados)} item(ns) de {', '.join(sorted({h['herdado_de'] for h in herdados}))}): vai junto.",
+                 f"{de} also had inherited work ({len(herdados)} item(s) from {', '.join(sorted({h['herdado_de'] for h in herdados}))}): it goes along."))
+    feitos_de = [it for it in (dados or {}).get("itens") or [] if it["estado"] == "feito"]
     conflitos = []
     pendentes = [it for it in (itens or []) if it["estado"] != "feito"]
     if itens and not pendentes:
@@ -3451,21 +3595,55 @@ def split_run(args):
     print()
     print(tr(f"Aplicado: contrato v{versao}. Tarefas prontas em .bspa/tarefas/:", f"Applied: contract v{versao}. Tasks ready in .bspa/tarefas/:"))
     base_id = (t or {}).get("tarefa_id") or "divisao"
+    niveis = dict(NIVEL_PADRAO)
+    niveis.update(c.get("nivel") or {})
+    cadeia_de = _cadeia_ate(pasta, de)
     for eq in para:
         if not destino[eq]:
             continue
-        linhas_t = [tr(f"Continuação da parte de {de} (a cota acabou). Contrato v{versao}. Faça só estes itens, nesta ordem:",
-                       f"Continuation of {de}'s part (its quota ran out). Contract v{versao}. Do only these items, in this order:")]
-        n = 0
-        for g in destino[eq]:
-            for it in (g["itens"] or [{"texto": tr("terminar a parte da área ", "finish the area part ") + ", ".join(g["arquivos"]),
-                                         "estado": "metade" if g["metade"] else "nao", "arquivos": g["arquivos"]}]):
-                n += 1
-                aviso = tr(" (ESTAVA PELA METADE: teste o que já existe antes de continuar)",
-                           " (WAS HALF-DONE: test what exists before going on)") if it["estado"] == "metade" else ""
-                linhas_t.append(f"{n}. {it['texto']}{aviso} [{', '.join(it['arquivos']) or '-'}]")
+        itens_eq = [it for g in destino[eq] for it in (g["itens"] or [{"texto": tr("terminar a parte da área ", "finish the area part ")
+                    + ", ".join(g["arquivos"]), "estado": "metade" if g["metade"] else "nao", "arquivos": g["arquivos"]}])]
+        arquivos_eq = [a for g in destino[eq] for a in g["arquivos"]]
+        # 5.7.5 (qualidade): item difícil numa IA básica ganha revisão do Claude no final.
+        revisao = eq != "claude" and niveis.get(eq) == "basico" and any(it.get("dificil") for it in itens_eq)
+        tid_eq = f"{base_id}-{eq}"
+        arq_p, pacote = _pacote_passagem(pasta, c, de, eq, versao, motivo, cadeia_de + [eq], feitos_de, itens_eq,
+                                         arquivos_eq, tid_eq, revisao)
+        linhas_t = [tr(f"Continuação da parte de {de} (a cota acabou). Contrato v{versao}. O pacote de passagem está no fim "
+                       f"desta tarefa ({arq_p.relative_to(pasta).as_posix()}): leia antes de começar. Faça só estes itens, nesta ordem:",
+                       f"Continuation of {de}'s part (its quota ran out). Contract v{versao}. The handoff package is at the end "
+                       f"of this task ({arq_p.relative_to(pasta).as_posix()}): read it before you start. Do only these items, in this order:")]
+        for n, it in enumerate(itens_eq, 1):
+            aviso = tr(" (ESTAVA PELA METADE: teste o que já existe antes de continuar)",
+                       " (WAS HALF-DONE: test what exists before going on)") if it["estado"] == "metade" else ""
+            marca = "" if not it.get("dificil") or _ITEM_DIFICIL.search(it["texto"]) else tr(" [difícil]", " [hard]")
+            linhas_t.append(f"{n}. {it['texto']}{marca}{aviso} [{', '.join(it['arquivos']) or '-'}]")
+        linhas_t += ["", "---", "", pacote]
         arq = pasta_t / f"divisao-v{versao}-{eq}.md"
         arq.write_text("\n".join(linhas_t) + "\n", encoding="utf-8")
+        _registrar_passagem(pasta, {"hora": _hora(), "de": de, "para": eq, "versao": versao, "motivo": motivo,
+                                    "tarefa_id": tid_eq, "cadeia": cadeia_de + [eq], "pacote": arq_p.relative_to(pasta).as_posix(),
+                                    "itens": [{k: v for k, v in it.items() if k != "herdado_de"} for it in itens_eq],
+                                    "arquivos": arquivos_eq})
+        _registrar(pasta, equipe="claude", ia="Claude", evento="passagem", de=de, para=eq, contrato_versao=versao,
+                   cadeia=" -> ".join(cadeia_de + [eq]), pacote=arq_p.relative_to(pasta).as_posix(), tarefa_id=tid_eq)
+        print(tr(f"  Pacote de passagem para {eq}: {arq_p.relative_to(pasta).as_posix()} (cadeia: {' -> '.join(cadeia_de + [eq])})",
+                 f"  Handoff package for {eq}: {arq_p.relative_to(pasta).as_posix()} (chain: {' -> '.join(cadeia_de + [eq])})"))
+        if revisao:
+            difs = [it["texto"] for it in itens_eq if it.get("dificil")]
+            rev = pasta_t / f"revisao-v{versao}-claude.md"
+            rev.write_text(tr(f"Revisão do Claude (5.7.5): {eq} é de nível básico e recebeu itens difíceis de {de}. "
+                              f"Quando {eq} terminar, revise:\n", f"Claude review (5.7.5): {eq} is basic level and got hard items "
+                              f"from {de}. When {eq} finishes, review:\n") + "\n".join(f"- {x}" for x in difs) + "\n", encoding="utf-8")
+            lid = pasta / PASTA_BSPA / "lider.md"
+            texto_l = lid.read_text(encoding="utf-8") if lid.exists() else _modelo_lider()
+            lid.write_text(_secao(texto_l, "Plano", acrescentar=tr(f"- REVISÃO do Claude no final: itens difíceis feitos por {eq} "
+                                                                   f"({rev.relative_to(pasta).as_posix()})",
+                                                                   f"- Claude REVIEW at the end: hard items done by {eq} "
+                                                                   f"({rev.relative_to(pasta).as_posix()})")), encoding="utf-8")
+            _registrar(pasta, equipe="claude", ia="Claude", evento="revisao_claude", de=de, para=eq, itens=difs[:10])
+            print(tr(f"  ⚠ Itens difíceis foram para {eq} (nível básico): o Claude revisa no final ({rev.relative_to(pasta).as_posix()}).",
+                     f"  ⚠ Hard items went to {eq} (basic level): Claude reviews at the end ({rev.relative_to(pasta).as_posix()})."))
         if eq == "claude":
             print(tr(f"  claude (o líder faz): {arq.relative_to(pasta).as_posix()}", f"  claude (the leader does it): {arq.relative_to(pasta).as_posix()}"))
         else:
@@ -3581,7 +3759,7 @@ def _texto_volta(volta, janela):
 def leader_run(args):
     pasta = Path(args.pasta).resolve()
     if not pasta.is_dir():
-        raise ValueError(f"pasta não encontrada: {pasta}")
+        raise ValueError(tr(f"pasta não encontrada: {pasta}", f"folder not found: {pasta}"))
     contrato = _ler_contrato(pasta)
     if args.oque == "atualizar":
         arq = _lider_atualizar(pasta, contrato, args.nota, args.proximo, getattr(args, "plano", None))
@@ -3592,7 +3770,7 @@ def leader_run(args):
         return _lider_cota(pasta, contrato, args)
     if args.oque == "interino":
         return _lider_interino(pasta, contrato, args)
-    raise ValueError("lider: use atualizar, cota ou interino")
+    raise ValueError(tr("lider: use atualizar, cota ou interino", "lider: use atualizar, cota or interino"))
 
 
 def _lider_cota(pasta, contrato, args):
@@ -4140,7 +4318,7 @@ def _fable_abrir(pasta, contrato, cfg, motivo, args):
 def fable_run(args):
     pasta = Path(args.pasta).resolve()
     if not pasta.is_dir():
-        raise ValueError(f"pasta não encontrada: {pasta}")
+        raise ValueError(tr(f"pasta não encontrada: {pasta}", f"folder not found: {pasta}"))
     if args.oque == "alertar":
         if not (args.motivo or "").strip():
             raise ValueError(tr("fable alertar precisa de --motivo \"o que travou\" (e, se houver, --tentativas \"o que já tentou\").",
@@ -6685,14 +6863,16 @@ def substitute_run(args):
                if ias_metodo is None or ia in ias_metodo or ia == eq}
     m = medidas[eq]
     print(tr(f"BSPA · substituir {eq} (cota {m['pct'] if m['pct'] is not None else '?'}%; modo {modo}: "
-             f"{'autônomo, aplico e aviso' if autonomo else 'guiado, só proponho'})",
+             f"{'autônomo, o Opus decide, aplica e avisa' if autonomo else 'guiado, só proponho'})",
              f"BSPA · replace {eq} (quota {m['pct'] if m['pct'] is not None else '?'}%; mode {modo}: "
-             f"{'autonomous, I apply and tell' if autonomo else 'guided, I only propose'})"))
+             f"{'autonomous, Opus decides, applies and tells' if autonomo else 'guided, I only propose'})"))
     tarefas, _, _ = _analisar(pasta)
     trabalhando = any(t["equipe"] == eq and t["estado"] == "andamento" for t in tarefas)
     # 5.7.1: confere a cota ANTES de agir e nunca passa trabalho sem motivo.
     ultima = next((t for t in reversed(tarefas) if t["equipe"] == eq), None)
-    pendentes = [it for it in ((_ler_itens(pasta, eq) or {}).get("itens") or []) if it["estado"] != "feito"]
+    dados_eq = _ler_itens(pasta, eq)
+    pendentes = [it for it in ((dados_eq or {}).get("itens") or []) if it["estado"] != "feito"] + \
+        _herdados_pendentes(pasta, eq, dados_eq, tarefas)          # 5.7.5: o herdado também conta
     if ultima and ultima["estado"] == "feita" and not pendentes and not args.forcar:
         print(tr(f"A última tarefa de {eq} está FEITA e não há item pendente: nada a substituir. Nada mudou.",
                  f"{eq}'s last task is DONE and nothing is pending: nothing to replace. Nothing changed."))
@@ -6723,33 +6903,59 @@ def substitute_run(args):
         print(tr(f"Aplicado (contrato v{v}): relance a mesma tarefa de {eq}; o 'equipe' já usa o modelo {novo}.",
                  f"Applied (contract v{v}): relaunch {eq}'s task; 'equipe' already uses model {novo}."))
         return 0
-    # 2) 5.7.4 (P2): a parte de quem saiu vai para as OUTRAS IAs da metodologia, pela cota livre efetiva (o limite que
-    #    acaba primeiro, 5 h ou semana, com margem). O Claude é o líder: só recebe por último, se nenhuma outra tiver folga.
+    # 2) 5.7.5 (cascata, regra do dono): a trava de nível vale no dia a dia, mas se abre SOZINHA quando a cota acaba
+    #    de verdade (leitura real no máximo ou a tarefa parou por cota). Quem recebe é UMA IA: a com MAIS cota livre
+    #    efetiva (regra do mínimo) entre as outras da metodologia, inclusive a básica. O Claude só por último.
+    liberada = parou_por_cota or (pct_eq is not None and not m.get("velha") and pct_eq >= maximo)
     nivel_eq = _ORDEM_NIVEL.get(niveis.get(eq, "alto"), 2)
-    candidatas = {}
+    candidatas, travadas = {}, []
     for ia, md in medidas.items():
-        if ia in (eq, "claude") or _ORDEM_NIVEL.get(niveis.get(ia, "alto"), 2) < nivel_eq or _motivo_fora(ia, md):
+        if ia in (eq, "claude") or _motivo_fora(ia, md):
             continue
         livre = _livre_efetivo(ia, md)
         if livre is None or livre < LIVRE_MIN_RECEBER:
             continue                     # sem leitura atual ou sem folga: não recebe (cautela)
+        if not liberada and _ORDEM_NIVEL.get(niveis.get(ia, "alto"), 2) < nivel_eq:
+            travadas.append(ia)          # trava de nível: IA básica não pega trabalho de outra à toa
+            continue
         candidatas[ia] = livre
+    if travadas:
+        print(tr(f"Trava de nível: {', '.join(travadas)} não pega o trabalho de {eq} (a cota de {eq} não acabou de verdade).",
+                 f"Level lock: {', '.join(travadas)} does not take {eq}'s work ({eq}'s quota has not really run out)."))
     if candidatas:
-        txt = ", ".join(f"{ia} ({v:.0f}% livre)" for ia, v in sorted(candidatas.items(), key=lambda kv: -kv[1]))
-        print(tr(f"2) Passar para as outras IAs da metodologia, pela cota livre efetiva (o limite que acaba primeiro): {txt}. "
-                 "Elas recebem só o que falta (itens, foto e área).",
-                 f"2) Hand over to the methodology's other AIs, by effective free quota (the limit that runs out first): {txt}. "
-                 "They get only what is left (items, snapshot and area)."))
-        cota = ",".join(f"{ia}={max(0.0, 100.0 - v):g}" for ia, v in candidatas.items())
-        return _aplicar_divisao(pasta, eq, list(candidatas), aplicar, trabalhando, args, cota=cota)
-    print(tr("2) Outras IAs da metodologia com folga: nenhuma.", "2) The methodology's other AIs with room: none."))
+        lista = ", ".join(tr(f"{ia} {v:.0f}% livre", f"{ia} {v:.0f}% free") for ia, v in sorted(candidatas.items(), key=lambda kv: -kv[1]))
+        escolhida = max(candidatas, key=lambda k: candidatas[k])
+        abaixo = _ORDEM_NIVEL.get(niveis.get(escolhida, "alto"), 2) < nivel_eq
+        print(tr(f"2) O Opus indica: a parte de {eq} vai para {escolhida}, a IA com mais cota livre efetiva entre as outras "
+                 f"(o limite que acaba primeiro: {lista}). {escolhida} recebe um pacote de passagem e só começa depois dele.",
+                 f"2) Opus picks: {eq}'s part goes to {escolhida}, the AI with the most effective free quota among the others "
+                 f"(the limit that runs out first: {lista}). {escolhida} gets a handoff package and only starts after it."))
+        if abaixo and aplicar:
+            print(tr(f"Trava de nível liberada sozinha: a cota de {eq} acabou de verdade, então {escolhida} "
+                     f"({niveis.get(escolhida)}) pode receber. Registrado.",
+                     f"Level lock opened by itself: {eq}'s quota really ran out, so {escolhida} "
+                     f"({niveis.get(escolhida)}) may receive. Logged."))
+            _registrar(pasta, equipe="claude", ia="Claude", evento="trava_nivel_liberada", de=eq, para=escolhida,
+                       detalhe=tr(f"cota de {eq} acabou ({pct_eq if pct_eq is not None else 'parou por cota'}%)",
+                                  f"{eq}'s quota ran out ({pct_eq if pct_eq is not None else 'stopped on quota'}%)"))
+        elif abaixo:
+            print(tr(f"A trava de nível se abre quando aplicar: a cota de {eq} acabou de verdade, então {escolhida} "
+                     f"({niveis.get(escolhida)}) pode receber.",
+                     f"The level lock opens when applied: {eq}'s quota really ran out, so {escolhida} "
+                     f"({niveis.get(escolhida)}) may receive."))
+        rc = _aplicar_divisao(pasta, eq, [escolhida], aplicar, trabalhando, args)
+        _aviso_passagem(pasta, eq, escolhida)
+        return rc
+    print(tr("2) Outras IAs da metodologia com cota: nenhuma.", "2) The methodology's other AIs with quota: none."))
     # 3) Por último, o Claude (o pilar: sem leitura, considerado disponível; com leitura real, só abaixo do máximo).
     mc = medidas.get("claude") or _cota_de("claude", pasta, real=real, porta=args.porta, contrato=c)
     pct_c = _pct_alerta(mc)
     if pct_c is None or mc.get("velha") or pct_c < maximo:
-        print(tr("3) O Claude faz com a própria equipe (nenhuma outra tem folga agora).",
-                 "3) Claude does it with its own team (no other AI has room now)."))
-        return _aplicar_divisao(pasta, eq, ["claude"], aplicar, trabalhando, args)
+        print(tr("3) O Claude faz com a própria equipe (nenhuma outra tem cota agora).",
+                 "3) Claude does it with its own team (no other AI has quota now)."))
+        rc = _aplicar_divisao(pasta, eq, ["claude"], aplicar, trabalhando, args)
+        _aviso_passagem(pasta, eq, "claude")
+        return rc
     # 4) Pausa até a cota voltar.
     volta = m.get("volta")
     print(tr(f"4) Pausar {eq} até a cota voltar ({_texto_volta(volta, m.get('janela'))}). Vigia: python bspa.py aguardar-cota --pasta . --equipe {eq}",
@@ -6765,6 +6971,24 @@ def substitute_run(args):
             print(tr(f"Vigia de volta de {eq} ligado (PID {pid}): relança sozinho quando a cota renovar (autônomo) ou avisa (guiado).",
                      f"{eq}'s return watcher on (PID {pid}): relaunches by itself when the quota renews (autonomous) or notifies (guided)."))
     return 0
+
+
+def _aviso_passagem(pasta, de, para):
+    """5.7.5: AVISO informativo à pessoa (sem pergunta, sem esperar resposta), também em .bspa/avisos.jsonl."""
+    import json
+    nome = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity", "opencode": "OpenCode"}
+    if not any(p.get("de") == de and p.get("para") == para for p in _ler_passagens(pasta)[-3:]):
+        return
+    texto = tr(f"{nome.get(de, de)} sem cota: o Opus passou a parte dele para o {nome.get(para, para)}, com pacote de passagem.",
+               f"{nome.get(de, de)} out of quota: Opus handed its part to {nome.get(para, para)}, with a handoff package.")
+    print("ℹ " + texto + tr(" (Só aviso: nada a responder.)", " (Just a notice: nothing to answer.)"))
+    arq = Path(pasta) / PASTA_BSPA / "avisos.jsonl"
+    try:
+        with open(arq, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"hora": _hora(), "de": de, "para": para, "texto": texto},
+                               ensure_ascii=False) + "\n")
+    except OSError:
+        pass
 
 
 def _aplicar_divisao(pasta, de, para, aplicar, trabalhando, args, cota=None):

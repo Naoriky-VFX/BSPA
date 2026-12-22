@@ -136,6 +136,21 @@ Os dois testes começaram do jeito que qualquer pessoa usa o plugin: `/bspa:bspa
 
 Limites: os dois testes são o mesmo tipo de projeto (site leve), feitos pelo autor, uma vez cada. O gasto de cota não foi medido com precisão nestes dois testes.
 
+## Teste local da 5.7.5 · passagem em cascata coordenada pelo Opus (sem IA)
+
+Feito em 23/12/2026 com `python fontes/testar_575.py`: testes de **comportamento**. Nenhuma IA foi usada, nenhuma janela abriu, nenhuma notificação. **26 verificações, todas passaram.** Continuaram passando: 574 16, 573 21, 572 35, 571 43, divisão 24, preparar 50, apresentação 34, risco 43, fable 48, correções 40, comunidade 29, sugestões 48 e recuperação 81 (14 suítes, 538 verificações).
+
+| O que foi testado | Resultado |
+|---|---|
+| Cascata com 4 IAs (autônomo): Codex zera → Antigravity (mais cota livre) → Antigravity zera → OpenCode (trava de nível liberada sozinha, registrada) → OpenCode no limite → Claude por último | passou |
+| Pacote de passagem: feito com arquivos, o que falta item por item, decisões, área, próximos passos, cadeia; a tarefa traz o pacote; aviso informativo sem pergunta; `retomar` mostra as passagens | passou |
+| Item difícil numa IA básica: revisão do Claude no plano, com aviso | passou |
+| Guiado (G): o Opus indica a IA, nada muda sem o ok; com `--aplicar`, sai com o pacote | passou |
+| Todas sem cota (Claude real 95%): pausa | passou |
+| Trava de nível no dia a dia (`--forcar` com cota que não acabou): o OpenCode básico não recebe | passou |
+| Na 12 com `--en`: o OpenCode recebe, textos e pacote em inglês | passou |
+| SKILL, NUCLEO, READMEs e PDFs pt/en citam a cascata com pacote | passou |
+
 ## Teste local da 5.7.4 · quarta auditoria: vale o limite que acaba primeiro (sem IA)
 
 Feito em 23/12/2026 com `python fontes/testar_574.py`: testes de **comportamento**. Nenhuma IA foi usada, nenhuma janela abriu, nenhuma notificação. **16 verificações, todas passaram.** Continuaram passando: 573 21, 572 35, 571 43, divisão 24, preparar 50, apresentação 34, risco 43, fable 48, correções 40, comunidade 29, sugestões 48 e recuperação 81 (13 suítes, 512 verificações).

@@ -140,6 +140,21 @@ Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request 
 
 Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
 
+## Local test of 5.7.5 · cascade handoff coordinated by Opus (no AI)
+
+Done on 23/12/2026 with `python fontes/testar_575.py`: **behavior** tests. No AI was used, no window opened, no notification. **26 checks, all passed.** Still passing: 574 16, 573 21, 572 35, 571 43, split 24, prepare 50, presentation 34, risk 43, fable 48, fixes 40, community 29, suggestions 48 and recovery 81 (14 suites, 538 checks).
+
+| What was tested | Result |
+|---|---|
+| Cascade with 4 AIs (autonomous): Codex runs out → Antigravity (most free quota) → Antigravity runs out → OpenCode (level lock opened by itself, logged) → OpenCode at its limit → Claude last | passed |
+| Handoff package: done work with files, what is left item by item, decisions, area, next steps, chain; the task carries the package; informative notice without a question; `retomar` shows the handoffs | passed |
+| A hard item on a basic AI: Claude review in the plan, with a warning | passed |
+| Guided (G): Opus picks the AI, nothing changes without the ok; with `--aplicar`, it goes out with the package | passed |
+| Every AI out of quota (real Claude 95%): pause | passed |
+| Level lock day to day (`--forcar` with a quota that has not run out): the basic OpenCode does not receive | passed |
+| On 12 with `--en`: OpenCode receives, texts and package in English | passed |
+| SKILL, NUCLEO, READMEs and pt/en PDFs mention the cascade with a package | passed |
+
 ## Local test of 5.7.4 · fourth audit: the limit that runs out first counts (no AI)
 
 Done on 23/12/2026 with `python fontes/testar_574.py`: **behavior** tests. No AI was used, no window opened, no notification. **16 checks, all passed.** Still passing: 573 21, 572 35, 571 43, split 24, prepare 50, presentation 34, risk 43, fable 48, fixes 40, community 29, suggestions 48 and recovery 81 (13 suites, 512 checks).
