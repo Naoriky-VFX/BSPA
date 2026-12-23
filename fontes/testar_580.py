@@ -689,9 +689,14 @@ def t13_auditoria10():
           "--arquivo", "testes/p_lider.py", "--equipe", "codex")
     escrever(p, "testes/p_lider.py", (p / "testes" / "p_lider.py").read_text(encoding="utf-8") + "# ajuste do líder\n")
     rc, out = rec.equipe(p, "codex", "Soma.", "m1e", cenario=[{"escreve": "backend/soma.py", "texto": CERTO}, {"fala": "ok"}, {"sai": 0}])
-    confere("ganchos: teste ajustado pelo líder entre rodadas = aceito como do líder (sem pronto_violado, sem Fable)",
-            not eventos(p, "pronto_violado") and [e for e in eventos(p, "pronto_atualizado") if e.get("origem") == "inicio_rodada"]
-            and rec.ultimo(p, "m1e", "feita") and bspa._fable_checar(p) is None, out[-500:])
+    guardados = list((p / ".bspa" / "testes-pronto").glob("editado-*/testes/p_lider.py"))
+    confere("B1 (11ª): teste editado entre rodadas sem 'pronto atualizar': volta o original, edição guardada ao lado, "
+            "pronto_fora_do_registro, sem pronto_violado e sem Fable (nada adotado)",
+            not eventos(p, "pronto_violado") and eventos(p, "pronto_fora_do_registro")
+            and not [e for e in eventos(p, "pronto_atualizado") if e.get("origem") == "inicio_rodada"]
+            and "# ajuste do líder" not in (p / "testes" / "p_lider.py").read_text(encoding="utf-8")
+            and guardados and "# ajuste do líder" in guardados[0].read_text(encoding="utf-8")
+            and "pronto atualizar" in out and rec.ultimo(p, "m1e", "feita") and bspa._fable_checar(p) is None, out[-500:])
 
     # M2: garantir com um teste que falha de verdade e outro sem ferramenta
     p = rec.projeto("AE")
@@ -746,7 +751,10 @@ def t13_auditoria10():
             and (p / ".bspa" / "kit-artefatos.json").is_file(), arts)
     confere("M4: a equipe que rodava não é acusada pelos artefatos do kit", "relatorios-teste" not in fora
             and "dados_teste" not in fora, fora)
-    confere("M4: código escrito fora da área durante a janela do kit continua sendo pego", "outra/sneak.py" in fora, fora + out[-300:])
+    duv = [a for e in eventos(p, "fora_da_area_duvida") for a in e.get("arquivos") or []]
+    confere("M4 (11ª): escrita fora da área durante a janela do kit = dúvida para o líder (nem acusa nem esconde)",
+            "outra/sneak.py" not in fora and any("outra/sneak.py" in a for a in duv)
+            and (p / "outra" / "sneak.py").is_file(), (fora, duv, out[-300:]))
     confere("M4: nenhuma janela 'kit rodando' sobra aberta", not list((p / ".bspa" / "kit-rodando").glob("*.json")))
 
     # B2: linha do garantir na entrega em inglês
@@ -774,10 +782,307 @@ def t13_auditoria10():
         confere("B3: caso de teste ainda é 'mudança abaixo do limite'", False, tri)
 
 
+FAKE_NPM = ("import json, os, subprocess, sys\n"
+            "args = [a for a in sys.argv[1:] if not a.startswith('-')]\n"
+            "nome = {'t': 'test', 'tst': 'test'}.get(args[0], args[0]) if args else ''\n"
+            "if nome in ('run', 'run-script'):\n    nome = args[1]\n"
+            "d = os.getcwd()\n"
+            "while not os.path.isfile(os.path.join(d, 'package.json')):\n"
+            "    if os.path.dirname(d) == d:\n        print('npm ERR! enoent'); sys.exit(254)\n"
+            "    d = os.path.dirname(d)\n"
+            "s = json.load(open(os.path.join(d, 'package.json'), encoding='utf-8')).get('scripts', {})\n"
+            "if nome not in s:\n    print('npm ERR! Missing script: \"%s\"' % nome); sys.exit(1)\n"
+            "sys.exit(subprocess.call(s[nome], shell=True, cwd=d))\n")
+FAKE_JEST = ("import os, sys\n"
+             "alvo = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+             "if not os.path.isfile(alvo + '.js'):\n"
+             "    print(\"Cannot find module './%s' from '%s.test.js'\" % (alvo, alvo)); sys.exit(1)\n"
+             "sys.exit(0 if 'soma' in open(alvo + '.js', encoding='utf-8').read() else 1)\n")
+
+
+def _programa_falso(pasta_bin, nome, codigo_py):
+    """Programa falso (sem rede): <pasta_bin>/<nome>.cmd no Windows (e <nome> no resto) que roda um .py ao lado."""
+    pasta_bin = Path(pasta_bin)
+    pasta_bin.mkdir(parents=True, exist_ok=True)
+    (pasta_bin / f"{nome}_falso.py").write_text(codigo_py, encoding="utf-8")
+    (pasta_bin / f"{nome}.cmd").write_text(f'@"{sys.executable}" "%~dp0{nome}_falso.py" %*\r\n', encoding="utf-8")
+    sh = pasta_bin / nome
+    sh.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$(dirname "$0")/{nome}_falso.py" "$@"\n', encoding="utf-8")
+    try:
+        sh.chmod(0o755)
+    except OSError:
+        pass
+
+
+def _pid_morto():
+    pr = subprocess.Popen([sys.executable, "-c", "pass"])
+    pr.wait()
+    return pr.pid
+
+
+def t14_auditoria11():
+    print("\n--- 14: décima primeira auditoria (regra única do 'sem ferramenta', script do npm, janela do kit, "
+          "B1 a B3, feita só com resultado) ---")
+    bspa = _kit()
+    import time as _t
+    sem_rede = {"NPM_CONFIG_OFFLINE": "true"}
+
+    # M1: falha de verdade continua 'falhou', mesmo com 'not found'/'No module named' na saída
+    p = rec.projeto("AE")
+    escrever(p, "testes/msg.py", "import os, sys\n"
+             "print(\"No module named pytest\\n'jest' is not recognized as an internal or external command\\n"
+             "bash: vitest: command not found\")\n"
+             "sys.exit(0 if os.path.isfile('backend/pronto.txt') else 1)\n")
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "m1", "--comando", f"{PY} testes/msg.py",
+                    "--arquivo", "testes/msg.py", "--equipe", "codex")
+    confere("M1 (11ª): vermelho com 'No module named'/'not recognized' na saída é aceito (TDD: qualquer mensagem)",
+            rc == 0 and "vermelho confirmado" in out, out)
+    rc, out = rec.equipe(p, "codex", "Pronto.", "m1", cenario=[{"escreve": "backend/x.py", "texto": "X = 1\n"}, {"fala": "ok"}, {"sai": 0}])
+    confere("M1 (11ª): falha real com essas mensagens = pronto_falhou + devolução (nunca 'sem ferramenta')",
+            rec.ultimo(p, "m1", "pronto_falhou") and rec.ultimo(p, "m1", "devolvida")
+            and not rec.ultimo(p, "m1", "pronto_sem_ferramenta") and not rec.ultimo(p, "m1", "feita"), out[-400:])
+
+    # M1: 'jest login' (jest falso em node_modules/.bin): aceito, nasce vermelho; sem o login.js = falhou e devolve
+    _programa_falso(p / "frontend" / "node_modules" / ".bin", "jest", FAKE_JEST)
+    escrever(p, "frontend/login.test.js", "// teste do login\n")
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "j1", "--comando", "cd frontend && jest login",
+                    "--arquivo", "frontend/login.test.js", "--equipe", "antigravity", extra=sem_rede)
+    confere("M1 (11ª): 'cd frontend && jest login' com jest local é aceito e nasce vermelho ('Cannot find module')",
+            rc == 0 and "vermelho confirmado" in out, out)
+    rc, out = rec.equipe(p, "antigravity", "Login.", "j1", env=sem_rede,
+                         cenario=[{"escreve": "frontend/outro.js", "texto": "x\n"}, {"fala": "ok"}, {"sai": 0}])
+    confere("M1 (11ª): sem o login.js = pronto_falhou + devolução (antes: 'sem ferramenta' e feita)",
+            rec.ultimo(p, "j1", "pronto_falhou") and rec.ultimo(p, "j1", "devolvida") and not rec.ultimo(p, "j1", "feita"), out[-400:])
+    rc, out = rec.equipe(p, "antigravity", "Login.", "j1", env=sem_rede,
+                         cenario=[{"escreve": "frontend/login.js", "texto": "function soma() {}\n"}, {"fala": "ok"}, {"sai": 0}])
+    confere("M1 (11ª): com o login.js = pronto_passou e feita", rec.ultimo(p, "j1", "pronto_passou")
+            and rec.ultimo(p, "j1", "feita"), out[-400:])
+
+    # M2: script do npm guardado na definição; a equipe troca ou apaga = falhou + devolução (sem violação nem Fable)
+    p = rec.projeto("AE")
+    fb = TMP / "npm-falso"
+    _programa_falso(fb, "npm", FAKE_NPM)
+    env_npm = dict(sem_rede, PATH=str(fb) + os.pathsep + os.environ.get("PATH", ""))
+    escrever(p, "frontend/package.json", json.dumps({"name": "f", "scripts": {"test": f"{PY} login_teste.py"}}))
+    escrever(p, "frontend/login_teste.py", "import os, sys\nsys.exit(0 if os.path.isfile('login.js') else 1)\n")
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "n1", "--comando", "cd frontend && npm test",
+                    "--arquivo", "frontend/login_teste.py", "--equipe", "antigravity", extra=env_npm)
+    d = json.loads((p / ".bspa" / "testes-pronto" / "n1.json").read_text(encoding="utf-8")) if rc == 0 else {}
+    confere("M2 (11ª): 'cd frontend && npm test': o texto do script e o package.json de onde veio ficam na definição",
+            rc == 0 and (d.get("scripts") or [{}])[0].get("arquivo") == "frontend/package.json"
+            and "login_teste.py" in (d.get("scripts") or [{}])[0].get("texto", ""), (out, d.get("scripts")))
+    pj = {"name": "f", "scripts": {"test": "exit 0"}}
+    rc, out = rec.equipe(p, "antigravity", "Login.", "n1", env=env_npm,
+                         cenario=[{"escreve": "frontend/package.json", "texto": json.dumps(pj)}, {"fala": "ok"}, {"sai": 0}])
+    dev = (p / ".bspa" / "devolucoes" / "n1.md")
+    confere("M2 (11ª): equipe troca o script para 'exit 0' = falhou ('script alterado... era: ...') e devolução normal, "
+            "sem pronto_violado e sem Fable",
+            rec.ultimo(p, "n1", "pronto_falhou") and not rec.ultimo(p, "n1", "feita") and dev.is_file()
+            and "foi alterado" in dev.read_text(encoding="utf-8") and "login_teste.py" in dev.read_text(encoding="utf-8")
+            and not eventos(p, "pronto_violado") and bspa._fable_checar(p) is None, out[-500:])
+    rc, out = rec.equipe(p, "antigravity", "Login.", "n1", env=env_npm,
+                         cenario=[{"escreve": "frontend/package.json", "texto": json.dumps({"name": "f", "scripts": {}})},
+                                  {"escreve": "frontend/login.js", "texto": "x\n"}, {"fala": "ok"}, {"sai": 0}])
+    confere("M1/M2 (11ª): equipe apaga o script 'test' = falhou + devolução (antes: 'sem ferramenta' e feita)",
+            len([e for e in eventos(p, "devolvida") if e.get("tarefa_id") == "n1"]) == 2 and not rec.ultimo(p, "n1", "feita")
+            and not rec.ultimo(p, "n1", "pronto_sem_ferramenta"), out[-400:])
+    escrever(p, "frontend/package.json", json.dumps({"name": "f", "scripts": {"test": f"{PY} login_teste.py"}}))
+    rc, out = rec.equipe(p, "antigravity", "Login.", "n1", env=env_npm, cenario=[{"fala": "ok"}, {"sai": 0}])
+    confere("M2 (11ª): script de volta + login.js = passou e feita", rec.ultimo(p, "n1", "feita"), out[-400:])
+    escrever(p, "frontend/package.json", json.dumps({"name": "f", "scripts": {"test": f"{PY} login_teste.py --novo"}}))
+    rc, out = rodar("pronto", "atualizar", "--pasta", p, "--tarefa-id", "n1", "--nota", "script novo", extra=env_npm)
+    rc2, out2 = rodar("pronto", "rodar", "--pasta", p, "--tarefa-id", "n1", extra=env_npm)
+    confere("M2 (11ª): o líder muda o script com 'pronto atualizar' e o teste volta a valer",
+            rc == 0 and rc2 == 0 and "passou" in out2, out + out2)
+    # configuração explícita no comando (--config)
+    escrever(p, "backend/cfg.json", '{"limite": 1}')
+    escrever(p, "testes/cfg_t.py", "import sys\nsys.exit(1)\n")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "c1", "--comando", f"{PY} testes/cfg_t.py --config backend/cfg.json",
+          "--arquivo", "testes/cfg_t.py", "--equipe", "codex")
+    rc, out = rec.equipe(p, "codex", "Cfg.", "c1", cenario=[{"escreve": "backend/cfg.json", "texto": '{"limite": 99}'},
+                                                           {"fala": "ok"}, {"sai": 0}])
+    confere("M2 (11ª): arquivo de --config citado no comando mudado pela equipe = falhou com o motivo",
+            rec.ultimo(p, "c1", "pronto_falhou") and "configuração" in str(rec.ultimo(p, "c1", "pronto_falhou").get("detalhe")),
+            out[-400:])
+
+    # M5: marca de processo morto e 'pronto criar' encerrado à força: ninguém espera
+    p = rec.projeto("AE")
+    escrever(p, ".bspa/kit-rodando/1-1.json", json.dumps({"pid": _pid_morto(), "inicio": _t.time(), "origem": "garantir",
+                                                          "teto": 1800}))
+    ini = _t.time()
+    rc, out = rec.equipe(p, "codex", "Rota.", "k1", cenario=[{"escreve": "backend/a.py", "texto": "A = 1\n"}, {"fala": "ok"}, {"sai": 0}])
+    confere("M5 (11ª): marca 'kit rodando' de processo morto: a equipe não espera e a marca vai para .velho",
+            _t.time() - ini < 40 and (p / ".bspa" / "kit-rodando" / "1-1.json.velho").is_file()
+            and rec.ultimo(p, "k1", "feita"), (round(_t.time() - ini, 1), out[-300:]))
+    escrever(p, "testes/lento.py", LENTO)
+    lider = rec.rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "k2", "--comando", f"{PY} testes/lento.py 60",
+                      "--equipe", "opencode", esperar=False)
+    for _ in range(100):
+        if list((p / ".bspa" / "kit-rodando").glob("*.json")):
+            break
+        _t.sleep(0.1)
+    _t.sleep(0.5)
+    rec.matar(lider)
+    orfas = list((p / ".bspa" / "kit-rodando").glob("*.json"))
+    ini = _t.time()
+    rc, out = rec.equipe(p, "codex", "Rota.", "k3", cenario=[{"escreve": "backend/b.py", "texto": "B = 1\n"}, {"fala": "ok"}, {"sai": 0}])
+    confere("M5 (11ª): 'pronto criar' encerrado à força deixa a marca; a próxima equipe não espera por ela",
+            orfas and _t.time() - ini < 40 and not list((p / ".bspa" / "kit-rodando").glob("*.json")), (orfas, round(_t.time() - ini, 1)))
+
+    # M3/M4: regra a/b/c/d da janela do kit
+    p = rec.projeto("AE")
+    escrever(p, "frontend/dados.db", "original")
+    escrever(p, "testes/gera.py", "import os, sys, time\nos.makedirs('relatorios-teste', exist_ok=True)\n"
+             "open('relatorios-teste/index.html', 'w').write('<p>')\nopen('report.html', 'w').write('<p>')\n"
+             "open('frontend/dados.db', 'w').write('do teste do kit')\ntime.sleep(5)\nsys.exit(1)\n")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "w1", "--comando", f"{PY} testes/gera.py", "--equipe", "opencode")
+    (p / ".bspa" / "antes").mkdir(exist_ok=True)          # o que o vermelho gerou sai do caminho (para nascer de novo)
+    os.replace(p / "report.html", p / ".bspa" / "antes" / "report.html")
+    os.replace(p / "relatorios-teste", p / ".bspa" / "antes" / "relatorios-teste")
+    escrever(p, "frontend/dados.db", "original")
+    eq = rec.equipe(p, "codex", "Rota.", "w2", esperar=False, cenario=[
+        {"pulsa": 2}, {"terminal": "outra/novo.py", "texto": "X = 1\n"}, {"terminal": "deploy.yml", "texto": "a: 1\n"},
+        {"pulsa": 5}, {"fala": "ok"}, {"sai": 0}])
+    _t.sleep(1.0)
+    rodar("pronto", "rodar", "--pasta", p, "--tarefa-id", "w1")
+    out = eq.communicate(timeout=180)[0]
+    fora = " ".join(str(e.get("detalhe")) for e in eventos(p, "fora_da_area"))
+    duv = " ".join(a for e in eventos(p, "fora_da_area_duvida") for a in e.get("arquivos") or [])
+    arts = [a for e in eventos(p, "kit_artefato") for a in e.get("arquivos") or []]
+    confere("M4 (11ª): (a) relatório .html novo fora das áreas = artefato do kit, sem acusar ninguém",
+            "report.html" in arts and "relatorios-teste/index.html" in arts and "report.html" not in fora + duv, (arts, fora, duv))
+    confere("M4 (11ª): (b) arquivo que já existia na área de outra equipe, mudado pelo teste do kit = dúvida, não desfeito",
+            "frontend/dados.db" in duv and "frontend/dados.db" not in fora
+            and (p / "frontend" / "dados.db").read_text(encoding="utf-8") == "do teste do kit", (fora, duv))
+    confere("M3 (11ª): (b) escrita da equipe fora da área durante a janela (código novo, .yml) = dúvida listada, sem Fable",
+            "outra/novo.py" in duv and "deploy.yml" in duv and "outra/novo.py" not in fora and bspa._fable_checar(p) is None,
+            (fora, duv, out[-300:]))
+    rc, out_t = rodar("tarefas", "--pasta", p)
+    rc, out_g = rodar("garantir", "--pasta", p, "--so", "lint")
+    g = eventos(p, "garantir")[-1]
+    confere("M3 (11ª): a dúvida aparece para o líder no tarefas e no garantir",
+            "mudaram fora das áreas enquanto o kit rodava" in out_t
+            and any("mudaram fora das áreas enquanto o kit rodava" in x for x in g.get("para_lider") or []), out_t + out_g)
+    eq = rec.equipe(p, "codex", "Rota.", "w3", esperar=False, cenario=[
+        {"pulsa": 2}, {"terminal": "contratos/novo.md", "texto": "x\n"}, {"pulsa": 5}, {"fala": "ok"}, {"sai": 0}])
+    _t.sleep(1.0)
+    rodar("pronto", "rodar", "--pasta", p, "--tarefa-id", "w1")
+    out = eq.communicate(timeout=180)[0]
+    lider = " ".join(str(e.get("detalhe")) for e in eventos(p, "area_do_lider"))
+    duv = " ".join(a for e in eventos(p, "fora_da_area_duvida") for a in e.get("arquivos") or [])
+    confere("M3 (11ª): (c) contratos/ (área do líder) mexido durante a janela = como sempre ('Mudou na área do líder'), "
+            "a janela não muda nada", "contratos/novo.md" in lider and "contratos/novo.md" not in duv, (lider, duv, out[-300:]))
+    confere("M5 (11ª): nenhuma janela sobra aberta", not list((p / ".bspa" / "kit-rodando").glob("*.json")))
+
+    # B1: definição editada à mão entre rodadas; pronto conferir sem equipe; equipe rodando = nada é adotado
+    p = rec.projeto("AE")
+    teste_soma(p, "testes/b1.py", "backend/soma.py")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "b1", "--comando", f"{PY} testes/b1.py", "--arquivo", "testes/b1.py",
+          "--equipe", "codex")
+    arq_def = p / ".bspa" / "testes-pronto" / "b1.json"
+    d = json.loads(arq_def.read_text(encoding="utf-8"))
+    arq_def.write_text(json.dumps(dict(d, comandos=["exit 0"])), encoding="utf-8")
+    rc, out = rec.equipe(p, "codex", "Soma.", "b1", cenario=[{"escreve": "backend/x.py", "texto": "X = 1\n"}, {"fala": "ok"}, {"sai": 0}])
+    confere("B1 (11ª): definição editada entre rodadas: volta a original, edição guardada, sem pronto_violado/Fable; "
+            "o teste original roda (falhou)",
+            eventos(p, "pronto_fora_do_registro") and not eventos(p, "pronto_violado")
+            and list((p / ".bspa" / "testes-pronto").glob("editado-*/b1.json")) and rec.ultimo(p, "b1", "pronto_falhou")
+            and bspa._fable_checar(p) is None, out[-400:])
+    escrever(p, "testes/b1.py", (p / "testes" / "b1.py").read_text(encoding="utf-8") + "# mão do líder\n")
+    rc, out = rodar("pronto", "conferir", "--pasta", p)
+    confere("B1 (11ª): 'pronto conferir' sem equipe rodando: fora do registro (sai 1), original de volta, sem pronto_violado",
+            rc == 1 and "pronto atualizar" in out and not eventos(p, "pronto_violado")
+            and "# mão do líder" not in (p / "testes" / "b1.py").read_text(encoding="utf-8"), out)
+    eq = rec.equipe(p, "opencode", "Testes.", "b2", esperar=False, cenario=[
+        {"pulsa": 1}, {"terminal": "testes/b1.py", "texto": "import sys\nsys.exit(0)\n"},
+        {"terminal": ".bspa/testes-pronto/b1.json", "texto": json.dumps({"tarefa_id": "b1", "comandos": ["exit 0"], "arquivos": {}})},
+        {"pulsa": 5}, {"fala": "ok"}, {"sai": 0}])
+    _t.sleep(3.0)
+    rec.equipe(p, "antigravity", "Tela.", "b3", cenario=[{"escreve": "frontend/a.js", "texto": "x\n"}, {"fala": "ok"}, {"sai": 0}])
+    out = eq.communicate(timeout=180)[0]
+    confere("B1 (11ª): com outra equipe rodando, quem começa não adota nada; o fim dela restaura e acusa (pronto_violado)",
+            len(eventos(p, "pronto_fora_do_registro")) == 2 and eventos(p, "pronto_violado")
+            and "sys.exit(0)" not in (p / "testes" / "b1.py").read_text(encoding="utf-8"), out[-400:])
+    viol = eventos(p, "pronto_violado")
+    v_arq = [e for e in viol if e.get("alvo") != "definicao"]
+    v_def = [e for e in viol if e.get("alvo") == "definicao"]
+    confere("limite 3 (11ª): teste mexido com DUAS equipes rodando: continua grave e restaurado, mas não afirma o culpado "
+            "(rodando_junto, 'não dá para saber qual', indício pela área)",
+            v_arq and v_arq[0].get("equipe") == "antigravity" and v_arq[0].get("rodando_junto") == ["opencode"]
+            and "não dá para saber qual" in str(v_arq[0].get("detalhe")) and "indício" in str(v_arq[0].get("detalhe"))
+            and "opencode" in str(v_arq[0].get("detalhe")), viol)
+    confere("limite 3 (11ª): mesma regra para a definição .json alterada",
+            v_def and v_def[0].get("rodando_junto") == ["opencode"] and "não dá para saber qual" in str(v_def[0].get("detalhe"))
+            and json.loads((p / ".bspa" / "testes-pronto" / "b1.json").read_text(encoding="utf-8")).get("comandos") != ["exit 0"], viol)
+    achado = bspa._fable_checar(p)
+    confere("limite 3 (11ª): o alerta do Fable não põe o nome de uma equipe como culpada",
+            achado and achado[0] == "contrato_violado" and "(antigravity)" not in achado[1] and "não dá para saber qual" in achado[1], achado)
+
+    # B2: projeto maior que o limite da trava: o teste de pronto volta da cópia do kit, nunca é apagado
+    p = rec.projeto("AE")
+    for k in range(12):
+        escrever(p, f"aaa/f{k}.txt", "x")
+    teste_soma(p, "testes/b2.py", "backend/soma.py")
+    original = (p / "testes" / "b2.py").read_text(encoding="utf-8")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "g1", "--comando", f"{PY} testes/b2.py", "--arquivo", "testes/b2.py",
+          "--equipe", "codex")
+    rc, out = rec.equipe(p, "codex", "Soma.", "g1", env={"BSPA_TRAVA_MAX_ARQUIVOS": "5"}, cenario=[
+        {"terminal": "testes/b2.py", "texto": "import sys\nsys.exit(0)\n"}, {"fala": "ok"}, {"sai": 0}])
+    viol = eventos(p, "pronto_violado")
+    confere("limite 3 (11ª): com uma equipe só rodando, o kit afirma quem mexeu (como antes)",
+            viol and viol[-1].get("equipe") == "codex" and not viol[-1].get("rodando_junto")
+            and "não dá para saber" not in str(viol[-1].get("detalhe")), viol[-1:])
+    confere("B2 (11ª): trava incompleta (limite baixo): o teste mexido volta da cópia do kit (não é apagado)",
+            (p / "testes" / "b2.py").is_file() and (p / "testes" / "b2.py").read_text(encoding="utf-8") == original
+            and viol and "cópia do kit" in str(viol[-1].get("restaurado")), (out[-400:], viol[-1:] if viol else None))
+    confere("B2 (11ª): a cópia do kit fica em .bspa/testes-pronto/copias/", (p / ".bspa" / "testes-pronto" / "copias" / "testes" / "b2.py").is_file())
+
+    # B3: a devolução do garantir leva só as falhas da tarefa; o tarefas mostra o resultado do garantir
+    p = rec.projeto("AE")
+    teste_soma(p, "testes/g1.py", "backend/soma.py")
+    teste_soma(p, "testes/g3.py", "frontend/soma.py")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t1", "--comando", f"{PY} testes/g1.py", "--arquivo", "testes/g1.py",
+          "--equipe", "codex")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t3", "--comando", f"{PY} testes/g3.py", "--arquivo", "testes/g3.py",
+          "--equipe", "antigravity")
+    rodar("garantir", "--pasta", p, "--so", "pronto")
+    dev1 = (p / ".bspa" / "devolucoes" / "t1.md").read_text(encoding="utf-8") if (p / ".bspa" / "devolucoes" / "t1.md").is_file() else ""
+    confere("B3 (11ª): a devolução da t1 traz só a falha da t1 (nada da t3)", dev1 and "g1.py" in dev1 and "t3" not in dev1
+            and "g3.py" not in dev1, dev1[-600:])
+    rc, out = rodar("tarefas", "--pasta", p)
+    confere("B3 (11ª): o tarefas mostra 'falhou no garantir' (não 'ainda não rodou')",
+            "falhou no garantir" in out and "ainda não rodou" not in out, out)
+
+    # 7: 'feita' só com resultado do teste de pronto (resultado que o kit não entende = não conta como feita)
+    p = rec.projeto("AE")
+    escrever(p, ".bspa/testes-pronto/e1.json", json.dumps({"tarefa_id": "e1", "comandos": ["exit 0"], "arquivos": {}}))
+    real = bspa._mod580
+
+    class _Falso:
+        def __getattr__(self, nome):
+            return getattr(real("bspa_pronto"), nome)
+
+        @staticmethod
+        def lint(*a, **k):
+            return {"situacao": "pulado", "motivo": "x", "relatorio": ""}
+
+        @staticmethod
+        def rodar(*a, **k):
+            return {"situacao": "aviso", "motivo": "erro interno do módulo de pronto: x", "achados": []}
+    regs = []
+    try:
+        bspa._mod580 = lambda nome: _Falso() if nome == "bspa_pronto" else real(nome)
+        r = bspa._fim_equipe_580(p, "codex", "e1", ["backend/"], lambda ev, *a, **k: regs.append(ev), None)
+    finally:
+        bspa._mod580 = real
+    confere("7 (11ª): resultado do teste de pronto que o kit não entende = 'erro' (não vira 'sem teste' nem feita)",
+            r.get("pronto") == "erro" and "pronto_erro" in regs and "pronto_sem_teste" not in regs, (r, regs))
+
+
 def main():
     for t in (t1_planejar, t2_testes_primeiro, t3_lint_fim_da_equipe, t4_garantir, t5_triagem_devolver, t6_entrega,
               t7_operar, t8_agente_unico, t9_silencio_ingles, t10_contrato_antigo, t11_ajustes, t12_auditoria9,
-              t13_auditoria10):
+              t13_auditoria10, t14_auditoria11):
         try:
             t()
         except Exception as exc:  # noqa: BLE001

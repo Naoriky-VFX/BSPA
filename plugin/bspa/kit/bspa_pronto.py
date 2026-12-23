@@ -300,12 +300,14 @@ def ambiente_sem_cache(base=None):
     return {"PYTHONDONTWRITEBYTECODE": "1", "PYTEST_ADDOPTS": addopts, "RUFF_NO_CACHE": "true"}
 
 
-def _executar(cmd, pasta, timeout):
+def _executar(cmd, pasta, timeout, modo_teste=False, caminhos=()):
     """5.8.0: roda um comando sem janela e sem entrada (texto = linha do shell; lista = argv).
     Devolve (codigo, saida, erro, problema), problema = '' | 'nao_encontrado' | 'timeout' | texto do erro.
-    A saída vai para arquivo temporário: filho preso não trava a leitura."""
+    A saída vai para arquivo temporário: filho preso não trava a leitura. modo_teste (teste de pronto): a conferência
+    do programa já foi feita antes (estática) e o código de saída nunca é reinterpretado; 'caminhos' (os
+    node_modules/.bin do projeto) entram na frente do PATH."""
     shell = isinstance(cmd, str)
-    if shell and not _existe_comando(_primeiro_token(cmd), pasta):
+    if shell and not modo_teste and not _existe_comando(_primeiro_token(cmd), pasta):
         return None, "", "", "nao_encontrado"
     if not shell:
         cmd = [str(c) for c in cmd]
@@ -323,6 +325,10 @@ def _executar(cmd, pasta, timeout):
     env.setdefault("PYTHONIOENCODING", "utf-8")
     env.update(ambiente_sem_cache(env))               # M3: o que o kit roda não deixa cache na raiz das equipes
     env.setdefault("CI", "1")                         # ferramentas de teste não entram em modo interativo
+    env["NPM_CONFIG_YES"] = "false"                   # o npx nunca baixa pacote da internet (11ª auditoria)
+    env.setdefault("NPM_CONFIG_UPDATE_NOTIFIER", "false")
+    if caminhos:
+        env["PATH"] = os.pathsep.join(list(caminhos) + [env.get("PATH", "")])
     extra = {} if os.name == "nt" else {"start_new_session": True}
     with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
         try:
@@ -339,7 +345,7 @@ def _executar(cmd, pasta, timeout):
             _matar(p)
             codigo, problema = None, "timeout"
         out, err = _ler_tmp(fo), _ler_tmp(fe)
-    if not problema and shell and codigo in (9009, 127):
+    if not problema and shell and not modo_teste and codigo in (9009, 127):
         problema = "nao_encontrado"
     return codigo, out, err, problema
 
@@ -497,115 +503,209 @@ def _modulo_m(toks):
 _MOD_OK = {}
 
 
-def _modulo_existe(exe, modulo, pasta):
-    """O Python do comando acha o módulo (o executor pedido em -m)? Sem dúvida = True (nunca recusa no escuro)."""
-    chave = (exe, modulo)
+def _dentro(caminho, raiz):
+    try:
+        Path(caminho).resolve().relative_to(Path(raiz).resolve())
+        return True
+    except (ValueError, OSError):
+        return False
+
+
+def _origem_modulo(exe, modulo, base, raiz):
+    """Onde o Python do comando acha o módulo de 'python -m X': 'ambiente' (fora do projeto), 'projeto' (dentro da
+    pasta do projeto, ex. .venv/ ou pacote do próprio projeto) ou '' (não acha). Python que não rodou = 'ambiente'."""
+    chave = (str(exe), modulo, str(base))
     if chave not in _MOD_OK:
+        val = "ambiente"
         try:
-            r = subprocess.run([exe, "-c", "import importlib.util, sys; "
-                                "sys.exit(0 if importlib.util.find_spec(sys.argv[1].split('.')[0]) else 3)", modulo],
-                               cwd=str(pasta), stdin=subprocess.DEVNULL, capture_output=True, timeout=30,
+            r = subprocess.run([exe, "-c", "import importlib.util, sys\n"
+                                "s = importlib.util.find_spec(sys.argv[1].split('.')[0])\n"
+                                "o = '' if s is None else (s.origin or ''.join(list(s.submodule_search_locations or [])[:1]))\n"
+                                "print(o)\nsys.exit(0 if s else 3)", modulo],
+                               cwd=str(base), stdin=subprocess.DEVNULL, capture_output=True, timeout=30,
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            _MOD_OK[chave] = r.returncode != 3
+            if r.returncode == 3:
+                val = ""
+            elif r.returncode == 0:
+                origem = r.stdout.decode("utf-8", errors="replace").strip()
+                val = "projeto" if origem and os.path.isabs(origem) and _dentro(origem, raiz) else "ambiente"
         except (OSError, subprocess.SubprocessError):
-            _MOD_OK[chave] = True
+            pass
+        _MOD_OK[chave] = val
     return _MOD_OK[chave]
 
 
+def _dirs_bin(pasta, cwds):
+    """node_modules/.bin do projeto (raiz e pastas dos 'cd' do comando): entram na frente do PATH do teste."""
+    saida = []
+    for cwd in list(cwds) + ["."]:
+        d = (Path(pasta) / cwd / "node_modules" / ".bin")
+        if d.is_dir() and str(d) not in saida:
+            saida.append(str(d))
+    return saida
+
+
 def _bin_local(pasta, cwd, nome):
-    for base in {Path(pasta) / cwd, Path(pasta)}:
-        d = base / "node_modules" / ".bin"
+    for d in _dirs_bin(pasta, [cwd]):
         for suf in ("", ".cmd", ".exe", ".ps1"):
-            if (d / (nome + suf)).is_file():
+            if (Path(d) / (nome + suf)).is_file():
                 return True
     return False
 
 
-def _programas_faltando(pasta, cmds):
-    """5.8.0 (M5 da 9ª e M1 da 10ª auditoria): o que o comando chama e não existe neste computador, em TODAS as partes
-    (&&, ||, ;, |, depois de cd): o programa, o módulo do 'python -m X', o script do 'npm test/run' e o pacote do npx."""
-    falta = []
+def _onde_programa(prog, base, raiz, cwd):
+    """'ambiente' | 'projeto' | '' (não existe). Embutido do shell e variável = 'ambiente'."""
+    if not prog or "=" in prog or "%" in prog or "$" in prog or prog.lower() in _EMBUTIDOS_SHELL:
+        return "ambiente"
+    if os.path.dirname(prog) or prog.startswith("."):
+        for b in ((Path(prog),) if os.path.isabs(prog) else (Path(base) / prog, Path(raiz) / prog)):
+            if b.exists() or shutil.which(str(b)):
+                return "projeto" if _dentro(b, raiz) else "ambiente"
+        return ""
+    if _bin_local(raiz, cwd, prog):
+        return "projeto"
+    if os.name == "nt":
+        achado = shutil.which(prog, path=str(base))      # o cmd do Windows acha programa na pasta atual
+        if achado:
+            return "projeto"
+    achado = shutil.which(prog)
+    if achado:
+        return "projeto" if _dentro(achado, raiz) else "ambiente"
+    return ""
 
-    def faltou(txt):
-        if txt not in falta:
-            falta.append(txt)
+
+_SCRIPTS_NPM = {"test": "test", "t": "test", "tst": "test", "start": "start", "stop": "stop", "restart": "restart"}
+_EMBUTIDOS_YARN = {"add", "install", "i", "remove", "rm", "upgrade", "up", "why", "exec", "dlx", "info", "init", "config",
+                   "cache", "global", "link", "unlink", "outdated", "pack", "publish", "list", "ls", "audit", "bin",
+                   "create", "help", "import", "licenses", "login", "logout", "owner", "policies", "tag", "team",
+                   "version", "versions", "workspace", "workspaces", "node", "set", "plugin", "rebuild", "store",
+                   "fetch", "patch", "prune", "root", "update", "setup", "env", "x"}
+
+
+def _script_de(nome, toks):
+    """Nome do script do package.json que o comando roda (npm test, npm run X, yarn X, pnpm X) ou ''."""
+    args = [t for t in toks[1:] if not t.startswith("-")]
+    if not args:
+        return ""
+    if nome == "npm":
+        if args[0] in _SCRIPTS_NPM:
+            return _SCRIPTS_NPM[args[0]]
+        if args[0] in ("run", "run-script", "rum", "urn") and len(args) >= 2:
+            return args[1]
+        return ""
+    if nome in ("yarn", "pnpm"):
+        if args[0] == "run":
+            return args[1] if len(args) >= 2 else ""
+        if args[0] in ("test", "t") and nome == "pnpm":
+            return "test"
+        return "" if args[0] in _EMBUTIDOS_YARN else args[0]
+    return ""
+
+
+def _package_json(pasta, base):
+    """package.json que o npm usa: o da pasta do comando ou o mais perto subindo até a raiz do projeto."""
+    raiz = Path(pasta).resolve()
+    atual = Path(base).resolve()
+    while True:
+        if (atual / "package.json").is_file():
+            return atual / "package.json"
+        if atual == raiz or raiz not in atual.parents:
+            return None
+        atual = atual.parent
+
+
+def _ler_scripts(arq):
+    try:
+        dados = json.loads(Path(arq).read_text(encoding="utf-8-sig"))
+        s = dados.get("scripts") if isinstance(dados, dict) else None
+        return {str(k): str(v) for k, v in s.items()} if isinstance(s, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+_SHELLS = {"bash", "sh", "zsh", "cmd", "powershell", "pwsh", "node", "deno", "bun", "ruby", "perl"}
+
+
+def _configs_de(toks, base, raiz):
+    """Arquivos de configuração citados no comando (-c X, --config X, --config=X) que existem no projeto."""
+    nome = _nome_prog(toks[0]) if toks else ""
+    saida = []
+    for k, t in enumerate(toks[1:], 1):
+        alvo = ""
+        if t in ("--config", "--config-file", "--configfile") or (t == "-c" and not _eh_python(nome) and nome not in _SHELLS):
+            alvo = toks[k + 1] if k + 1 < len(toks) else ""
+        elif t.startswith("--config=") or t.startswith("--config-file="):
+            alvo = t.split("=", 1)[1]
+        if alvo:
+            p = Path(base) / alvo
+            rel = _rel_seguro(raiz, os.path.relpath(p, raiz)) if p.is_file() else None
+            if rel and rel not in saida:
+                saida.append(rel)
+    return saida
+
+
+def _analisar(pasta, cmds):
+    """5.8.0 (11ª auditoria): conferência ESTÁTICA do comando do teste, sem rodar nada e sem olhar a saída.
+    Em cada parte da cadeia (&&, ||, ;, |, depois de cd): o programa existe (PATH ou node_modules/.bin), o módulo do
+    'python -m X' tem spec, o pacote do npx está instalado (o kit nunca roda o npx para descobrir) e o script do
+    npm/yarn/pnpm existe e não é o padrão do 'npm init'. Devolve {falta, faltam_ferramentas, ferramentas, scripts,
+    configs}: 'ferramentas' diz se cada programa/módulo é do ambiente ou do projeto; 'scripts' e 'configs' entram na
+    definição (a equipe não troca o que o teste roda sem ninguém ver)."""
+    pasta = Path(pasta)
+    an = {"falta": [], "faltam_ferramentas": [], "ferramentas": {}, "scripts": [], "configs": {}}
+
+    def faltou(txt, chave=None):
+        if txt not in an["falta"]:
+            an["falta"].append(txt)
+        if chave and chave not in an["faltam_ferramentas"]:
+            an["faltam_ferramentas"].append(chave)
 
     for c in cmds:
         for toks, cwd in _partes_cmd(c):
-            prog = toks[0]
-            base = Path(pasta) / cwd
-            if isinstance(c, (list, tuple)):
-                ok = bool(shutil.which(prog)) or os.path.exists(prog) or os.path.exists(os.path.join(str(pasta), prog))
-            else:
-                ok = _existe_comando(prog, base) or _existe_comando(prog, pasta)
-            if not ok:
-                faltou(prog)
-                continue
+            prog, base = toks[0], pasta / cwd
             nome = _nome_prog(prog)
+            onde = _onde_programa(prog, base, pasta, cwd)
+            an["ferramentas"][f"prog:{prog}"] = onde or an["ferramentas"].get(f"prog:{prog}", "")
+            if not onde:
+                faltou(prog, f"prog:{prog}")
+                continue
             if _eh_python(prog) and _modulo_m(toks):
+                mod = _modulo_m(toks)
                 exe = shutil.which(prog) or prog
-                if not _modulo_existe(exe, _modulo_m(toks), base):
-                    faltou(f"{prog} -m {_modulo_m(toks)}")
-            elif nome == "npm" and len(toks) >= 2:
-                script = toks[1] if toks[1] in ("test", "t", "tst", "start") else \
-                    (toks[2] if toks[1] in ("run", "run-script") and len(toks) >= 3 else "")
-                script = {"t": "test", "tst": "test"}.get(script, script)
-                scripts = {**_scripts_npm(pasta), **_scripts_npm(base)}
-                if script and script not in scripts:
-                    faltou(f'npm {script} (sem o script "{script}" no package.json)')
-                elif script and "no test specified" in str(scripts.get(script) or "").lower():
-                    faltou(f'npm {script} (o package.json ainda tem o "no test specified" do npm init)')
-            elif nome == "npx":
+                o = _origem_modulo(exe, mod, base, pasta)
+                an["ferramentas"][f"mod:{mod}"] = o
+                if not o:
+                    faltou(f"{prog} -m {mod}", f"mod:{mod}")
+            elif nome in ("npx", "pnpx"):
                 pacote = next((t for t in toks[1:] if not t.startswith("-")), "")
-                if pacote and not _bin_local(pasta, cwd, pacote) and not shutil.which(pacote):
-                    faltou(f"npx {pacote}")
-    return falta
-
-
-_RE_NAO_RECONHECIDO = re.compile(r"'([^'\r\n]+)' (?:is not recognized as an internal or external command|"
-                                 r"n[ãa]o [ée] reconhecido como um comando interno)", re.I)
-_RE_NOT_FOUND = re.compile(r"(?:^|\n)(?:[^:\n]*: )?(?:line \d+: |\d+: )?([\w./\\-]+): (?:command )?not found", re.I)
-_RE_SEM_MODULO = re.compile(r"No module named '?([\w.]+)'?")
-_RE_SEM_SCRIPT = re.compile(r'Missing script: "?([\w:.-]+)"?', re.I)
-_RE_SEM_MODULO_NODE = re.compile(r"Cannot find module '([^'\r\n]+)'")
-
-
-def _ferramenta_ausente(cmd, texto):
-    """5.8.0 (M1 da 10ª auditoria): pela SAÍDA, a falha foi a ferramenta do teste que falta (não o código da equipe)?
-    Só quando o que falta é o executor que o próprio comando chama: o programa de uma das partes, o módulo do
-    '-m X', o script do npm ou o pacote do npx. ModuleNotFoundError de um módulo do PROJETO é vermelho legítimo.
-    Devolve o nome do que falta ou ''."""
-    texto = str(texto or "")
-    partes = _partes_cmd(cmd)
-    progs = {_nome_prog(t[0]) for t, _ in partes if t}
-    for m in _RE_NAO_RECONHECIDO.finditer(texto):
-        if _nome_prog(m.group(1)) in progs:
-            return m.group(1)
-    for m in _RE_NOT_FOUND.finditer(texto):
-        if _nome_prog(m.group(1)) in progs:
-            return m.group(1)
-    mods = {_modulo_m(t).split(".")[0] for t, _ in partes if _eh_python(t[0]) and _modulo_m(t)}
-    for m in _RE_SEM_MODULO.finditer(texto):
-        if m.group(1).split(".")[0] in mods:
-            return f"python -m {m.group(1)}"
-    if "npm" in progs:
-        m = _RE_SEM_SCRIPT.search(texto)
-        if m:
-            return f'npm {m.group(1)} (sem o script no package.json)'
-        if "no test specified" in texto.lower():           # package.json do 'npm init': teste não configurado
-            return 'npm test (sem teste configurado no package.json: "no test specified")'
-    if "npx" in progs and "could not determine executable to run" in texto.lower():
-        return "npx " + next((x for t, _ in partes if _nome_prog(t[0]) == "npx" for x in t[1:] if not x.startswith("-")), "")
-    for m in _RE_SEM_MODULO_NODE.finditer(texto):
-        alvo = m.group(1).replace("\\", "/").lower()
-        for t, _ in partes:
-            if _nome_prog(t[0]) in ("node", "npx", "jest", "vitest", "mocha"):
-                for x in t[1:]:
-                    x2 = x.replace("\\", "/").lower().lstrip("./")
-                    if x2 and not x.startswith("-") and (alvo.endswith(x2) or x2.endswith(alvo.lstrip("./"))) and \
-                            ("node_modules" in alvo or _nome_prog(t[0]) != "node" or x2.startswith("node_modules")):
-                        return m.group(1)
-    return ""
+                if pacote:
+                    pacote_bin = pacote.rsplit("/", 1)[-1].split("@")[0] or pacote
+                    o = "projeto" if _bin_local(pasta, cwd, pacote_bin) else \
+                        ("ambiente" if shutil.which(pacote_bin) else "")
+                    an["ferramentas"][f"npx:{pacote_bin}"] = o
+                    if not o:
+                        faltou(f"npx {pacote} (não instalado no projeto nem no PATH; o kit não baixa nada)",
+                               f"npx:{pacote_bin}")
+            elif nome in ("npm", "yarn", "pnpm"):
+                script = _script_de(nome, toks)
+                if script:
+                    arq = _package_json(pasta, base)
+                    scripts = _ler_scripts(arq) if arq else {}
+                    if script in scripts:
+                        if "no test specified" in scripts[script].lower():
+                            faltou(f'{nome} {script} (o package.json ainda tem o "no test specified" do npm init)')
+                        else:
+                            an["scripts"].append({"arquivo": _rel_seguro(pasta, os.path.relpath(arq, pasta)),
+                                                  "script": script, "texto": scripts[script]})
+                    elif nome != "npm" and _bin_local(pasta, cwd, script):
+                        an["ferramentas"][f"prog:{script}"] = "projeto"      # yarn jest: roda o binário local
+                    else:
+                        faltou(f'{nome} {script} (sem o script "{script}" no package.json)')
+            for rel in _configs_de(toks, base, pasta):
+                h = _sha256(pasta / rel)
+                if h:
+                    an["configs"][rel] = h
+    return an
 
 
 def _recusa_programa(falta, en):
@@ -614,6 +714,69 @@ def _recusa_programa(falta, en):
                              f"`python -m unittest ...` (nada foi gravado).",
                              f"the test program does not exist on this computer ({nomes}); use a command that runs here, e.g. "
                              f"`python -m unittest ...` (nothing was saved).", en), sem_programa=falta)
+
+
+PASTA_COPIAS = PASTA_TESTES + "/copias"
+
+
+def _gravar_bytes(arq, dados):
+    """Grava bytes numa cópia de nome único e troca (queda no meio não estraga o arquivo)."""
+    arq = Path(arq)
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    tmp = arq.with_name(f"{arq.name}.{os.getpid()}.{next(_SEQ_TMP)}.tmp")
+    try:
+        with open(tmp, "wb") as f:
+            f.write(dados)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, arq)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def _guardar_copias(pasta, hashes):
+    """Cópia própria do kit de cada arquivo de teste (.bspa/testes-pronto/copias/<caminho>): restaura sempre,
+    qualquer que seja o tamanho do projeto (B2 da 11ª auditoria)."""
+    for rel in hashes or {}:
+        try:
+            destino = Path(pasta) / PASTA_COPIAS / rel
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            _gravar_bytes(destino, (Path(pasta) / rel).read_bytes())
+        except OSError:
+            continue
+
+
+def restaurar_teste(pasta, rel):
+    """Volta um arquivo de teste registrado a partir da cópia do kit (conferida pelo hash da definição).
+    Nunca apaga. Devolve 'restaurado', 'intacto' ou '' (sem cópia boa: o chamador decide, sem apagar)."""
+    pasta = Path(pasta)
+    alvo = _rel_seguro(pasta, rel)
+    if not alvo:
+        return ""
+    for tid in _ids_registrados(pasta):
+        try:
+            d = _ler_teste(pasta, tid) or {}
+        except ValueError:
+            continue
+        h = (d.get("arquivos") or {}).get(alvo)
+        if not h:
+            continue
+        if _sha256(pasta / alvo) == h:
+            return "intacto"
+        copia = pasta / PASTA_COPIAS / alvo
+        if _sha256(copia) != h:
+            return ""
+        try:
+            dados = copia.read_bytes()
+            _gravar_bytes(pasta / alvo, dados)
+            return "restaurado"
+        except OSError:
+            return ""
+    return ""
 
 
 @_seguro(_erro_interno)
@@ -629,9 +792,9 @@ def criar(pasta, tarefa_id, comando, descricao="", arquivos=(), equipe="", autor
     if not cmds:
         return _res("falhou", _t("falta o comando do teste (sai 0 quando está pronto).",
                                  "test command missing (exits 0 when done).", en))
-    falta = _programas_faltando(pasta, cmds)
-    if falta:                                   # teste impossível neste computador: não nasce
-        return _recusa_programa(falta, en)
+    an = _analisar(pasta, cmds)
+    if an["falta"]:                             # teste impossível neste computador: não nasce
+        return _recusa_programa(an["falta"], en)
     arq = _arq_teste(pasta, tid)
     if arq.exists():
         return _res("falhou", _t(f"a tarefa {tid} já tem teste de pronto; para mudar, o líder usa atualizar.",
@@ -641,36 +804,87 @@ def criar(pasta, tarefa_id, comando, descricao="", arquivos=(), equipe="", autor
     if erro:
         return _res("falhou", erro)
     dados = {"tarefa_id": tid, "equipe": str(equipe or ""), "descricao": str(descricao or ""), "comandos": cmds,
-             "arquivos": hashes, "criado_em": _agora(), "autor": str(autor or ""), "versao": 1, "historico": [],
-             "estado_inicial": "nao_rodado"}
+             "arquivos": hashes, "ferramentas": an["ferramentas"], "scripts": an["scripts"], "configs": an["configs"],
+             "criado_em": _agora(), "autor": str(autor or ""), "versao": 1, "historico": [], "estado_inicial": "nao_rodado"}
+    _guardar_copias(pasta, hashes)
     _gravar_json(arq, dados)
     return _res("passou", _t(f"teste de pronto da tarefa {tid} gravado antes do código.",
                              f"done test for task {tid} saved before the code.", en),
                 relatorio=arq.relative_to(pasta).as_posix(), teste=dados)
 
 
-def _rodar_comandos(pasta, dados, timeout, en):
-    """Roda cada comando do registro; devolve a lista de resultados."""
+def _fixos_mudados(pasta, dados, en):
+    """Script do package.json e arquivo de configuração que o teste roda, guardados na definição: mudaram?"""
     saida = []
-    for cmd in _comandos(dados.get("comandos")):
+    for s in dados.get("scripts") or []:
+        if not isinstance(s, dict) or not s.get("arquivo"):
+            continue
+        atual = _ler_scripts(Path(pasta) / s["arquivo"]).get(str(s.get("script")))
+        if atual != s.get("texto"):
+            como = _t("foi apagado", "was deleted", en) if atual is None else _t("foi alterado", "was changed", en)
+            saida.append(_t(f"o script `{s.get('script')}` do {s['arquivo']} {como} depois que o teste de pronto foi "
+                            f"criado (era: {s.get('texto')}); volte o script (o líder muda com pronto atualizar)",
+                            f"the `{s.get('script')}` script in {s['arquivo']} {como} after the done test was created "
+                            f"(it was: {s.get('texto')}); put the script back (the leader changes it with pronto atualizar)", en))
+    for rel, h in sorted((dados.get("configs") or {}).items()):
+        if _sha256(Path(pasta) / rel) != h:
+            saida.append(_t(f"o arquivo de configuração {rel}, citado no comando do teste, mudou depois que o teste de "
+                            f"pronto foi criado; volte o arquivo (o líder muda com pronto atualizar)",
+                            f"the config file {rel}, named in the test command, changed after the done test was "
+                            f"created; put it back (the leader changes it with pronto atualizar)", en))
+    return saida
+
+
+def _faltando_agora(pasta, cmd, dados):
+    """Na hora de rodar: (do ambiente, do projeto). Só o que falta e era do AMBIENTE é 'sem ferramenta' (outra
+    máquina); o que estava no projeto quando o teste foi criado e sumiu é da equipe (a tarefa falha)."""
+    an = _analisar(pasta, [cmd])
+    gravadas = dados.get("ferramentas") or {}
+    amb, proj = [], []
+    for chave in an["faltam_ferramentas"]:
+        (proj if gravadas.get(chave) == "projeto" else amb).append(chave.split(":", 1)[1])
+    return amb, proj
+
+
+def _rodar_comandos(pasta, dados, timeout, en):
+    """Roda cada comando do registro; devolve a lista de resultados. Regra única (11ª auditoria): saiu diferente de
+    0 = não passou, seja qual for a mensagem; 'sem ferramenta' só pela conferência estática ANTES de rodar."""
+    saida = []
+    cmds = _comandos(dados.get("comandos"))
+    mudou = _fixos_mudados(pasta, dados, en)
+    if mudou:
+        return [{"comando": " && ".join(_mostrar_cmd(c) for c in cmds), "codigo": None, "ok": False, "problema": "",
+                 "motivo": "; ".join(mudou), "segundos": 0, "saida": ""}]
+    for cmd in cmds:
         ini = time.time()
-        codigo, out, err, problema = _executar(cmd, pasta, timeout)
-        if problema == "nao_encontrado":
-            motivo = _t(f"comando não encontrado: {_primeiro_token(cmd)}", f"command not found: {_primeiro_token(cmd)}", en)
-        elif problema == "timeout":
+        amb, proj = _faltando_agora(pasta, cmd, dados)
+        if amb:
+            saida.append({"comando": _mostrar_cmd(cmd), "codigo": None, "ok": False, "problema": "nao_encontrado",
+                          "motivo": _t(f"o programa do teste não existe neste computador: {', '.join(amb)}",
+                                       f"the test program does not exist on this computer: {', '.join(amb)}", en),
+                          "segundos": 0, "saida": ""})
+            continue
+        if proj:
+            saida.append({"comando": _mostrar_cmd(cmd), "codigo": None, "ok": False, "problema": "",
+                          "motivo": _t(f"o programa do teste sumiu do projeto ({', '.join(proj)}; estava lá quando o "
+                                       f"teste foi criado): volte ou reinstale (ex. npm install)",
+                                       f"the test program is gone from the project ({', '.join(proj)}; it was there "
+                                       f"when the test was created): put it back or reinstall (e.g. npm install)", en),
+                          "segundos": 0, "saida": ""})
+            continue
+        cwds = [cwd for _, cwd in _partes_cmd(cmd)]
+        codigo, out, err, problema = _executar(cmd, pasta, timeout, modo_teste=True, caminhos=_dirs_bin(pasta, cwds))
+        if problema == "timeout":
             motivo = _t(f"passou do tempo limite ({timeout} s) e foi encerrado", f"exceeded the time limit ({timeout} s) and was stopped", en)
         elif problema:
             motivo = _t(f"não rodou: {problema}", f"did not run: {problema}", en)
-        elif codigo != 0 and _ferramenta_ausente(cmd, (out or "") + "\n" + (err or "")):
-            problema = "nao_encontrado"         # a ferramenta do teste falta (pela saída): é com o líder
-            nome = _ferramenta_ausente(cmd, (out or "") + "\n" + (err or ""))
-            motivo = _t(f"ferramenta do teste ausente neste computador: {nome}", f"test tool missing on this computer: {nome}", en)
         elif codigo != 0:
             motivo = _t(f"saiu com código {codigo}", f"exited with code {codigo}", en)
         else:
             motivo = ""
         saida.append({"comando": _mostrar_cmd(cmd), "codigo": codigo, "ok": codigo == 0 and not problema,
-                      "problema": problema, "motivo": motivo, "segundos": round(time.time() - ini, 2),
+                      "problema": "" if problema == "nao_encontrado" else problema, "motivo": motivo,
+                      "segundos": round(time.time() - ini, 2),
                       "saida": _filtrar_saida((out or "") + ("\n" + err if err else ""))})
     return saida
 
@@ -823,18 +1037,21 @@ def atualizar(pasta, tarefa_id, comando=None, descricao=None, arquivos=None, equ
     novos_cmds = _comandos(comando) if comando is not None else dados["comandos"]
     if not novos_cmds:
         return _res("falhou", _t("comando do teste vazio.", "empty test command.", en))
-    falta = _programas_faltando(pasta, novos_cmds) if comando is not None else []
-    if falta:
-        return _recusa_programa(falta, en)
+    an = _analisar(pasta, novos_cmds)      # o script/configuração de agora passa a valer (o líder decidiu)
+    if an["falta"]:
+        return _recusa_programa(an["falta"], en)
     lista = list(arquivos) if arquivos is not None else list((dados.get("arquivos") or {}).keys())
     hashes, erro = _hashes(pasta, lista, en)
     if erro:
         return _res("falhou", erro)
     hist = list(dados.get("historico") or [])
     hist.append({"versao": dados.get("versao", 1), "data": _agora(), "comandos": dados.get("comandos"),
-                 "arquivos": dados.get("arquivos"), "descricao": dados.get("descricao", ""), "autor": str(autor), "nota": str(nota or "")})
-    dados.update({"comandos": novos_cmds, "arquivos": hashes, "versao": int(dados.get("versao", 1)) + 1, "historico": hist,
+                 "arquivos": dados.get("arquivos"), "scripts": dados.get("scripts"), "configs": dados.get("configs"),
+                 "descricao": dados.get("descricao", ""), "autor": str(autor), "nota": str(nota or "")})
+    dados.update({"comandos": novos_cmds, "arquivos": hashes, "ferramentas": an["ferramentas"], "scripts": an["scripts"],
+                  "configs": an["configs"], "versao": int(dados.get("versao", 1)) + 1, "historico": hist,
                   "atualizado_em": _agora(), "estado_inicial": "nao_rodado"})
+    _guardar_copias(pasta, hashes)
     if descricao is not None:
         dados["descricao"] = str(descricao)
     if equipe is not None:

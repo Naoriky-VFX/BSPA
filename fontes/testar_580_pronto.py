@@ -152,7 +152,7 @@ def t2_tdd_bordas():
         {"tarefa_id": "x", "comandos": ["comando-que-nao-existe-bspa-580 --versao"], "arquivos": {}}), encoding="utf-8")
     r = bp.rodar(p, "x")
     confere("M5: programa inexistente no rodar = sem_ferramenta (aviso para o líder, não falha da equipe)",
-            r["situacao"] == "aviso" and r["tarefas"].get("x") == "sem_ferramenta" and "não encontrado" in r["achados"][0]["motivo"]
+            r["situacao"] == "aviso" and r["tarefas"].get("x") == "sem_ferramenta" and "não existe neste computador" in r["achados"][0]["motivo"]
             and "líder" in r["motivo"], r)
     r = bp.atualizar(p, "x", comando="outro-programa-inexistente-bspa y")
     confere("M5: atualizar para programa que não existe = recusado", r["situacao"] == "falhou"
