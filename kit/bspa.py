@@ -2432,6 +2432,12 @@ class _Trava:
                     self.copias[_rel_norm(rel)] = _ler_bytes(p)
             except OSError:
                 continue
+        try:     # F3 (16ª): foto do início também do script/config dos testes de pronto que são da área da equipe
+            for rel in _mod580("bspa_pronto").fixos_arquivos(self.pasta):
+                if (self.pasta / rel).is_file():
+                    self.copias.setdefault(_rel_norm(rel), _ler_bytes(self.pasta / rel))
+        except Exception:
+            pass
 
     def _arquivos(self):
         n = 0
@@ -8676,6 +8682,10 @@ def _pronto_run(args):
         return 1 if (fora_reg or fixos) else 0
     if acao == "atualizar":
         if not _so_lider(acao):
+            return 1
+        if _equipes_rodando(pasta) and bp.integro(pasta, tid, en=EN).get("situacao") == "falhou":   # F2 (16ª)
+            print(tr("uma equipe está rodando e o arquivo de teste mudou: espere o fim da rodada.",
+                     "a team is running and the test file changed: wait for the end of the round."))
             return 1
         _registrar(pasta, equipe="claude", ia="kit", evento="pronto_criando", tarefa=str(tid), acao="atualizar")
         r = bp.atualizar(pasta, tid, comando=list(args.comando) if args.comando else None,

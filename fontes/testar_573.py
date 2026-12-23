@@ -200,9 +200,12 @@ def t7_rebalancear_sem_leitura():
 def t8_opencode_teto():
     print("\n--- 8 (M9): o OpenCode grátis não fica com fatia grande demais ---")
     hora = bspa._hora()
-    med = {"claude": bspa._medida("claude", [{"pct": 20, "janela": "5h", "volta": "2026-12-23T18:00:00-03:00"}], "t", hora),
+    from datetime import datetime, timedelta, timezone
+    _am = datetime.now(timezone(timedelta(hours=-3))) + timedelta(days=1)  # sempre no futuro (data fixa vencia)
+    v18, v19 = _am.isoformat(timespec="seconds"), (_am + timedelta(hours=1)).isoformat(timespec="seconds")
+    med = {"claude": bspa._medida("claude", [{"pct": 20, "janela": "5h", "volta": v18}], "t", hora),
            "codex": bspa._medida("codex", [], "t"),
-           "antigravity": bspa._medida("antigravity", [{"pct": 95, "janela": "5h", "volta": "2026-12-23T19:00:00-03:00"}], "t", hora),
+           "antigravity": bspa._medida("antigravity", [{"pct": 95, "janela": "5h", "volta": v19}], "t", hora),
            "opencode": dict(bspa._medida("opencode", [], "t"), uso={"pedidos": 20, "limitado": False, "volta": None})}
     av = bspa._avaliar_risco(None, "12", "medio", medidas=med)
     fat = bspa._fatias(av)

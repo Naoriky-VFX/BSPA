@@ -589,6 +589,49 @@ def t8_auditoria15():
         os.environ["PATH"] = path_antes
 
 
+def t9_auditoria16():
+    print("\n[9] auditoria final (opção com valor antes do script do npm, atualizar mostra o arquivo de teste, lint do "
+          "projeto inteiro e o config)")
+    path_antes = os.environ.get("PATH", "")
+    bin_ = FERR / "bin16"
+    os.environ["PATH"] = str(bin_) + os.pathsep + path_antes
+    try:
+        # F1: 'npm --loglevel warn test' guarda o script; script inexistente depois da opção é recusado
+        _programa(bin_, "npm", "import sys\nsys.exit(0)\n")
+        p = projeto("f1-16", {"package.json": json.dumps({"scripts": {"test": "python testes/ta.py",
+                                                                      "t:x": "python testes/ta.py"}})})
+        a1 = bp._analisar(p, ["npm --loglevel warn test"])
+        a2 = bp._analisar(p, ["npm --loglevel silent run t:x"])
+        a3 = bp._analisar(p, ["npm --loglevel silent run nao-existe"])
+        a4 = bp._analisar(p, ["npm -s test"])
+        confere("F1 (16ª): com opção de valor antes do subcomando o script do teste é guardado ('npm --loglevel warn "
+                "test', '... run t:x'), script inexistente é recusado; 'npm -s test' não muda",
+                [s["script"] for s in a1["scripts"]] == ["test"] and [s["script"] for s in a2["scripts"]] == ["t:x"]
+                and a3["forma"] and "nao-existe" in a3["forma"][0] and [s["script"] for s in a4["scripts"]] == ["test"],
+                (a1["scripts"], a2["scripts"], a3["forma"], a4["scripts"]))
+
+        # F2: 'pronto atualizar' mostra o antes e o depois do arquivo de teste cujo hash mudou
+        p = projeto("f2-16", {"testes/t3.py": "import sys\nsys.exit(1)\n"})
+        bp.criar(p, "t3", f'"{PY}" testes/t3.py', arquivos=["testes/t3.py"])
+        (p / "testes" / "t3.py").write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+        r = bp.atualizar(p, "t3", descricao="texto novo")
+        confere("F2 (16ª): o atualizar mostra o antes e o depois do arquivo de teste que mudou",
+                r["situacao"] == "passou" and "arquivo de teste testes/t3.py" in r["motivo"]
+                and "sys.exit(0)" in r["motivo"] and "sys.exit(1)" in r["motivo"], r["motivo"])
+
+        # F4: o lint do projeto inteiro (formatando) não toca no --config do teste
+        p = projeto("f4-16", {"testes/t.py": "import sys\nsys.exit(1)\n", "frontend/conf_t.py": "x=1\n",
+                              "frontend/app.py": "x=1\n"})
+        bp.criar(p, "c1", f'"{PY}" testes/t.py --config frontend/conf_t.py', arquivos=["testes/t.py"])
+        cfg = (p / "frontend" / "conf_t.py").read_bytes()
+        r = bp.lint(p, ferramentas={"ruff": [PY, str(RUFF_FALSO)]})
+        confere("F4 (16ª): 'lint' do projeto inteiro formata o código mas não o arquivo de --config do teste",
+                (p / "frontend" / "conf_t.py").read_bytes() == cfg and "frontend/app.py" in r["formatados"]
+                and "frontend/conf_t.py" not in r["formatados"], r)
+    finally:
+        os.environ["PATH"] = path_antes
+
+
 def main():
     t1_tdd()
     t2_tdd_bordas()
@@ -598,6 +641,7 @@ def main():
     t6_auditoria13()
     t7_auditoria14()
     t8_auditoria15()
+    t9_auditoria16()
     total = len(falhas)
     print(f"\n{'TUDO CERTO' if not total else f'{total} FALHA(S)'}")
     return 1 if total else 0

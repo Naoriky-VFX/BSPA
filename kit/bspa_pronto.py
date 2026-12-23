@@ -849,7 +849,7 @@ def _analisar(pasta, cmds, en=False):
                 k = next((i for i, t in enumerate(ts) if not t.startswith("-")), None)
                 sub = ts[k] if k is not None else ("install" if nome == "yarn" else "")   # N3 (15ª): yarn = yarn install
                 if k and "=" not in ts[k - 1] and sub not in _INSTALA | _RODA and k + 1 < len(ts):
-                    sub = ts[k + 1]          # N3: npm --loglevel silent install ('silent' é o valor da opção)
+                    sub, k = ts[k + 1], k + 1     # N3: npm --loglevel silent install ('silent' é o valor da opção)
                 if sub == "exec":
                     x = next((t for t in ts[ts.index("exec") + 1:] if not t.startswith("-")), "X")
                     faltou(_t(f"`{nome} exec` fica fora do teste: use `npx {x}` ou `node_modules{chr(92)}.bin{chr(92)}{x}`",
@@ -861,7 +861,7 @@ def _analisar(pasta, cmds, en=False):
                               f"`{nome} {sub}` installs or downloads packages: install first; the test only runs (e.g. "
                               f"`{nome} test`)", en), lista="forma")
                     continue
-                script = _script_de(nome, toks_g)
+                script = _script_de(nome, [toks_g[0]] + ts[k:]) if k is not None else ""   # F1 (16ª): do subcomando em diante
                 if script:
                     if pasta_g:
                         base_g = Path(base) / pasta_g
@@ -1217,6 +1217,21 @@ def fixos_protegidos(pasta):
     return saida
 
 
+def fixos_arquivos(pasta):
+    """F3 (16ª): arquivos de script (package.json) e de --config de todas as definições, para a foto do início da
+    rodada (a trava guarda a cópia mesmo dentro da área da equipe; o _ja_no_inicio enxerga o início)."""
+    saida = []
+    for tid in _ids_registrados(pasta):
+        try:
+            d = _ler_teste(Path(pasta), tid) or {}
+        except ValueError:
+            continue
+        for rel in [s.get("arquivo") for s in d.get("scripts") or [] if isinstance(s, dict)] + list(d.get("configs") or {}):
+            if rel and rel not in saida:
+                saida.append(rel)
+    return saida
+
+
 def _fixos_mudados(pasta, dados, en, rodada=None):
     """Script do package.json e arquivo de configuração que o teste roda, guardados na definição: mudaram? Quem?
     -> [{texto, quem}]: 'equipe' (arquivo da área da equipe da tarefa: ela volta), 'rodada' (na área da equipe que
@@ -1543,6 +1558,10 @@ def atualizar(pasta, tarefa_id, comando=None, descricao=None, arquivos=None, equ
     trocas += [_t(f"arquivo de configuração {rel} (o de agora passa a valer): ", f"config file {rel} (the current one "
                   f"now counts): ", en) + _antes_depois(pasta, rel, (dados.get("configs") or {})[rel], en)
                for rel, h in sorted(an["configs"].items()) if (dados.get("configs") or {}).get(rel) not in (None, h)]
+    # F2 (16ª): e do arquivo de teste cujo hash mudou (o líder vê o que passa a valer)
+    trocas += [_t(f"arquivo de teste {rel}: ", f"test file {rel}: ", en) + _antes_depois(pasta, rel, (dados.get("arquivos")
+                                                                                                    or {})[rel], en)
+               for rel, h in sorted(hashes.items()) if (dados.get("arquivos") or {}).get(rel) not in (None, h)]
     hist = list(dados.get("historico") or [])
     hist.append({"versao": dados.get("versao", 1), "data": _agora(), "comandos": dados.get("comandos"),
                  "arquivos": dados.get("arquivos"), "scripts": dados.get("scripts"), "configs": dados.get("configs"),
@@ -1870,7 +1889,7 @@ def lint(pasta, arquivos=None, area=None, formatar=True, timeout=300, ferramenta
         alvo = _varrer(pasta, exts)
     if area is not None:
         alvo = [a for a in alvo if _na_area(a, area)]
-    prot = protegidos(pasta)
+    prot = protegidos(pasta) + fixos_protegidos(pasta)      # F4 (16ª): o lint do projeto inteiro também não
     alvo = [a for a in alvo if not any(_casa(a, x) for x in prot)]   # teste de pronto: nunca tocado pelo lint
     lings = _linguagens_de(alvo)
     relatorio = f"{PASTA_GARANTIR}/{_nome_relatorio('lint', nome)}"

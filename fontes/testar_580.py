@@ -1518,6 +1518,48 @@ def t18_auditoria15():
             "frase própria", rc == 1 and "não existe mais neste computador" in out, out[-500:])
 
 
+def t19_auditoria16():
+    print("\n--- 19: auditoria final (atualizar com equipe rodando e teste trocado; mudança do líder entre rodadas na "
+          "área da equipe) ---")
+    fb = TMP / "npm-falso-16"
+    _programa_falso(fb, "npm", FAKE_NPM)
+    env = {"NPM_CONFIG_OFFLINE": "true", "PATH": str(fb) + os.pathsep + os.environ.get("PATH", "")}
+    import time as _t
+
+    # F2: com a equipe rodando e o arquivo de teste trocado por ela, o líder roda 'pronto atualizar': recusado
+    p = _projeto14()
+    escrever(p, "tests/t3.py", _existe("backend/c.py"))
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t3", "--comando", f"{PY} tests/t3.py", "--arquivo", "tests/t3.py",
+          "--equipe", "opencode")
+    pr = rec.equipe(p, "opencode", "C.", "t3", esperar=False, cenario=[
+        {"terminal": "tests/t3.py", "texto": "import sys\nsys.exit(0)\n"}, {"pulsa": 8},
+        {"escreve": "backend/errado.py", "texto": "x\n"}, {"fala": "feito"}, {"sai": 0}])
+    _t.sleep(4)
+    rc_a, out_a = rodar("pronto", "atualizar", "--pasta", p, "--tarefa-id", "t3", "--descricao", "texto novo")
+    out = pr.communicate(timeout=300)[0]
+    confere("F2 (16ª): com equipe rodando e o arquivo de teste trocado, o 'pronto atualizar' é recusado (espere o fim "
+            "da rodada); o teste volta e a tarefa errada não fecha",
+            rc_a == 1 and "espere o fim da rodada" in out_a and eventos(p, "pronto_violado")
+            and not rec.ultimo(p, "t3", "feita") and "sys.exit(0)" not in (p / "tests" / "t3.py").read_text(encoding="utf-8"),
+            out_a + out[-500:])
+
+    # F3: teste SEM --equipe com o package.json na área da equipe; o líder muda o script ENTRE rodadas
+    p = _projeto14()
+    escrever(p, "frontend/package.json", json.dumps({"name": "x", "scripts": {"test:f": f"{PY} ../testes/tf.py"}}, indent=2))
+    escrever(p, "testes/tf.py", _existe(str(p / "frontend" / "a.js")))
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "tf", "--comando", "cd frontend && npm run test:f", "--arquivo",
+          "testes/tf.py", extra=env)
+    escrever(p, "frontend/package.json", json.dumps({"name": "x", "scripts": {"test:f": f"{PY} ../testes/tf.py --verbose"}},
+                                                     indent=2))
+    rc, out = rec.equipe(p, "antigravity", "F.", "tf", env=env, cenario=[{"escreve": "frontend/a.js", "texto": "x\n"},
+                                                                         {"fala": "feito"}, {"sai": 0}])
+    agora = json.loads((p / "frontend" / "package.json").read_text(encoding="utf-8"))["scripts"]["test:f"]
+    confere("F3 (16ª): mudança do líder ENTRE rodadas no script da área da equipe (teste sem --equipe) fica aguardando "
+            "o líder: não é desfeita e a equipe não leva devolução",
+            agora.endswith("--verbose") and rec.ultimo(p, "tf", "pronto_com_lider") and not eventos(p, "devolvida")
+            and not rec.ultimo(p, "tf", "feita"), out[-700:])
+
+
 def out_t_lider(texto):
     """Só as linhas 'Para o líder' de uma saída."""
     return "\n".join(l for l in texto.splitlines() if "Para o líder" in l)
@@ -1527,7 +1569,7 @@ def main():
     for t in (t1_planejar, t2_testes_primeiro, t3_lint_fim_da_equipe, t4_garantir, t5_triagem_devolver, t6_entrega,
               t7_operar, t8_agente_unico, t9_silencio_ingles, t10_contrato_antigo, t11_ajustes, t12_auditoria9,
               t13_auditoria10, t14_auditoria11, t15_auditoria12,
-              t16_auditoria13, t17_auditoria14, t18_auditoria15):
+              t16_auditoria13, t17_auditoria14, t18_auditoria15, t19_auditoria16):
         try:
             t()
         except Exception as exc:  # noqa: BLE001
