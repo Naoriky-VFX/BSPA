@@ -81,8 +81,10 @@ leader = ("Liderança: Claude Code com Opus, sempre. Confira o modelo real com /
           "recupera, reorganiza a equipe, grava .bspa/orientacao-fable.md e devolve; enquanto isso, não lance tarefas; depois, "
           "leia a orientação antes de continuar. Em silêncio: só uma linha quando ele entra e quando devolve. Registre no CHECKPOINT.")
 
-final_review = ("Revisão final do Opus, sempre: estude o projeto inteiro (inclusive o que as outras IAs e os subagentes "
-                "fizeram), confira cada requisito, rode o teste completo como o usuário usaria, corrija ou devolva o que "
+final_review = ("Revisão final do Opus, sempre: antes dela, rode o garantir por script (com o kit: python bspa.py garantir "
+                "--pasta .) e leia o relatório em .bspa/garantir/. Estude o projeto inteiro (inclusive o que as outras IAs e os subagentes "
+                "fizeram), confira cada requisito pelo teste de pronto gravado antes do código (testes primeiro, 5.8; com o kit: "
+                "python bspa.py pronto criar --tarefa-id N, ou geral no agente único), rode o teste completo como o usuário usaria, corrija ou devolva o que "
                 "estiver errado e repita o teste. Só então entregue: o que foi feito, o que foi testado, o que ficou sem "
                 "teste, plugins usados e a lista de chaves que faltam.")
 
@@ -403,8 +405,10 @@ data["en"] = {
             "recovers, reorganizes the team, writes .bspa/orientacao-fable.md and hands back; meanwhile, launch no task; afterwards, read the guidance before going on. "
             "Silently: only one line when it comes in and when it hands back. "
             "Log it in the CHECKPOINT."),
- "final_review": ("Final review by Opus, always: study the whole project (including what the other AIs and the subagents did), "
-                  "check each requirement, run the full test the way the user would, fix or send back what is wrong and repeat the test. "
+ "final_review": ("Final review by Opus, always: before it, run the gate by script (with the kit: python bspa.py garantir --pasta .) "
+                  "and read the report in .bspa/garantir/. Study the whole project (including what the other AIs and the subagents did), "
+                  "check each requirement through the done test saved before the code (tests first, 5.8; with the kit: "
+                  "python bspa.py pronto criar --tarefa-id N, or geral with a single agent), run the full test the way the user would, fix or send back what is wrong and repeat the test. "
                   "Only then deliver: what was done, what was tested, what was left untested, plugins used and the list of missing keys."),
  "plugins_rule": ("Plugins: Claude (the leader) decides. Read plugins.json, take only the ones for the project type (plus Quality, Security and Automation), "
                   "prefer reviewed ones with more stars, install only in the project folder scope, test and drop what does not help. "

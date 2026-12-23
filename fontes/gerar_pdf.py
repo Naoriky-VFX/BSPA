@@ -1,4 +1,4 @@
-# Gera o PDF público da Metodologia BSPA em português e em inglês (A4 deitado, 14 páginas).
+# Gera o PDF público da Metodologia BSPA em português e em inglês (A4 deitado, 15 páginas; a 6 é a das cinco fases da 5.8).
 # Uso (na raiz do repositório): python fontes/gerar_pdf.py
 # Saída: docs/Metodologia_BSPA.pdf e docs/BSPA_Methodology.en.pdf
 # Usa só o que já está no repositório: regras.json, as ilustrações de assets/ e os prints de docs/testes/.
@@ -82,7 +82,7 @@ TXT = {
   "seletor": "assets/seletor.png", "terminal": "assets/terminal.png",
   "rodape": "Metodologia BSPA · criada por Evandro Tavares (Naoriky) · github.com/Naoriky-VFX/BSPA",
   "capa_sub": "Doze metodologias para conduzir projetos com IA: de um agente sozinho a equipes de IAs de empresas diferentes, lideradas pelo Claude.",
-  "capa_info": "Livre, pública e gratuita · Português e inglês · Testada com as IAs reais",
+  "capa_info": "Versão 5.8.0 · Livre, pública e gratuita · Português e inglês · Testada com as IAs reais",
   "lider": "líder", "executor": "executor", "lider_global": "Claude · líder global e local", "coord": "coordena a equipe", "ajud": "com 1 ou 2 ajudantes",
   "p2_t": "O que é a Metodologia BSPA",
   "p2_l": "A BSPA é um jeito organizado de pedir trabalho a uma IA. Você diz o que quer construir; a metodologia diz como o trabalho anda: quem planeja, quem faz, quem confere e quando você aprova. Serve para qualquer projeto que dê para dividir em tarefas e conferir se ficou certo: sites, sistemas, IA, apps, dados, documentos, pesquisa.",
@@ -122,6 +122,26 @@ TXT = {
   "p5_a": "Equipe direta: 07, 09 e 11", "p5_a_txt": "O Claude passa as tarefas direto para cada IA. Sem subagentes: até 2 ou 3 agentes no total.",
   "p5_b": "Equipes com ajudantes: 08, 10 e 12", "p5_b_txt": "Cada IA coordena a própria equipe de ajudantes, com a ferramenta dela. O Claude conta uma vez. Ajudantes não delegam.",
   "p5_ferr": "Ferramenta de ajudante de cada IA: Claude Agent · Codex spawn_agent · Antigravity invoke_subagent · OpenCode subagent",
+  "f_t": "Cinco fases, testes primeiro e um portão (5.8)",
+  "f_l": "Desde a 5.8.0, toda metodologia segue a mesma ordem. Tudo por script: sem IA, sem gastar cota, em silêncio (só no registro) e sem pergunta nova.",
+  "fases": [("Planejar", "Tipo do projeto, spec com “Decisões”, contrato e o teste de pronto gravado antes do código."),
+            ("Construir", "Equipes com a trava. No fim de cada uma: teste, format, lint da área e teste de pronto."),
+            ("Garantir", "Portão por script antes da revisão do Opus. Depois: changelog, docs e CI."),
+            ("Operar", "Lê os logs do app, agrupa os erros e abre issue. Quando chamado ou agendado."),
+            ("Retroalimentação", "Triagem: bug volta à equipe dona; mudança de produto vai ao líder.")],
+  "sempre_t": "Sempre ligados",
+  "sempre": ["Testes primeiro", "Lint e format", "Changelog automático", "Docs na entrega", "Triagem automática"],
+  "f_decide": "O tipo vem do pedido e dos arquivos, por pontos de vários sinais. O motivo fica registrado e o líder pode forçar. Sem a ferramenta instalada, o passo fica pulado e o trabalho segue: o kit nunca instala nada.",
+  "tipo_t": "Ligados pelo tipo do projeto",
+  "tipo_cab": ["Passo", "Quando liga", "O que faz"],
+  "tipo": [("Segurança", "login, pagamento, dados de cliente", "segredos + checklist OWASP Top 10"),
+           ("Dependências", "15 bibliotecas ou mais", "npm audit / pip-audit e conferências locais"),
+           ("Carga", "site, API ou bot no ar", "teste de carga leve, só local"),
+           ("Complexidade", "3000 linhas ou 40 arquivos", "acima de 15 avisa, acima de 30 devolve"),
+           ("CI no GitHub", "repositório no GitHub", "workflow de testes do GitHub Actions"),
+           ("Operar", "app no ar com sinais de produção", "logs → grupos de erro → issue"),
+           ("Índice", "projeto grande ou muita documentação", ".bspa/indice.md e o trecho de cada área")],
+  "f_testes": "Testado só no computador, sem IA e sem cota: 22 suítes, 976 verificações, todas passaram. O Operar não é vigia 24 h, a carga roda só em endereço local e o OWASP por script é indício: a revisão do Opus responde o checklist.",
   "p6_t": "Qual metodologia usar",
   "p6_l": "O Seletor sugere a metodologia de partida pelo tipo e pelo tamanho do projeto. São 40 tipos, e o “Outro” cobre o resto. É só sugestão: qualquer metodologia serve para qualquer projeto.",
   "p6_passos": ["Escolha o tipo de projeto e o tamanho.", "Veja a metodologia indicada e a equipe de robôs.", "Escolha a categoria.",
@@ -192,7 +212,7 @@ TXT = {
   "seletor": "assets/seletor.en.png", "terminal": "assets/terminal.en.png",
   "rodape": "BSPA Methodology · created by Evandro Tavares (Naoriky) · github.com/Naoriky-VFX/BSPA",
   "capa_sub": "Twelve methodologies to run projects with AI: from a single agent to teams of AIs from different companies, led by Claude.",
-  "capa_info": "Free and public · English and Portuguese · Tested with the real AIs",
+  "capa_info": "Version 5.8.0 · Free and public · English and Portuguese · Tested with the real AIs",
   "lider": "leader", "executor": "executor", "lider_global": "Claude · global and local leader", "coord": "coordinates the team", "ajud": "with 1 or 2 helpers",
   "p2_t": "What the BSPA Methodology is",
   "p2_l": "BSPA is an organized way to ask an AI for work. You say what you want to build; the methodology says how the work moves: who plans, who builds, who checks and when you approve. It works for any project you can split into tasks and verify: websites, systems, AI, apps, data, documents, research.",
@@ -232,6 +252,26 @@ TXT = {
   "p5_a": "Direct team: 07, 09 and 11", "p5_a_txt": "Claude hands the tasks straight to each AI. No subagents: up to 2 or 3 agents in total.",
   "p5_b": "Teams with helpers: 08, 10 and 12", "p5_b_txt": "Each AI coordinates its own team of helpers, with its own tool. Claude counts once. Helpers do not delegate.",
   "p5_ferr": "Each AI's helper tool: Claude Agent · Codex spawn_agent · Antigravity invoke_subagent · OpenCode subagent",
+  "f_t": "Five phases, tests first and a gate (5.8)",
+  "f_l": "Since 5.8.0, every methodology follows the same order. All by script: no AI, no quota, silently (only in the log) and with no new question.",
+  "fases": [("Plan", "Project type, spec with “Decisions”, contract and the done test saved before the code."),
+            ("Build", "Teams under the lock. At the end of each: test, format, area lint and done test."),
+            ("Assure", "A script gate before Opus's review. Then: changelog, docs and CI."),
+            ("Operate", "Reads the app's logs, groups the errors and opens an issue. When called or scheduled."),
+            ("Feedback", "Triage: a bug goes back to the owning team; a product change goes to the leader.")],
+  "sempre_t": "Always on",
+  "sempre": ["Tests first", "Lint and format", "Automatic changelog", "Docs on delivery", "Automatic triage"],
+  "f_decide": "The type comes from the request and the files, by points from several signals. The reason is logged and the leader can force it. Without the tool installed, the step is skipped and the work goes on: the kit never installs anything.",
+  "tipo_t": "Turned on by the project type",
+  "tipo_cab": ["Step", "When it turns on", "What it does"],
+  "tipo": [("Security", "login, payment, customer data", "secrets + OWASP Top 10 checklist"),
+           ("Dependencies", "15 or more libraries", "npm audit / pip-audit and local checks"),
+           ("Load", "a site, API or bot online", "a light load test, local only"),
+           ("Complexity", "3000 lines or 40 files", "above 15 warns, above 30 sends back"),
+           ("GitHub CI", "a repository on GitHub", "GitHub Actions test workflow"),
+           ("Operate", "an online app with production signs", "logs → error groups → issue"),
+           ("Index", "a big project or lots of docs", ".bspa/indice.md and each area's slice")],
+  "f_testes": "Tested only on the computer, with no AI and no quota: 22 suites, 976 checks, all passed. Operate is not a 24/7 watchdog, the load test runs on a local address only and OWASP by script is a hint: Opus's review answers the checklist.",
   "p6_t": "Which methodology to use",
   "p6_l": "The Selector suggests a starting methodology from the project type and size. There are 40 types, and “Other” covers the rest. It is only a suggestion: any methodology works for any project.",
   "p6_passos": ["Pick the project type and size.", "See the suggested methodology and the robot team.", "Choose the category.",
@@ -351,6 +391,14 @@ ol.passos li::before{content:counter(p);position:absolute;left:0;top:-1px;width:
 .op h3{color:#29D7FF}.op p{font-size:13px}
 code,.mono{font-family:'IBM Plex Mono',monospace;font-size:12px;color:#F2E7A8}
 .lic li{margin-bottom:3.5mm}
+.fases{display:grid;grid-template-columns:repeat(5,1fr);gap:5mm;margin:4mm 0 6mm}
+.fase{position:relative;border:1px solid #1D3249;border-radius:12px;padding:3.5mm;background:#0C1A2B}
+.fase:not(:last-child)::after{content:"→";position:absolute;right:-4.6mm;top:50%;transform:translateY(-50%);color:#29D7FF;font:700 15px 'Space Grotesk'}
+.fase i{font:700 11px 'IBM Plex Mono';color:#29D7FF;font-style:normal}.fase b{display:block;font-size:15px;margin:.5mm 0 1mm}
+.fase span{font-size:11.5px;color:#B8C9D9;line-height:1.4;display:block}
+ul.sempre{margin:2mm 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr;gap:2mm}
+ul.sempre li{font-size:13.5px;color:#D3E1EE;padding-left:6mm;position:relative}
+ul.sempre li::before{content:"✓";position:absolute;left:0;color:#5FD3B0;font-weight:700}
 """
 
 
@@ -371,52 +419,59 @@ def montar(T):
                      1, T, "capa", marca=False))
     ias = "".join(f'<div class="ia">{mini_robo(k)}<div><b>{e(t)}</b><span>{e(d)}</span></div></div>' for k, t, d in T["ias"])
     pg.append(pagina(f'<h2>{e(T["p2_t"])}</h2><div class="duas"><div><p class="lead">{e(T["p2_l"])}</p><ul class="lista">'
-                     + "".join(f"<li>{e(x)}</li>" for x in T["p2_pontos"]) + f'</ul></div><div><h3>{e(T["p2_ias_t"])}</h3><div class="ias">{ias}</div></div></div>', 2, T))
-    pg.append(pagina(f'<h2>{e(T["p3_t"])}</h2><p class="lead" style="margin-bottom:5mm">{e(T["p3_l"])}</p><img class="full" src="{img(T["familia"])}">', 3, T))
+                     + "".join(f"<li>{e(x)}</li>" for x in T["p2_pontos"]) + f'</ul></div><div><h3>{e(T["p2_ias_t"])}</h3><div class="ias">{ias}</div></div></div>', len(pg) + 1, T))
+    pg.append(pagina(f'<h2>{e(T["p3_t"])}</h2><p class="lead" style="margin-bottom:5mm">{e(T["p3_l"])}</p><img class="full" src="{img(T["familia"])}">', len(pg) + 1, T))
     linhas = "".join(f'<tr><td class="c">{a}</td><td><b>{e(b)}</b></td><td>{e(c)}</td><td>{e(d)}</td></tr>' for a, b, c, d in T["tab12"])
     cats = "".join(f'<div class="cat"><i>{a}</i><div><b>{e(b)}</b><span>{e(c)}</span></div></div>' for a, b, c in T["cats"])
     pg.append(pagina(f'<h2>{e(T["p4_t"])}</h2><div class="duas" style="grid-template-columns:1.35fr 1fr"><table><tr>'
                      + "".join(f"<th>{e(x)}</th>" for x in T["tab12_cab"]) + f'</tr>{linhas}</table><div><h3>{e(T["cat_t"])}</h3>{cats}'
-                     f'<p class="nota">{e(T["cat_nota"])}</p></div></div>', 4, T))
+                     f'<p class="nota">{e(T["cat_nota"])}</p></div></div>', len(pg) + 1, T))
     pg.append(pagina(f'<h2>{e(T["p5_t"])}</h2><p class="lead" style="margin-bottom:5mm">{e(T["p5_l"])}</p><div class="duas" style="grid-template-columns:1fr 1.2fr">'
                      f'<div class="dgbox"><h3>{e(T["p5_a"])}</h3><p>{e(T["p5_a_txt"])}</p>{diagrama_direto(T)}</div>'
                      f'<div class="dgbox"><h3>{e(T["p5_b"])}</h3><p>{e(T["p5_b_txt"])}</p>{diagrama_equipes(T)}</div></div>'
-                     f'<div class="ferr">{e(T["p5_ferr"])}</div>', 5, T))
+                     f'<div class="ferr">{e(T["p5_ferr"])}</div>', len(pg) + 1, T))
+    fases = "".join(f'<div class="fase"><i>{i:02d}</i><b>{e(a)}</b><span>{e(b)}</span></div>' for i, (a, b) in enumerate(T["fases"], 1))
+    tipos = "".join(f'<tr><td><b>{e(a)}</b></td><td>{e(b)}</td><td>{e(c)}</td></tr>' for a, b, c in T["tipo"])
+    pg.append(pagina(f'<h2>{e(T["f_t"])}</h2><p class="lead">{e(T["f_l"])}</p><div class="fases">{fases}</div>'
+                     f'<div class="duas" style="grid-template-columns:1fr 1.9fr"><div><h3>{e(T["sempre_t"])}</h3><ul class="sempre">'
+                     + "".join(f"<li>{e(x)}</li>" for x in T["sempre"]) + f'</ul><p class="nota">{e(T["f_decide"])}</p></div>'
+                     f'<div><h3>{e(T["tipo_t"])}</h3><table><tr>' + "".join(f"<th>{e(x)}</th>" for x in T["tipo_cab"]) + f'</tr>{tipos}</table></div></div>'
+                     f'<p class="nota" style="margin-top:4mm;color:#C9D8E6">{e(T["f_testes"])}</p>', len(pg) + 1, T))
     pg.append(pagina(f'<h2>{e(T["p6_t"])}</h2><div class="duas" style="grid-template-columns:1fr 1.55fr"><div><p class="lead">{e(T["p6_l"])}</p>'
                      '<ol class="passos">' + "".join(f"<li>{e(x)}</li>" for x in T["p6_passos"]) + f'</ol><p class="nota">{e(T["p6_nota"])}</p></div>'
-                     f'<div><img class="shot" src="{img(T["seletor"])}" style="height:150mm;object-fit:cover;object-position:top"></div></div>', 6, T))
+                     f'<div><img class="shot" src="{img(T["seletor"])}" style="height:150mm;object-fit:cover;object-position:top"></div></div>', len(pg) + 1, T))
     testes = "".join(f'<tr><td>{e(a)}</td><td>{e(b)}</td><td>{e(c)}</td><td><span class="ok">✓</span> {e(d)}</td></tr>' for a, b, c, d in T["testes"])
     pg.append(pagina(f'<h2>{e(T["p7_t"])}</h2><p class="lead" style="margin-bottom:4mm">{e(T["p7_l"])}</p><table><tr>'
                      + "".join(f"<th>{e(x)}</th>" for x in T["testes_cab"]) + f'</tr>{testes}</table><div class="g2" style="margin-top:4mm;gap:0 6mm">'
                      f'<div><img class="shot" src="{img("docs/testes/1-prontidao-codex-antigravity.png")}" style="height:30mm;object-fit:cover;object-position:top left"><div class="leg">{e(T["p7_c1"])}</div></div>'
-                     f'<div><img class="shot" src="{img("docs/testes/2-prontidao-opencode-antigravity.png")}" style="height:30mm;object-fit:cover;object-position:top left"><div class="leg">{e(T["p7_c2"])}</div></div></div>', 7, T))
+                     f'<div><img class="shot" src="{img("docs/testes/2-prontidao-opencode-antigravity.png")}" style="height:30mm;object-fit:cover;object-position:top left"><div class="leg">{e(T["p7_c2"])}</div></div></div>', len(pg) + 1, T))
     grade = "".join(f'<div><img class="shot" src="{img(a)}" style="height:66mm;object-fit:cover;object-position:top"><div class="leg">{e(b)}</div></div>' for a, b in T["p8"])
     pg.append(pagina(f'<h2>{e(T["p8_t"])}</h2><div class="g2">{grade}</div>'
-                     + (f'<p class="nota" style="margin-top:2mm">{e(T["prints_nota"])}</p>' if T["prints_nota"] else ""), 8, T))
+                     + (f'<p class="nota" style="margin-top:2mm">{e(T["prints_nota"])}</p>' if T["prints_nota"] else ""), len(pg) + 1, T))
     pg.append(pagina(f'<h2>{e(T["rec_t"])}</h2><div class="duas" style="grid-template-columns:1.1fr 1fr"><div><p class="lead">{e(T["rec_l"])}</p><ul class="lista">'
                      + "".join(f"<li>{e(x)}</li>" for x in T["rec"]) + f'</ul><p class="nota" style="font-size:13px;color:#C9D8E6">{e(T["rec_teste"])}</p></div>'
-                     f'<div><img class="shot" src="{img("docs/testes/8-v3-escritorio.jpg")}" style="height:112mm;object-fit:cover;object-position:center"><div class="leg">{e(T["rec_c"])}</div></div></div>', 9, T))
+                     f'<div><img class="shot" src="{img("docs/testes/8-v3-escritorio.jpg")}" style="height:112mm;object-fit:cover;object-position:center"><div class="leg">{e(T["rec_c"])}</div></div></div>', len(pg) + 1, T))
     def sh(a, b, h, pos="top"): return f'<div><img class="shot" src="{img(a)}" style="height:{h}mm;object-fit:cover;object-position:{pos}"><div class="leg">{e(b)}</div></div>'
     pg.append(pagina(f'<h2>{e(T["cor_t"])}</h2><p class="lead" style="margin-bottom:4mm">{e(T["cor_l"])}</p><div class="g2" style="gap:3mm 6mm">'
                      + sh("docs/testes/12-top10-antes.jpg", T["cor_antes"], 40) + sh("docs/testes/13-top10-depois.jpg", T["cor_depois"], 40)
-                     + sh("docs/testes/14-trailer.jpg", T["cor_trailer"], 52, "center") + sh("docs/testes/15-popup.jpg", T["cor_popup"], 52, "right bottom") + '</div>', 10, T))
+                     + sh("docs/testes/14-trailer.jpg", T["cor_trailer"], 52, "center") + sh("docs/testes/15-popup.jpg", T["cor_popup"], 52, "right bottom") + '</div>', len(pg) + 1, T))
     nums = "".join(f"<div><b>{a}</b><span>{e(b)}</span></div>" for a, b in T["p9_nums"])
     pg.append(pagina(f'<h2>{e(T["p9_t"])}</h2><div class="duas" style="grid-template-columns:1fr 1.25fr"><div><p class="lead">{e(T["p9_l"])}</p>'
-                     f'<div class="nums" style="grid-template-columns:1fr">{nums}</div></div><div><img class="full" src="{img(T["scripts"])}"></div></div>', 11, T))
+                     f'<div class="nums" style="grid-template-columns:1fr">{nums}</div></div><div><img class="full" src="{img(T["scripts"])}"></div></div>', len(pg) + 1, T))
     eq = "".join(f'<tr><td>{mini_robo(k, 1.1)}</td><td><b>{e(a)}</b></td><td>{e(b)}</td></tr>' for k, a, b in T["equipes"])
     pg.append(pagina(f'<h2>{e(T["p10_t"])}</h2><p class="lead">{e(T["p10_l"])}</p><p class="mono" style="margin:2mm 0 5mm;color:#29D7FF">{e(T["p10_link"])}</p>'
                      f'<div class="duas" style="grid-template-columns:1.6fr 1fr"><div><img class="shot" src="{img("docs/testes/neonflix-inicio.png")}" style="height:68mm;object-fit:cover;object-position:top">'
                      f'<img class="shot" src="{img("docs/testes/neonflix-catalogo.png")}" style="height:44mm;object-fit:cover;object-position:top;margin-top:4mm"></div>'
                      f'<div><table><tr><th></th>' + "".join(f"<th>{e(x)}</th>" for x in T["equipes_cab"]) + f'</tr>{eq}</table>'
-                     f'<img class="shot" src="{img("docs/testes/neonflix-celular.png")}" style="height:58mm;width:auto;margin:5mm auto 0"></div></div>', 12, T))
+                     f'<img class="shot" src="{img("docs/testes/neonflix-celular.png")}" style="height:58mm;width:auto;margin:5mm auto 0"></div></div>', len(pg) + 1, T))
     ops = "".join(f'<div class="op"><h3>{e(a)}</h3><p>{e(b)}</p></div>' for a, b in T["comecar"])
     pg.append(pagina(f'<h2>{e(T["p11_t"])}</h2><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5mm">{ops}</div>'
-                     f'<img class="full" src="{img(T["terminal"])}" style="margin-top:6mm"><p class="nota">{e(T["p11_req"])}</p>', 13, T))
+                     f'<img class="full" src="{img(T["terminal"])}" style="margin-top:6mm"><p class="nota">{e(T["p11_req"])}</p>', len(pg) + 1, T))
     pg.append(pagina(f'<div class="duas" style="grid-template-columns:1.4fr 1fr;align-items:start"><div><h2>{e(T["p12_t"])}</h2>'
                      f'<p class="mono" style="color:#29D7FF;margin-bottom:4mm">{e(T["lic_nome"])}</p><ul class="lista lic">'
                      + "".join(f"<li>{e(x)}</li>" for x in T["lic"]) + f'</ul></div><div style="padding-top:2mm"><div style="display:flex;gap:3mm;align-items:flex-end;margin-bottom:6mm">'
                      + "".join(mini_robo(k, 2.4) for k in ("Claude", "Codex", "Antigravity", "OpenCode"))
-                     + f'</div><h3>{e(T["autor_t"])}</h3><p>{e(T["autor"])}</p><p class="mono" style="margin-top:3mm;color:#29D7FF">{e(T["links"])}</p></div></div>', 14, T))
+                     + f'</div><h3>{e(T["autor_t"])}</h3><p>{e(T["autor"])}</p><p class="mono" style="margin-top:3mm;color:#29D7FF">{e(T["links"])}</p></div></div>', len(pg) + 1, T))
     return (f'<!doctype html><html lang="{T["lang"]}"><head><meta charset="utf-8"><title>{e(T["titulo"])}</title>'
             '<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">'
             f'<style>{CSS}</style></head><body>{"".join(pg)}</body></html>')

@@ -136,6 +136,37 @@ Os dois testes começaram do jeito que qualquer pessoa usa o plugin: `/bspa:bspa
 
 Limites: os dois testes são o mesmo tipo de projeto (site leve), feitos pelo autor, uma vez cada. O gasto de cota não foi medido com precisão nestes dois testes.
 
+## Teste local da 5.8.0 · cinco fases, testes primeiro e portão antes da revisão (sem IA)
+
+Feito em 23/12/2026 com `python fontes/testar_580.py` (73 verificações) e mais cinco suítes de módulo: `testar_580_tipo.py` (54), `testar_580_pronto.py` (57), `testar_580_garantir.py` (59), `testar_580_entrega.py` (55) e `testar_580_operar.py` (73). Testes de **comportamento**, em projetos falsos numa pasta temporária, com o simulador e o Claude falso. Nenhuma IA foi usada, nenhuma cota, nenhuma rede (`BSPA_SEM_REDE=1`), nenhuma janela, nenhuma notificação. Ferramentas como ruff, radon, npm audit e gh entraram como programas falsos. **371 verificações novas, todas passaram.** Continuaram passando as 16 suítes antigas (605 verificações): **22 suítes, 976 verificações ao todo.**
+
+O fluxo inteiro, pelo `bspa.py` (`testar_580.py`):
+
+| O que foi testado | Resultado |
+|---|---|
+| 1. Planejar: loja com login e pagamento liga a segurança em `.bspa/tipo.json` com o motivo; script simples não liga nada; `tipo --ligar/--desligar` grava a decisão do líder e o `garantir` a mantém; passo desconhecido dá erro claro e nada é gravado | passou |
+| 2. Testes primeiro: o teste de pronto é gravado antes do código e nasce vermelho; o prompt da equipe começa com ele; equipe que resolve conta como feita; equipe que não resolve volta sozinha para ela mesma (origem "kit"), sem o kit relançar; equipe que edita o teste é desfeita pela trava; teste mexido pelo terminal é restaurado e vira `pronto_violado`, que o `fable checar` vê como erro grave; equipe não consegue `pronto atualizar` | passou |
+| 3. Lint no fim da equipe: só a área dela; erro de sintaxe registrado; arquivo de fora não é tocado; sem ferramenta instalada, não trava | passou |
+| 4. `garantir`: um passo por linha, na ordem; desligado aparece com o motivo; segredo no código reprova sem mostrar o valor, vai para a triagem e vira devolução para a equipe dona; projeto limpo sai com código 0; nenhum aviso à pessoa | passou |
+| 5. Triagem no `devolver`: defeito devolve; pedido de coisa nova em `contratos/` não devolve e orienta mudança de contrato; `--tipo bug` e `--tipo mudanca` mandam; o texto curto das suítes antigas continua devolvendo; `triagem triar/decidir/fechar/listar` | passou |
+| 6. `entrega`: changelog, bloco do README e CI (com remote do GitHub); segunda entrega não duplica; sem GitHub, CI desligado com o motivo; `--sem-fechamento` não escreve nada | passou |
+| 7. `operar`: logs falsos viram issue local e triagem; chamado à mão com o passo desligado roda e diz o motivo; sem logs fica pulado | passou |
+| 8. Agente único (sem contrato): `pronto criar --tarefa-id geral`, `garantir` (falha fica "para o líder") e `entrega` | passou |
+| 9. Silêncio e inglês: nenhuma das 28 saídas novas tem pergunta nem erro do Python; `tipo`, `pronto`, `garantir`, `entrega`, `triagem` e `operar` saem em inglês com `--en`; prompt sem teste de pronto igual ao da 5.7.7 | passou |
+| 10. Contrato antigo (sem os campos novos): todos os comandos novos funcionam e o contrato não é reescrito | passou |
+
+Os módulos, um por um:
+
+| Suíte | O que confere | Verificações |
+|---|---|---|
+| `testar_580_tipo.py` | Tipo só pelo pedido (pasta vazia); loja com login e Stripe x script pequeno; API Flask, bot e sinais de produção (Dockerfile + logs ligam o operar); projeto grande, muitas bibliotecas e remote do GitHub (a senha da URL nunca aparece; GitLab não liga CI); README que só cita "login" não liga nada; força do líder; `tipo.json` quebrado; índice do projeto (Python pelo ast, JS por regex, títulos das docs, incremental, trecho por área, corte por limite, nada fora de `.bspa/`) | 54 |
+| `testar_580_pronto.py` | Testes de pronto: grava antes do código com o hash do teste, vermelho, passou depois do código, critério fraco avisado, teste adulterado ou apagado não passa, só o líder atualiza; bordas (comando inexistente, timeout, vários comandos, registro corrompido); lint e format (sem ferramenta = pulado, sintaxe do Python sem criar `__pycache__`, ordem format → lint, só a área da equipe); complexidade (20 desvios avisa, 35 reprova, arquivo de teste nunca reprova, JS aproximado, radon falso usado quando existe) | 57 |
+| `testar_580_garantir.py` | Segredos (chaves reais pegas, valor mascarado, marcadores e `.env.example` ignorados); OWASP (SQL montado com texto, eval, pickle, shell=True, innerHTML, verify=False, debug, CORS, senha sem hash; relatório com os 10 itens e a pergunta para o Opus); dependências (npm audit e pip-audit falsos, sem rede = pulado, nome parecido com outro pacote, versão sem fixar); carga (só endereço local, porta ocupada = pulado, sobe e derruba o app, 500 reprova); entrada estranha | 59 |
+| `testar_580_entrega.py` | Changelog (registro + ENTREGAS + git, sem duplicar, no topo, CRLF preservado, sem git); docs (bloco no README e nas regras, `docs/ESTRUTURA.md`, idempotente, marcador pela metade não mexe, pendências que pedem texto); CI (Node, Python, os dois, workflow da pessoa intocado, nada para testar = pulado); ordem da entrega e nada escrito fora do permitido | 55 |
+| `testar_580_operar.py` | Triagem (bug x mudança com pontos auditáveis, equipe dona pelo contrato, indeciso segue como bug, segredo não vai para o arquivo, decidir e fechar); operar (acha os logs, agrupa erros iguais com ids diferentes, aponta o arquivo do projeto, lê só o que é novo, rotação, log enorme e binário, issue sem repetir, anomalia, gh falso só com `github=True`, sem gh = só local) | 63 |
+
+Limites: são testes locais, com programas falsos no lugar das ferramentas e das IAs. O teste com as IAs reais vem em seguida.
+
 ## Teste local da 5.7.7 · Fable chamado pelo kit e cota do Claude fora do terminal (sem IA)
 
 Feito em 23/12/2026 com `python fontes/testar_577.py`: testes de **comportamento**. Nenhuma IA foi usada, o Fable nunca foi aberto de verdade (Claude falso), nenhuma janela abriu, nenhuma notificação. **17 verificações, todas passaram.** Continuaram passando: as outras 15 suítes (571 43, 572 35, 573 21, 574 16, 575 26, 576 32, apresentação 34, comunidade 29, correções 40, divisão 24, Fable 66, preparar 50, recuperação 81, risco 43, sugestões 48; 605 verificações ao todo).
@@ -400,6 +431,7 @@ Pesquisa feita em 18/12/2026, com base no que cada projeto mostra publicamente. 
 - A apresentação em PDF (5.5.0) foi testada só no Windows, com o Edge invisível (`python fontes/testar_apresentacao.py`, 33 verificações, todas passaram). Mac e Linux não foram testados.
 - O risco de pausa e a volta automática (5.4.0) foram testados só no computador (`python fontes/testar_risco.py`, 40 verificações, todas passaram). A faixa de gasto parte de uma só medição real (projeto leve) e a conversão para a semana não foi medida.
 - O Fable como reserva do Opus (5.3.0) foi testado só no computador, com um comando falso no lugar do Claude (`python fontes/testar_fable.py`, 48 verificações, todas passaram). O Fable nunca foi aberto de verdade. Também não há vigia automático: se o Opus travar ou não perceber o erro, ninguém chama o Fable.
+- A 5.8.0 foi testada só no computador (22 suítes, 976 verificações, todas passaram), com programas falsos no lugar do ruff, do radon, do npm audit, do pip-audit e do gh. O `operar` não é vigia 24 h; a carga roda só em endereço local; o OWASP por script é indício, não prova (a revisão do Opus responde o checklist); sem linter instalado, o lint confere só a sintaxe do Python.
 
 ---
 Metodologia BSPA · criada por Evandro Tavares (Naoriky) · [Licença Pública Livre BSPA 1.0](../LICENCA.md)

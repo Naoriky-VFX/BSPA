@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.7-29D7FF?style=flat-square" />
+  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-5.8-29D7FF?style=flat-square" />
   <img alt="metodologias" src="https://img.shields.io/badge/metodologias-12-5FD3B0?style=flat-square" />
   <img alt="IAs" src="https://img.shields.io/badge/IAs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
   <img alt="testes reais" src="https://img.shields.io/badge/testes%20reais-aprovados-5FD3B0?style=flat-square" />
@@ -109,6 +109,8 @@ O líder é o Claude Code com Opus, dentro do VS Code. Esta tela é do teste fei
 
 <p align="center"><img src="docs/testes/3-equipes-recebem-a-tarefa.png" alt="Janelas das equipes OpenCode e Antigravity recebendo a tarefa da metodologia 12, categoria Autônoma Econômica" width="100%" /></p>
 
+**Desde a 5.8:** o `contrato criar --pedido` também lê o tipo do projeto e, antes de soltar as equipes, o líder grava o teste de pronto de cada tarefa (`pronto criar`). A equipe recebe o teste no começo da tarefa e não pode mexer nele.
+
 ### Passo 3 · As equipes trabalham ao mesmo tempo, com ajudantes
 
 Cada coordenador manda o seu ajudante fazer uma parte. Aqui o OpenCode chama o ajudante para melhorar os dados das obras enquanto ele mesmo cuida do catálogo. O código aparece na janela conforme é escrito.
@@ -117,11 +119,15 @@ Cada coordenador manda o seu ajudante fazer uma parte. Aqui o OpenCode chama o a
 
 <p align="center"><img src="docs/testes/5-equipes-escrevendo-codigo.png" alt="OpenCode e Antigravity escrevendo código em paralelo, cada um nos seus próprios arquivos" width="100%" /></p>
 
+**Desde a 5.8:** no fim de cada equipe, o kit confere o teste, formata, roda o lint só na área dela e roda o teste de pronto. Se falhar, a tarefa volta para a própria equipe.
+
 ### Passo 4 · Entrega e revisão
 
 Cada equipe testa a sua parte, escreve o que fez em [ENTREGAS.md](demo/neonflix/ENTREGAS.md) e encerra com **código 0** e **"Ajudantes chamados: 1"**. Depois, o Claude junta tudo e testa a página inteira: 40 cards com capa desenhada, Top 10, busca, Minha Lista e janela da obra, **0 erros** no computador e no celular.
 
 <p align="center"><img src="docs/testes/6-equipes-entregam.png" alt="OpenCode e Antigravity encerram com código 0 e Ajudantes chamados: 1" width="100%" /></p>
+
+**Desde a 5.8:** antes da revisão final, o `garantir` roda o portão por script (lint, testes de pronto e os passos ligados pelo tipo). Depois da revisão, a `entrega` fecha com changelog, docs e CI (se ligado).
 
 ### Economia
 
@@ -136,6 +142,8 @@ Ideias que vieram da comunidade (comentários no dev.to) e de uma queda de energ
 - **Contrato em arquivo.** `contrato criar --metodo 08 --categoria AE` grava de quem é cada pasta e arquivo. Tipos e esquemas usados por mais de uma equipe ficam em `contratos/`, que só o líder muda. `contrato mudar` sobe a versão e avisa quem é afetado.
 - **Trava de escrita.** Se uma equipe edita um arquivo fora da sua área, o kit desfaz na hora e grava "barrado" no registro.
 - **Registro.** `.bspa/registro.jsonl` só recebe linhas novas: quem reservou, sinal de vida, barrado, feita, liberada e o motivo.
+- **Teste de pronto protegido (5.8).** Só o líder cria ou muda um teste de pronto (`pronto atualizar --nota`). Se uma equipe mexe no arquivo do teste, a trava desfaz. Se a mudança passou sem a trava ver, o kit restaura o teste e registra `pronto_violado`, que o `fable checar` lê como contrato violado.
+- **Devolução com triagem (5.8).** O `devolver` passa pela triagem antes de gravar. Bug volta para a equipe; só vai para o líder o que a triagem vê com segurança como mudança de produto. `--tipo bug` ou `--tipo mudanca` é a decisão do líder e vale sempre.
 - **Recuperação.** `retomar` diz por que o trabalho parou (energia, internet, cota ou queda) e o que cada equipe já fez, deixou pela metade ou nem começou. O que está gravado em arquivo não se perde.
 - **Cota de todas as IAs.** `cotas` lê a cota do Claude, do Codex e do Antigravity sem gastar nada (o OpenCode grátis é estimado pelo uso de hoje). Alerta em 80%; com 90% ou mais, a IA fica fora da divisão (0% do trabalho) e o projeto segue com as outras (5.7.3).
 - **Substituição.** Quando uma equipe chega a 90%, a ordem é: trocar de modelo, onde a cota é separada (OpenCode, grupos do Antigravity); passar para outra IA; dividir por arquivo entre as que ficaram; ou pausar. Só o que falta muda de mão.
@@ -160,6 +168,49 @@ python bspa.py retomar --pasta .                                     # o que par
 python bspa.py cotas --pasta .                                       # cota de cada IA
 python bspa.py substituir --equipe codex --pasta .                   # quem assume quando a cota acaba
 ```
+
+### Novo na 5.8: cinco fases, testes primeiro e um portão antes da revisão
+
+Decisões do dono (23/12). A BSPA agora segue sempre a mesma ordem: **Planejar → Construir → Garantir → Operar → Retroalimentação**.
+
+- **Planejar.** O kit lê o pedido e descobre o tipo do projeto. A spec ganha uma seção "Decisões" e o contrato é criado. Depois vem o **teste de pronto** de cada tarefa, gravado antes do código. Ele nasce vermelho e as equipes não podem mexer nele.
+- **Construir.** As equipes trabalham com a trava. No fim de cada equipe, o kit roda sozinho: confere o teste, formata, roda o lint só na área dela e roda o teste de pronto. Se falhar, a tarefa volta para a própria equipe. Quem relança é o Opus.
+- **Garantir.** Antes da revisão final do Opus, o `garantir` roda por script: lint geral, testes de pronto e, se o tipo ligou, complexidade, dependências, segurança e carga (por último). O Opus revisa com esses relatórios. Depois, a `entrega` faz o changelog, as docs e o CI.
+- **Operar.** Se o tipo ligou, o `operar` lê os logs do app, agrupa os erros, abre uma issue e faz a triagem. Roda quando chamado ou agendado.
+- **Retroalimentação.** Tudo o que volta passa pela triagem (devolução do Opus, reprovação do `garantir`, achado do Fable, issue do `operar`). Bug pontual volta para a equipe dona. Mudança de produto vira mudança de contrato com o líder (`contrato mudar`).
+
+**Sempre ligados**, em toda metodologia e categoria: testes primeiro, lint e format, changelog automático, docs na entrega e triagem automática.
+
+**Ligados pelo tipo do projeto:**
+
+| Passo | Quando liga | O que faz |
+|---|---|---|
+| Segurança | login, pagamento ou dados de cliente | procura segredos no código (o valor nunca aparece) e monta o checklist OWASP Top 10; sugere dois plugins: Security Guidance e Claude Security plugin |
+| Dependências | muitas bibliotecas (15 ou mais) | `npm audit` e `pip-audit`, se existirem, e conferências locais (nome parecido com outro pacote, versão sem fixar) |
+| Carga | site, API ou bot que fica no ar | teste de carga leve, só em endereço local |
+| Complexidade | código grande (3000 linhas ou 40 arquivos) | mede cada função: acima de 15 avisa, acima de 30 devolve |
+| CI no GitHub | repositório no GitHub | grava `.github/workflows/bspa-testes.yml` |
+| Operar | app no ar com sinais de produção | lê os logs, agrupa os erros e abre issue; sugere o plugin sentry |
+| Índice do projeto | projeto grande ou com muita documentação | grava `.bspa/indice.md` e põe o trecho da área no começo da tarefa de cada equipe; sugere o plugin serena |
+
+- **Como o kit decide o tipo.** Ele lê duas vezes: pelo pedido (`contrato criar --pedido` ou `tipo --pedido`) e pelos arquivos (no `garantir`). Cada passo só liga com pontos de vários sinais: um README que só cita "login" não liga a segurança. O motivo de cada passo fica em `.bspa/tipo.json` e no registro. O líder pode forçar com `tipo --ligar` e `tipo --desligar`.
+- **Sem custo e sem barulho.** Tudo roda por script, sem IA e sem gastar cota, em silêncio: só vai para o registro. Nenhuma pergunta nova; o guiado (G/GE) pergunta só o que já perguntava.
+- **Sem a ferramenta, segue.** Sem ruff, eslint, pip-audit ou gh instalados, o passo fica "pulado", com o motivo, e o trabalho segue. O kit nunca instala nada. Contrato antigo continua valendo.
+
+```bash
+python bspa.py contrato criar --metodo 08 --categoria AE --pedido "loja com login e pagamento" --pasta .  # contrato + tipo
+python bspa.py tipo --ver --pasta .                          # passos ligados e o motivo de cada um
+python bspa.py pronto criar --tarefa-id 1 --comando "npm test" --descricao "o carrinho soma o total" --pasta .
+python bspa.py garantir --pasta .                            # portão antes da revisão final do Opus
+python bspa.py entrega --pasta .                             # changelog, docs e CI; depois o gasto
+python bspa.py operar --logs logs/ --pasta .                 # logs do app, issue e triagem
+```
+
+**Ficou de fora de propósito:** Elasticsearch, Kibana e Logstash (o `operar` lê os logs por script); mutation testing obrigatório (num projeto crítico, o líder pode pôr como comando extra de um teste de pronto); documentos PRD e Techspec separados (no lugar, a seção "Decisões" dentro da spec).
+
+**Limites honestos:** o `operar` não é vigia 24 h, e a BSPA não faz deploy; a carga roda só em endereço local; o OWASP por script é indício, não prova: a revisão do Opus responde o checklist.
+
+Testado só no computador (`python fontes/testar_580.py` e mais cinco suítes de módulo, 371 verificações, todas passaram), com o simulador e o Claude falso: nenhuma IA, nenhuma cota e nenhuma rede. As 16 suítes antigas continuaram passando: 22 suítes, 976 verificações no total.
 
 ### Novo na 5.7.7: o Fable é chamado na hora pelo próprio kit, e a cota do Claude fora do terminal
 
@@ -519,6 +570,21 @@ python bspa.py conectar --provar                                 # prova real co
 python bspa.py retomar --checar --pasta .                        # ao abrir a sessão: algo parou no meio?
 ```
 
+Desde a 5.8 (por script, sem IA e sem cota):
+
+```bash
+python bspa.py tipo --pedido "API com login" --pasta .   # tipo do projeto e os passos que ele liga
+python bspa.py indice --pasta .                          # índice do código e das docs (.bspa/indice.md)
+python bspa.py pronto listar --pasta .                   # testes de pronto e a situação de cada um
+python bspa.py lint --pasta . --equipe codex             # format e lint só na área de uma equipe
+python bspa.py garantir --pasta .                        # portão antes da revisão final
+python bspa.py changelog --pasta .                       # CHANGELOG.md pelo registro e pelos commits
+python bspa.py docs --pasta .                            # bloco do README e docs/ESTRUTURA.md
+python bspa.py ci --pasta .                              # workflow de testes do GitHub Actions
+python bspa.py triagem listar --pasta .                  # o que voltou: bug ou mudança
+python bspa.py operar --pasta .                          # logs do app, issue e triagem
+```
+
 > No Windows, use `py -3` se o comando `python` não abrir.
 
 ## Como as multi-IA funcionam
@@ -527,7 +593,7 @@ python bspa.py retomar --checar --pasta .                        # ao abrir a se
 2. **Divisão.** Cada equipe recebe tarefas fechadas e uma área de escrita só dela, para ninguém sobrescrever o trabalho do outro.
 3. **Equipes.** O líder abre cada equipe numa janela própria com `bspa.py equipe --ia codex|antigravity|opencode --ajudantes N`. Cada coordenador chama até dois ajudantes (um nas categorias econômicas). Ajudantes não abrem outros ajudantes.
 4. **Integração.** Cada coordenador consolida os testes da sua área. O Claude junta as versões, resolve conflitos e roda o teste integrado.
-5. **Revisão final.** O Opus estuda o projeto inteiro, inclusive o que as outras IAs e os ajudantes fizeram, e só então entrega.
+5. **Revisão final.** Antes, o `garantir` roda o portão por script (5.8). O Opus estuda o projeto inteiro, inclusive o que as outras IAs e os ajudantes fizeram, e só então entrega.
 
 ## Motor de Scripts e inglês (desde a 5.1)
 
@@ -544,7 +610,8 @@ python bspa.py retomar --checar --pasta .                        # ao abrir a se
 |---|---|
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | A instrução completa. Funciona sozinha. Em inglês: [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md). |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Seletor visual, sem internet. [Abrir online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
-| [`kit/bspa.py`](kit/bspa.py) | Ferramenta de terminal: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, devolver, tarefas, retomar, dividir, lider, cotas, aguardar-cota e substituir. |
+| [`kit/bspa.py`](kit/bspa.py) | Ferramenta de terminal: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, devolver, tarefas, retomar, dividir, rebalancear, lider, cotas, aguardar-cota, substituir, fable, risco, entrega, apresentar, preparar, medidor e, na 5.8, tipo, indice, pronto, lint, garantir, changelog, docs, ci, triagem e operar. |
+| [`kit/bspa_tipo.py`](kit/bspa_tipo.py), [`bspa_pronto.py`](kit/bspa_pronto.py), [`bspa_garantir.py`](kit/bspa_garantir.py), [`bspa_entrega.py`](kit/bspa_entrega.py), [`bspa_operar.py`](kit/bspa_operar.py) | Módulos da 5.8 que o `bspa.py` chama: tipo e índice; testes de pronto, lint e complexidade; segurança, dependências e carga; changelog, docs e CI; triagem e operar. Só biblioteca padrão, sem IA. |
 | [`plugin/bspa`](plugin/bspa) | O plugin do Claude Code: o `/bspa` com o Opus e a conferência de abertura de cada sessão. Montado a partir do `kit` com `python fontes/montar_plugin.py`. |
 | [`kit/LEIA-ME.md`](kit/LEIA-ME.md) | Guia rápido do kit e de todos os comandos do terminal. |
 | [`kit/NUCLEO.md`](kit/NUCLEO.md) | Regras que valem em todas as metodologias. |
@@ -555,7 +622,7 @@ python bspa.py retomar --checar --pasta .                        # ao abrir a se
 | [`kit/plugins.json`](kit/plugins.json) | 69 plugins com origem e tipo de chave, para o Claude escolher. |
 | [`kit/CHECKPOINT.modelo.md`](kit/CHECKPOINT.modelo.md) e [`kit/TAREFA.modelo.md`](kit/TAREFA.modelo.md) | Modelos para retomar projetos longos e delegar tarefas. |
 | [`docs/GUIDE.md`](docs/GUIDE.md) | Guia passo a passo em inglês, para quem vem de fora. |
-| [`docs/Metodologia_BSPA.pdf`](docs/Metodologia_BSPA.pdf) | A Metodologia BSPA em 14 páginas ilustradas: as IAs, como se conectam, os testes reais, as correções, a recuperação de emergência e a demonstração. Relatório dos testes: [`RELATORIO-TESTES.md`](docs/RELATORIO-TESTES.md). Em inglês: [`BSPA_Methodology.en.pdf`](docs/BSPA_Methodology.en.pdf). |
+| [`docs/Metodologia_BSPA.pdf`](docs/Metodologia_BSPA.pdf) | A Metodologia BSPA em 15 páginas ilustradas: as IAs, como se conectam, as cinco fases da 5.8, os testes reais, as correções, a recuperação de emergência e a demonstração. Relatório dos testes: [`RELATORIO-TESTES.md`](docs/RELATORIO-TESTES.md). Em inglês: [`BSPA_Methodology.en.pdf`](docs/BSPA_Methodology.en.pdf). |
 
 ## Requisitos
 
@@ -566,10 +633,11 @@ Primeira vez? Não precisa instalar nada antes: o Opus confere o computador com 
 - **Python 3.9+** para o `bspa.py` (só a biblioteca padrão: nenhum pacote extra).
 - As IAs da metodologia escolhida: nas 01 a 06, só o Claude; **Codex** e **Antigravity** (07 e 08), **Antigravity** (09 e 10), **Antigravity** e **OpenCode** (11 e 12). O `bspa.py conectar` encontra todas, inclusive o Codex que vem dentro da extensão do VS Code.
 - Para a apresentação em PDF: o **Edge** ou o **Chrome** (o Edge já vem no Windows). Sem eles, o projeto segue sem o PDF.
+- **Opcional (5.8):** ruff, black ou flake8 (Python), eslint e prettier (JavaScript), radon (complexidade), npm audit e pip-audit (dependências) e o gh logado (issue no GitHub). Nada disso é obrigatório: sem a ferramenta, o passo fica "pulado" e o trabalho segue. O kit nunca instala nada.
 
 ## Privacidade
 
-O `bspa.py resumo` esconde o valor de senhas e chaves nos logs, mas essa proteção é parcial: revise antes de compartilhar qualquer log. Nenhum comando do kit envia dados para fora, a não ser o `conectar --provar` e o `equipe`, e só quando você pede. Os avisos ao escritório dos robôs ficam no seu computador (127.0.0.1).
+O `bspa.py resumo` esconde o valor de senhas e chaves nos logs, mas essa proteção é parcial: revise antes de compartilhar qualquer log. Nenhum comando do kit envia dados para fora, a não ser o `conectar --provar` e o `equipe`, e só quando você pede. Na 5.8, o `npm audit` e o `pip-audit` (se instalados) consultam a lista de vulnerabilidades com as dependências do projeto (`BSPA_SEM_REDE=1` desliga), e o `operar --github` abre a issue no GitHub. Os avisos ao escritório dos robôs ficam no seu computador (127.0.0.1).
 
 ## Escritório dos robôs (opcional)
 

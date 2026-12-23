@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-5.7-29D7FF?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-5.8-29D7FF?style=flat-square" />
   <img alt="methodologies" src="https://img.shields.io/badge/methodologies-12-5FD3B0?style=flat-square" />
   <img alt="AIs" src="https://img.shields.io/badge/AIs-Claude%20%C2%B7%20Codex%20%C2%B7%20Antigravity%20%C2%B7%20OpenCode-A98BFF?style=flat-square" />
   <img alt="real tests" src="https://img.shields.io/badge/real%20tests-passed-5FD3B0?style=flat-square" />
@@ -109,6 +109,8 @@ The leader is Claude Code with Opus, inside VS Code. This screen is from the tes
 
 <p align="center"><img src="docs/testes/3-equipes-recebem-a-tarefa.png" alt="OpenCode and Antigravity team windows receiving their methodology 12 task, Autonomous Economy category" width="100%" /></p>
 
+**Since 5.8:** `contrato criar --pedido` also reads the project type and, before releasing the teams, the leader saves the done test of each task (`pronto criar`). The team gets the test at the start of its task and cannot touch it.
+
 ### Step 3 · The teams work at the same time, with helpers
 
 Each coordinator sends its helper to do one part. Here OpenCode calls its helper to improve the titles data while it works on the catalog itself. The code shows up in the window as it is written.
@@ -117,11 +119,15 @@ Each coordinator sends its helper to do one part. Here OpenCode calls its helper
 
 <p align="center"><img src="docs/testes/5-equipes-escrevendo-codigo.png" alt="OpenCode and Antigravity writing code in parallel, each in its own files" width="100%" /></p>
 
+**Since 5.8:** at the end of each team, the kit checks the test, formats, runs lint only on that team's area and runs the done test. If it fails, the task goes back to the same team.
+
 ### Step 4 · Delivery and review
 
 Each team tests its part, writes what it did in the [delivery report](demo/neonflix/ENTREGAS.en.md) and finishes with **exit code 0** and **"helpers called: 1"**. Then Claude merges everything and tests the whole page: 40 cards with drawn covers, Top 10, search, My List and the title window, **0 errors** on desktop and mobile.
 
 <p align="center"><img src="docs/testes/6-equipes-entregam.png" alt="OpenCode and Antigravity finish with exit code 0 and helpers called: 1" width="100%" /></p>
+
+**Since 5.8:** before the final review, `garantir` runs the gate by script (lint, done tests and the steps the type turned on). After the review, `entrega` closes with the changelog, docs and CI (if on).
 
 ### Economy
 
@@ -136,6 +142,8 @@ Ideas that came from the community (comments on dev.to) and from a power cut in 
 - **Contract in a file.** `contrato criar --metodo 08 --categoria AE` records which folders and files belong to each team. Types and schemas shared by more than one team live in `contratos/`, which only the leader changes. `contrato mudar` raises the version and tells the affected teams.
 - **Write lock.** If a team edits a file outside its area, the kit undoes it right away and logs "blocked".
 - **Log.** `.bspa/registro.jsonl` only gets new lines: who reserved a task, signs of life, blocked, done, released and the reason.
+- **Protected done test (5.8).** Only the leader creates or changes a done test (`pronto atualizar --nota`). If a team touches the test file, the lock undoes it. If the change got past the lock, the kit restores the test and logs `pronto_violado`, which `fable checar` reads as a violated contract.
+- **Return with triage (5.8).** `devolver` goes through triage before saving. A bug goes back to the team; only what the triage sees, with confidence, as a product change goes to the leader. `--tipo bug` or `--tipo mudanca` is the leader's decision and always wins.
 - **Recovery.** `retomar` says why the work stopped (power, internet, quota or crash) and what each team has done, left half done or not started. Whatever is saved to a file is never lost.
 - **Quota for every AI.** `cotas` reads the quota of Claude, Codex and Antigravity without spending anything (the free OpenCode is estimated from today's usage). Alert at 80%; at 90% or more, the AI stays out of the split (0% of the work) and the project goes on with the others (5.7.3).
 - **Replacement.** When a team reaches 90%, the order is: switch model where the quota is separate (OpenCode, Antigravity groups); hand over to another AI; split by file among the teams that remain; or pause. Only what is left changes hands.
@@ -160,6 +168,49 @@ python bspa.py retomar --pasta .                                     # what stop
 python bspa.py cotas --pasta .                                       # quota of each AI
 python bspa.py substituir --equipe codex --pasta .                   # who takes over when the quota runs out
 ```
+
+### New in 5.8: five phases, tests first and a gate before the review
+
+The owner's decisions (23/12). BSPA now always follows the same order: **Plan → Build → Assure → Operate → Feedback**.
+
+- **Plan.** The kit reads the request and works out the project type. The spec gets a "Decisions" section and the contract is created. Then comes the **done test** of each task, saved before the code. It starts red and the teams cannot touch it.
+- **Build.** The teams work under the lock. At the end of each team, the kit runs on its own: checks the test, formats, runs lint only on that team's area and runs the done test. If it fails, the task goes back to the same team. Opus is the one who relaunches it.
+- **Assure.** Before Opus's final review, `garantir` runs by script: overall lint, done tests and, if the type turned them on, complexity, dependencies, security and load (last). Opus reviews with those reports. Then `entrega` writes the changelog, the docs and the CI.
+- **Operate.** If the type turned it on, `operar` reads the app's logs, groups the errors, opens an issue and runs the triage. It runs when called or scheduled.
+- **Feedback.** Everything that comes back goes through triage (a return from Opus, a `garantir` failure, a Fable finding, an `operar` issue). A one-off bug goes back to the owning team. A product change becomes a contract change with the leader (`contrato mudar`).
+
+**Always on**, in every methodology and category: tests first, lint and format, automatic changelog, docs on delivery and automatic triage.
+
+**Turned on by the project type:**
+
+| Step | When it turns on | What it does |
+|---|---|---|
+| Security | login, payment or customer data | looks for secrets in the code (the value never shows) and builds the OWASP Top 10 checklist; suggests two plugins: Security Guidance and Claude Security plugin |
+| Dependencies | many libraries (15 or more) | `npm audit` and `pip-audit`, if present, and local checks (a name close to another package, an unpinned version) |
+| Load | a site, API or bot that stays online | a light load test, on a local address only |
+| Complexity | big code (3000 lines or 40 files) | measures each function: above 15 it warns, above 30 it sends back |
+| GitHub CI | a repository on GitHub | writes `.github/workflows/bspa-testes.yml` |
+| Operate | an online app with production signs | reads the logs, groups the errors and opens an issue; suggests the sentry plugin |
+| Project index | a big project or one with lots of docs | writes `.bspa/indice.md` and puts the area's slice at the start of each team's task; suggests the serena plugin |
+
+- **How the kit decides the type.** It reads twice: from the request (`contrato criar --pedido` or `tipo --pedido`) and from the files (in `garantir`). Each step only turns on with points from several signals: a README that only mentions "login" does not turn security on. The reason for each step goes to `.bspa/tipo.json` and the log. The leader can force it with `tipo --ligar` and `tipo --desligar`.
+- **No cost and no noise.** Everything runs by script, with no AI and no quota, silently: it only goes to the log. No new question; guided mode (G/GE) asks only what it already asked.
+- **No tool, it goes on.** Without ruff, eslint, pip-audit or gh installed, the step is "skipped", with the reason, and the work goes on. The kit never installs anything. An old contract still works.
+
+```bash
+python bspa.py contrato criar --metodo 08 --categoria AE --pedido "store with login and payment" --pasta .  # contract + type
+python bspa.py tipo --ver --pasta . --en                     # steps turned on and the reason for each
+python bspa.py pronto criar --tarefa-id 1 --comando "npm test" --descricao "the cart adds up the total" --pasta .
+python bspa.py garantir --pasta . --en                       # gate before Opus's final review
+python bspa.py entrega --pasta . --en                        # changelog, docs and CI; then the spend
+python bspa.py operar --logs logs/ --pasta . --en            # app logs, issue and triage
+```
+
+**Left out on purpose:** Elasticsearch, Kibana and Logstash (`operar` reads the logs by script); mandatory mutation testing (on a critical project, the leader can add it as an extra command of a done test); separate PRD and Techspec documents (instead, the "Decisions" section inside the spec).
+
+**Honest limits:** `operar` is not a 24/7 watchdog, and BSPA does not deploy; the load test runs on a local address only; OWASP by script is a hint, not proof: Opus's review answers the checklist.
+
+Tested only on the computer (`python fontes/testar_580.py` and five more module suites, 371 checks, all passed), with the simulator and a fake Claude: no AI, no quota and no network. The 16 older suites still pass: 22 suites, 976 checks in all.
 
 ### New in 5.7.7: the kit itself calls Fable at once, and Claude's quota outside the terminal
 
@@ -511,11 +562,26 @@ python bspa.py conectar                                      # check whether Cla
 python bspa.py retomar --checar --pasta .                    # when a session opens: did anything stop mid-task?
 ```
 
+Since 5.8 (by script, with no AI and no quota):
+
+```bash
+python bspa.py tipo --pedido "API with login" --pasta . --en   # project type and the steps it turns on
+python bspa.py indice --pasta .                                # index of the code and docs (.bspa/indice.md)
+python bspa.py pronto listar --pasta .                         # done tests and the state of each
+python bspa.py lint --pasta . --equipe codex                   # format and lint only on one team's area
+python bspa.py garantir --pasta . --en                         # gate before the final review
+python bspa.py changelog --pasta .                             # CHANGELOG.md from the log and the commits
+python bspa.py docs --pasta .                                  # README block and docs/ESTRUTURA.md
+python bspa.py ci --pasta .                                    # GitHub Actions test workflow
+python bspa.py triagem listar --pasta .                        # what came back: bug or change
+python bspa.py operar --pasta . --en                           # app logs, issue and triage
+```
+
 <p align="center">
   <img src="assets/terminal.en.png" alt="Real output of python bspa.py sugerir --projeto saas --tamanho medio --en" width="100%" />
 </p>
 
-> Add `--en` (or set `BSPA_LANG=en`) for English output in `sugerir`, `metodo`, `estado` and `contar`. The command names stay in Portuguese: `sugerir` = suggest, `metodo` = method, `conectar` = connect, `pequeno/medio/grande` = small/medium/large.
+> Add `--en` (or set `BSPA_LANG=en`) for English output in `sugerir`, `metodo`, `estado`, `contar` and the 5.8 commands. The command names stay in Portuguese: `sugerir` = suggest, `metodo` = method, `conectar` = connect, `pequeno/medio/grande` = small/medium/large.
 
 ## How multi-AI works
 
@@ -523,7 +589,7 @@ python bspa.py retomar --checar --pasta .                    # when a session op
 2. **Split.** Each team gets well-defined tasks and a writing area of its own, so nobody overwrites anyone else.
 3. **Teams.** The leader opens each team in its own window with `bspa.py equipe --ia codex|antigravity|opencode --ajudantes N`. Each coordinator calls up to two helpers (one in the economy categories). Helpers never open other helpers.
 4. **Integration.** Each coordinator consolidates the tests of its area. Claude merges the versions, resolves conflicts and runs the integration test.
-5. **Final review.** Opus studies the whole project, including what the other AIs and the helpers did, and only then delivers.
+5. **Final review.** First, `garantir` runs the gate by script (5.8). Opus studies the whole project, including what the other AIs and the helpers did, and only then delivers.
 
 ## Script Engine and English (since 5.1)
 
@@ -541,7 +607,8 @@ python bspa.py retomar --checar --pasta .                    # when a session op
 | [`kit/BSPA_5_0.en.md`](kit/BSPA_5_0.en.md) | The full instruction in English. Works on its own. |
 | [`kit/BSPA_5_0.md`](kit/BSPA_5_0.md) | The same instruction in Portuguese. |
 | [`kit/Seletor_BSPA_5_0.html`](kit/Seletor_BSPA_5_0.html) | Visual Selector, works offline. [Open it online](https://naoriky-vfx.github.io/BSPA/kit/Seletor_BSPA_5_0.html). |
-| [`kit/bspa.py`](kit/bspa.py) | Terminal tool: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, devolver, tarefas, retomar, dividir, lider, cotas, aguardar-cota and substituir. |
+| [`kit/bspa.py`](kit/bspa.py) | Terminal tool: sugerir, metodo, estado, resumo, contar, conectar, equipe, escritorio, contrato, devolver, tarefas, retomar, dividir, rebalancear, lider, cotas, aguardar-cota, substituir, fable, risco, entrega, apresentar, preparar, medidor and, in 5.8, tipo, indice, pronto, lint, garantir, changelog, docs, ci, triagem and operar. |
+| [`kit/bspa_tipo.py`](kit/bspa_tipo.py), [`bspa_pronto.py`](kit/bspa_pronto.py), [`bspa_garantir.py`](kit/bspa_garantir.py), [`bspa_entrega.py`](kit/bspa_entrega.py), [`bspa_operar.py`](kit/bspa_operar.py) | The 5.8 modules `bspa.py` calls: type and index; done tests, lint and complexity; security, dependencies and load; changelog, docs and CI; triage and operate. Standard library only, no AI. |
 | [`plugin/bspa`](plugin/bspa) | The Claude Code plugin: `/bspa` with Opus and the startup check of every session. Built from `kit` with `python fontes/montar_plugin.py`. |
 | [`kit/README.en.md`](kit/README.en.md) | Quick guide to the kit and every terminal command. |
 | [`kit/NUCLEO.en.md`](kit/NUCLEO.en.md) | Rules shared by all methodologies. |
@@ -553,7 +620,7 @@ python bspa.py retomar --checar --pasta .                    # when a session op
 | [`kit/CHECKPOINT.modelo.en.md`](kit/CHECKPOINT.modelo.en.md) and [`kit/TAREFA.modelo.en.md`](kit/TAREFA.modelo.en.md) | Templates to resume long projects and delegate tasks. |
 | [`kit/plugins.json`](kit/plugins.json) | 69 plugins with source and key type, for Claude to choose from. |
 | [`docs/GUIDE.md`](docs/GUIDE.md) | Step-by-step guide in English. |
-| [`docs/BSPA_Methodology.en.pdf`](docs/BSPA_Methodology.en.pdf) | The BSPA Methodology in 14 illustrated pages: the AIs, how they connect, the real tests, fixes, emergency recovery and the demo. Test report: [`TEST-REPORT.md`](docs/TEST-REPORT.md). Portuguese: [`Metodologia_BSPA.pdf`](docs/Metodologia_BSPA.pdf). |
+| [`docs/BSPA_Methodology.en.pdf`](docs/BSPA_Methodology.en.pdf) | The BSPA Methodology in 15 illustrated pages: the AIs, how they connect, the five phases of 5.8, the real tests, fixes, emergency recovery and the demo. Test report: [`TEST-REPORT.md`](docs/TEST-REPORT.md). Portuguese: [`Metodologia_BSPA.pdf`](docs/Metodologia_BSPA.pdf). |
 
 ## Requirements
 
@@ -564,10 +631,11 @@ First time? You do not need to install anything first: Opus checks the computer 
 - **Python 3.9+** for `bspa.py` (standard library only: no extra package).
 - The AIs of the chosen methodology: 01 to 06 need only Claude; **Codex** and **Antigravity** (07 and 08), **Antigravity** (09 and 10), **Antigravity** and **OpenCode** (11 and 12). `bspa.py conectar` finds them all, including the Codex bundled with the VS Code extension and the Antigravity `agy` command line.
 - For the PDF presentation: **Edge** or **Chrome** (Edge comes with Windows). Without them, the project goes on without the PDF.
+- **Optional (5.8):** ruff, black or flake8 (Python), eslint and prettier (JavaScript), radon (complexity), npm audit and pip-audit (dependencies) and a signed-in gh (GitHub issue). None of them is required: without the tool, the step is "skipped" and the work goes on. The kit never installs anything.
 
 ## Privacy
 
-`bspa.py resumo` hides the value of passwords and keys in logs, but that protection is partial: review any log before sharing it. No kit command sends data anywhere, except `conectar --provar` and `equipe`, and only when you ask for it. Notices to the robot office stay on your computer (127.0.0.1).
+`bspa.py resumo` hides the value of passwords and keys in logs, but that protection is partial: review any log before sharing it. No kit command sends data anywhere, except `conectar --provar` and `equipe`, and only when you ask for it. In 5.8, `npm audit` and `pip-audit` (if installed) look up the vulnerability list with the project's dependencies (`BSPA_SEM_REDE=1` turns this off), and `operar --github` opens the issue on GitHub. Notices to the robot office stay on your computer (127.0.0.1).
 
 ## Robot office (optional)
 

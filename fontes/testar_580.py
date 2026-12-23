@@ -1,0 +1,507 @@
+#!/usr/bin/env python3
+"""Teste local da 5.8.0 (integração no bspa.py): tipo do projeto, testes primeiro (teste de pronto), lint no fim da
+equipe, garantir, triagem no devolver, fechamento da entrega, operar, agente único, silêncio/inglês e contrato antigo.
+Testes de COMPORTAMENTO de ponta a ponta: simulador no lugar das IAs, Claude falso, sem rede, sem janela, sem
+notificação e sem cota. Uso: python fontes/testar_580.py"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+RAIZ = AQUI.parent
+sys.path.insert(0, str(AQUI))
+os.environ["BSPA_SEM_NOTIFICACAO"] = "1"
+os.environ["BSPA_SEM_FABLE_AUTO"] = "1"
+os.environ["BSPA_SEM_NAVEGADOR"] = "1"
+os.environ["BSPA_SEM_VOLTA_AUTO"] = "1"
+os.environ["BSPA_SEM_REDE"] = "1"
+os.environ["BSPA_SEM_CODEX_VIVO"] = "1"
+os.environ["HABBLAUD_PORT"] = "9"
+from testar_sugestoes import confere, falhas  # noqa: E402
+import testar_recuperacao as rec  # noqa: E402
+
+TMP = Path(tempfile.mkdtemp(prefix="bspa-580-"))
+PY = "python" if shutil.which("python") else f'"{sys.executable}"'
+ANTIGO = RAIZ / "escritorio" / "_backup-2312" / "v5.8.0-antes" / "kit" / "bspa.py"   # kit 5.7.7 (só leitura)
+SAIDAS = []          # saída de todos os comandos novos (t9 confere silêncio)
+NOVOS = {"tipo", "indice", "pronto", "lint", "garantir", "changelog", "docs", "ci", "triagem", "operar", "entrega"}
+
+
+def rodar(*args, **kw):
+    rc, out = rec.rodar(*args, **kw)
+    if args and str(args[0]) in NOVOS:
+        SAIDAS.append((" ".join(str(a) for a in args[:2]), out))
+    return rc, out
+
+
+def eventos(pasta, nome=None):
+    return [e for e in rec.eventos(pasta) if nome is None or e.get("evento") == nome]
+
+
+def pasta_nova(nome):
+    p = TMP / nome
+    p.mkdir(parents=True)
+    return p
+
+
+def escrever(pasta, rel, texto):
+    arq = Path(pasta) / rel
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    arq.write_text(texto, encoding="utf-8")
+    return arq
+
+
+def tipo_json(pasta):
+    return json.loads((Path(pasta) / ".bspa" / "tipo.json").read_text(encoding="utf-8"))
+
+
+def teste_soma(pasta, rel, alvo):
+    """Teste de pronto: o arquivo alvo existe e soma de verdade."""
+    escrever(pasta, rel, "import importlib.util, sys\n"
+                         f"spec = importlib.util.spec_from_file_location('m', r'{alvo}')\n"
+                         "try:\n    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
+                         "    sys.exit(0 if m.soma(2, 3) == 5 else 1)\n"
+                         "except Exception:\n    sys.exit(1)\n")
+
+
+CERTO = "def soma(a, b):\n    return a + b\n"
+ERRADO = "def soma(a, b):\n    return a - b\n"
+
+
+def t1_planejar():
+    print("\n--- 1: planejar (tipo do projeto na primeira leitura e decisão do líder) ---")
+    p = pasta_nova("t1-loja")
+    rc, out = rec.rodar("contrato", "criar", "--pasta", p, "--metodo", "12", "--categoria", "AE",
+                        "--pedido", "loja virtual com login de clientes, senha e pagamento por pix")
+    t = tipo_json(p)
+    ev = eventos(p, "tipo_detectado")
+    confere("loja com login e pagamento: segurança ligada no .bspa/tipo.json", rc == 0 and t["passos"]["seguranca"]["ligado"], out)
+    confere("registro: tipo_detectado com segurança ligada e o motivo", ev and "seguranca" in ev[-1]["ligados"]
+            and "login" in (ev[-1]["motivos"]["seguranca"] or ""), ev[-1:] if ev else "sem evento")
+    confere("contrato criar mostra uma linha curta do tipo", "Tipo do projeto: ligados" in out and "seguranca" in out, out)
+    p2 = pasta_nova("t1-script")
+    pedido = escrever(TMP, "pedido-script.txt", "script simples que renomeia as fotos de uma pasta pela data")
+    rc, out = rec.rodar("contrato", "criar", "--pasta", p2, "--pedido", "@" + str(pedido))
+    t2 = tipo_json(p2)
+    confere("script simples (pedido em @arquivo): segurança e carga desligadas",
+            rc == 0 and not t2["passos"]["seguranca"]["ligado"] and not t2["passos"]["carga"]["ligado"], t2.get("passos"))
+    rc, out = rodar("tipo", "--pasta", p2, "--ligar", "seguranca", "--desligar", "carga")
+    t2 = tipo_json(p2)
+    dec = eventos(p2, "tipo_decisao_lider")
+    confere("tipo --ligar/--desligar: decisão do líder gravada e registrada",
+            t2["passos"]["seguranca"]["ligado"] and t2["passos"]["seguranca"].get("forcado")
+            and dec and dec[-1]["forcar"] == {"seguranca": True, "carga": False}, out)
+    rc, out = rodar("garantir", "--pasta", p2, "--so", "tipo")
+    t2 = tipo_json(p2)
+    ult = eventos(p2, "tipo_detectado")[-1]
+    confere("garantir (segunda leitura) mantém o que o líder forçou e o pedido gravado",
+            t2["passos"]["seguranca"]["ligado"] and not t2["passos"]["carga"]["ligado"] and ult["leitura"] == "segunda"
+            and "renomeia" in t2.get("pedido", ""), out)
+    rc, out = rodar("tipo", "--pasta", p2, "--ligar", "foguete")
+    confere("passo desconhecido no --ligar: erro claro, nada gravado", rc != 0 and "foguete" in out, out)
+
+
+def t2_testes_primeiro():
+    print("\n--- 2: testes primeiro (teste de pronto gravado antes, no prompt, passou/falhou/adulterado) ---")
+    p = rec.projeto("AE")
+    teste_soma(p, "testes/pronto_t1.py", "backend/soma.py")
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t1", "--comando", f"{PY} testes/pronto_t1.py",
+                    "--arquivo", "testes/pronto_t1.py", "--equipe", "codex", "--descricao", "soma(2, 3) == 5")
+    reg = json.loads((p / ".bspa" / "testes-pronto" / "t1.json").read_text(encoding="utf-8"))
+    ev = eventos(p, "pronto_criado")
+    confere("pronto criar grava antes do código e nasce vermelho", rc == 0 and reg["estado_inicial"] == "vermelho"
+            and ev and ev[-1]["estado"] == "vermelho", out)
+    eco = TMP / "eco-t2.txt"
+    rc, out = rec.equipe(p, "codex", "Implementar a soma.", "t1", eco=eco,
+                         cenario=[{"escreve": "backend/soma.py", "texto": CERTO}, {"fala": "feito"}, {"sai": 0}])
+    prompts = sorted((p / ".bspa" / "prompts").glob("codex-t1-*.md"))
+    texto = prompts[-1].read_text(encoding="utf-8") if prompts else ""
+    confere("o prompt da equipe (.bspa/prompts/) começa com o teste de pronto e o comando",
+            texto.startswith("**Teste de pronto**") and f"{PY} testes/pronto_t1.py" in texto
+            and "soma(2, 3) == 5" in eco.read_text(encoding="utf-8"), texto[:400])
+    confere("equipe que escreve o código certo -> pronto_passou e a tarefa conta como feita",
+            rc == 0 and eventos(p, "pronto_passou") and rec.ultimo(p, "t1", "feita"), out[-600:])
+    # equipe que não resolve
+    teste_soma(p, "testes/pronto_t2.py", "backend/soma2.py")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t2", "--comando", f"{PY} testes/pronto_t2.py",
+          "--arquivo", "testes/pronto_t2.py", "--equipe", "codex")
+    rc, out = rec.equipe(p, "codex", "Implementar a soma 2.", "t2",
+                         cenario=[{"escreve": "backend/soma2.py", "texto": ERRADO}, {"fala": "feito"}, {"sai": 0}])
+    dev = p / ".bspa" / "devolucoes" / "t2.md"
+    devs = [e for e in eventos(p, "devolvida") if e.get("tarefa_id") == "t2"]
+    confere("equipe que não resolve -> pronto_falhou, NÃO conta como feita",
+            [e for e in eventos(p, "pronto_falhou") if e.get("tarefa_id") == "t2"] and not rec.ultimo(p, "t2", "feita"), out[-600:])
+    confere("devolução gravada sozinha para a própria equipe (origem kit, com o comando do teste)",
+            dev.exists() and devs and devs[-1].get("origem") == "kit" and devs[-1].get("equipe") == "codex"
+            and "pronto_t2.py" in dev.read_text(encoding="utf-8"), dev.read_text(encoding="utf-8") if dev.exists() else "sem arquivo")
+    confere("o kit não relança a equipe sozinho (só uma rodada da t2)",
+            len([e for e in eventos(p, "reservou") if e.get("tarefa_id") == "t2"]) == 1)
+    rc, out = rec.rodar("tarefas", "--pasta", p)
+    confere("tarefas mostra 'teste de pronto falhou' na t2", "Tarefa t2: livre (teste de pronto falhou" in out
+            and "teste de pronto: falhou" in out, out)
+    rc, out = rec.rodar("retomar", "--pasta", p)
+    confere("retomar mostra o motivo e o próximo passo da t2", "teste de pronto falhou" in out
+            and "a equipe recebe só o que falhou" in out, out[-1200:])
+    eco2 = TMP / "eco-t2b.txt"
+    rec.equipe(p, "codex", "Implementar a soma 2.", "t2", eco=eco2,
+               cenario=[{"escreve": "backend/soma2.py", "texto": CERTO}, {"fala": "feito"}, {"sai": 0}])
+    recebido = eco2.read_text(encoding="utf-8")
+    confere("ao reabrir, a equipe recebe o motivo (teste de pronto falhou) e agora passa",
+            "ESTA TAREFA VOLTOU" in recebido and "teste de pronto falhou" in recebido and rec.ultimo(p, "t2", "feita"), recebido[-500:])
+    # equipe que altera o arquivo de teste (dentro da própria área)
+    p = rec.projeto("AE")
+    teste_soma(p, "backend/test_t3.py", "backend/soma.py")
+    original = (p / "backend" / "test_t3.py").read_text(encoding="utf-8")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t3", "--comando", f"{PY} backend/test_t3.py",
+          "--arquivo", "backend/test_t3.py", "--equipe", "codex")
+    rc, out = rec.equipe(p, "codex", "Implementar a soma.", "t3",
+                         cenario=[{"escreve": "backend/test_t3.py", "texto": "import sys\nsys.exit(0)\n"},
+                                  {"escreve": "backend/soma.py", "texto": ERRADO}, {"fala": "feito"}, {"sai": 0}])
+    confere("equipe edita o teste (mesmo na área dela): a trava desfaz e registra barrado",
+            (p / "backend" / "test_t3.py").read_text(encoding="utf-8") == original and eventos(p, "barrado"), out[-600:])
+    confere("o teste original continua valendo: a tarefa não passa", eventos(p, "pronto_falhou") and not rec.ultimo(p, "t3", "feita"))
+    p = rec.projeto("AE")
+    teste_soma(p, "backend/test_t4.py", "backend/soma.py")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t4", "--comando", f"{PY} backend/test_t4.py",
+          "--arquivo", "backend/test_t4.py", "--equipe", "codex")
+    rc, out = rec.equipe(p, "codex", "Implementar a soma.", "t4",
+                         cenario=[{"terminal": "backend/test_t4.py", "texto": "import sys\nsys.exit(0)\n"},
+                                  {"fala": "feito"}, {"sai": 0}])
+    viol = eventos(p, "pronto_violado")
+    confere("teste mexido por comando de terminal: o kit desfaz e registra pronto_violado",
+            viol and "restaurado" in (viol[-1].get("restaurado") or "") and "sys.exit(0)\n" != (p / "backend" / "test_t4.py").read_text(encoding="utf-8"),
+            out[-600:])
+    sys.path.insert(0, str(RAIZ / "kit"))
+    import bspa
+    achado = bspa._fable_checar(p)
+    confere("o 'fable checar' enxerga como erro grave (contrato_violado)", achado and achado[0] == "contrato_violado", achado)
+    rc, out = rec.rodar("pronto", "atualizar", "--pasta", p, "--tarefa-id", "t4", "--nota", "x",
+                        extra={"BSPA_EQUIPE": "codex"})
+    confere("pronto atualizar vindo de uma equipe é recusado (só o líder)", rc == 1 and "só o líder" in out, out)
+
+
+def t3_lint_fim_da_equipe():
+    print("\n--- 3: lint no fim da equipe (só a área dela) ---")
+    p = rec.projeto("AE")
+    escrever(p, "frontend/fora.py", "def x(:\n    pass\n")
+    antes = (p / "frontend" / "fora.py").read_bytes()
+    rc, out = rec.equipe(p, "codex", "Escrever o módulo.", "t1",
+                         cenario=[{"escreve": "backend/ruim.py", "texto": "def f(:\n    return 1\n"}, {"fala": "feito"}, {"sai": 0}])
+    ev = eventos(p, "lint_equipe")
+    rel = p / ".bspa" / "garantir" / "lint-codex.md"
+    texto = rel.read_text(encoding="utf-8") if rel.exists() else ""
+    confere("erro de sintaxe na área -> lint_equipe registrado como falhou", ev and ev[-1]["situacao"] == "falhou"
+            and "backend/ruim.py" in texto, ev[-1:] if ev else out[-500:])
+    confere("arquivo fora da área não é tocado nem aparece no lint da equipe",
+            (p / "frontend" / "fora.py").read_bytes() == antes and "frontend/fora.py" not in texto, texto)
+    confere("lint não bloqueia a entrega da equipe (sem teste de pronto -> pronto_sem_teste, feita)",
+            rec.ultimo(p, "t1", "feita") and eventos(p, "pronto_sem_teste"), out[-400:])
+    p = rec.projeto("AE")
+    rc, out = rec.equipe(p, "codex", "Escrever o módulo.", "t1",
+                         cenario=[{"escreve": "backend/ok.py", "texto": "X = 1\n"}, {"fala": "feito"}, {"sai": 0}],
+                         env={"PATH": os.path.dirname(sys.executable)})
+    ev = eventos(p, "lint_equipe")
+    confere("sem ferramenta de lint no PATH: não trava, registra e segue", rc == 0 and ev
+            and ev[-1]["situacao"] in ("pulado", "passou") and rec.ultimo(p, "t1", "feita"), out[-500:])
+
+
+def t4_garantir():
+    print("\n--- 4: garantir (ordem, desligado com motivo, segredo -> triagem + devolução) ---")
+    p = rec.projeto("AE")
+    rec.equipe(p, "codex", "Rota.", "t7", cenario=[{"escreve": "backend/app.py", "texto": "X = 1\n"}, {"fala": "ok"}, {"sai": 0}])
+    rodar("tipo", "--pasta", p, "--ligar", "seguranca", "--desligar", "carga")
+    escrever(p, "backend/config.py", 'API_KEY = "sk-abcdefghijklmnop1234567890"\n')
+    rc, out = rodar("garantir", "--pasta", p)
+    rel = (p / ".bspa" / "garantir" / "relatorio.md").read_text(encoding="utf-8")
+    import re
+    ordem = [m.group(1) for l in rel.splitlines() for m in [re.match(r"- \d\. \*\*.+?\*\* \((\w+)\):", l)] if m]
+    confere("relatório com um passo por linha, na ordem decidida",
+            ordem == ["tipo", "lint", "pronto", "complexidade", "dependencias", "seguranca", "carga"], ordem)
+    confere("passo desligado aparece como desligado, com o motivo (decisão do líder)",
+            "(carga): desligado — decisão do líder" in rel, rel)
+    confere("segredo no código -> segurança falhou (valor nunca aparece)", "(seguranca): falhou" in rel
+            and "abcdefghijklmnop" not in rel and "abcdefghijklmnop" not in out, rel)
+    gate = [e for e in eventos(p, "triagem") if e.get("origem") == "gate"]
+    dev = p / ".bspa" / "devolucoes" / "t7.md"
+    confere("triagem (origem gate) e devolução para a equipe dona (codex, última tarefa t7)",
+            gate and gate[-1].get("equipe_dona") == "codex" and dev.exists() and "backend/config.py" in dev.read_text(encoding="utf-8")
+            and [e for e in eventos(p, "devolvida") if e.get("origem") == "kit" and e.get("tarefa_id") == "t7"], out)
+    g = eventos(p, "garantir")
+    confere("evento garantir com os passos, a devolução e os plugins sugeridos (Security Guidance)",
+            g and g[-1]["situacao"] == "falhou" and g[-1]["devolvidas"][0]["equipe"] == "codex"
+            and "Security Guidance" in (g[-1].get("plugins") or []) and "Security Guidance" in rel, g[-1:] if g else "")
+    confere("saída diz ao Opus o que fazer e o código é 1 (há o que tratar)", rc == 1 and "Próximo passo do Opus" in out
+            and "relance com python bspa.py equipe --ia codex" in out, out)
+    # projeto limpo
+    p = rec.projeto("AE")
+    escrever(p, "backend/soma.py", CERTO)
+    teste_soma(p, "testes/pronto_ok.py", "backend/soma.py")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t1", "--comando", f"{PY} testes/pronto_ok.py",
+          "--arquivo", "testes/pronto_ok.py", "--equipe", "codex")
+    rodar("tipo", "--pasta", p, "--ligar", "seguranca,complexidade")
+    rc, out = rodar("garantir", "--pasta", p)
+    g = eventos(p, "garantir")[-1]
+    sits = {x["passo"]: x["situacao"] for x in g["passos"]}
+    confere("projeto limpo: nada falhou, testes de pronto e segurança passaram, código 0",
+            rc == 0 and "falhou" not in sits.values() and sits["pronto"] == "passou" and sits["seguranca"] in ("passou", "aviso")
+            and not (p / ".bspa" / "devolucoes").exists(), sits)
+    confere("garantir não gera notificação nem aviso para a pessoa", not (p / ".bspa" / "avisos.jsonl").exists())
+
+
+def t5_triagem_devolver():
+    print("\n--- 5: triagem no devolver (porta única) ---")
+    p = rec.projeto("AE")
+    escrever(p, "contratos/api.md", "# api\n")
+    rc, out = rec.rodar("devolver", "--pasta", p, "--equipe", "codex", "--tarefa-id", "t1",
+                        "--falhou", "a soma quebrou: TypeError ao somar dois números", "--arquivo", "backend/soma.py")
+    tri = eventos(p, "triagem")
+    confere("defeito -> devolve à equipe e registra a triagem", rc == 0 and eventos(p, "devolvida") and tri
+            and tri[-1]["origem"] == "devolucao" and "Triagem" in (p / ".bspa" / "devolucoes" / "t1.md").read_text(encoding="utf-8"), out)
+    antes = len(eventos(p, "devolvida"))
+    pedido = "quero adicionar uma nova tela de relatório e mudar o tipo da rota da api em contratos/api.md"
+    rc, out = rec.rodar("devolver", "--pasta", p, "--equipe", "codex", "--tarefa-id", "t2", "--falhou", pedido,
+                        "--arquivo", "contratos/api.md")
+    confere("pedido de coisa nova que mexe em contratos/ -> NÃO devolve e orienta mudança de contrato",
+            rc == 0 and len(eventos(p, "devolvida")) == antes and eventos(p, "triagem_mudanca") and "contrato mudar" in out
+            and not (p / ".bspa" / "devolucoes" / "t2.md").exists(), out)
+    rc, out = rec.rodar("devolver", "--pasta", p, "--equipe", "codex", "--tarefa-id", "t2", "--falhou", pedido,
+                        "--arquivo", "contratos/api.md", "--tipo", "bug")
+    tri = eventos(p, "triagem")[-1]
+    confere("--tipo bug força a devolução e a decisão do líder fica registrada",
+            rc == 0 and len(eventos(p, "devolvida")) == antes + 1 and tri.get("tipo") == "bug" and tri.get("tipo_script") == "mudanca", out)
+    rc, out = rec.rodar("devolver", "--pasta", p, "--equipe", "codex", "--tarefa-id", "t3", "--falhou", "faltou validar")
+    confere("texto curto das suítes antigas ('faltou validar') continua devolvendo", rc == 0 and len(eventos(p, "devolvida")) == antes + 2, out)
+    rc, out = rec.rodar("devolver", "--pasta", p, "--equipe", "codex", "--tarefa-id", "t4", "--falhou", "a soma quebrou",
+                        "--tipo", "mudanca")
+    confere("--tipo mudanca força o outro caminho", rc == 0 and len(eventos(p, "devolvida")) == antes + 2
+            and len(eventos(p, "triagem_mudanca")) == 2, out)
+    rc, out = rodar("triagem", "triar", "--pasta", p, "--texto", "teste falhou: AssertionError em backend/soma.py", "--origem", "gate")
+    tid = eventos(p, "triagem")[-1].get("id")
+    rc2, out2 = rodar("triagem", "decidir", "--pasta", p, "--id", tid, "--tipo", "mudanca")
+    rc3, out3 = rodar("triagem", "fechar", "--pasta", p, "--id", tid)
+    rc4, out4 = rodar("triagem", "listar", "--pasta", p)
+    confere("triagem triar/decidir/fechar/listar pelo kit", rc == 0 and rc2 == 0 and rc3 == 0 and rc4 == 0
+            and eventos(p, "triagem_decidida") and eventos(p, "triagem_fechada") and tid not in out4, out + out2 + out3 + out4)
+
+
+def t6_entrega():
+    print("\n--- 6: entrega (changelog -> docs -> CI) ---")
+    p = pasta_nova("t6-github")
+    (p / ".bspa").mkdir()
+    escrever(p, ".git/config", '[remote "origin"]\n\turl = https://github.com/exemplo/projeto.git\n')
+    escrever(p, "README.md", "# Projeto\n\nTexto da pessoa.\n")
+    escrever(p, "ENTREGAS.md", "# Entregas\n\n## codex\n- Soma de dois números na API\n")
+    escrever(p, "app/soma.py", CERTO)
+    teste_soma(p, "testes/pronto_geral.py", "app/soma.py")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "geral", "--comando", f"{PY} testes/pronto_geral.py",
+          "--arquivo", "testes/pronto_geral.py")
+    rc, out = rodar("entrega", "--pasta", p, "--sem-real")
+    wf = p / ".github" / "workflows" / "bspa-testes.yml"
+    confere("gera CHANGELOG.md, bloco no README e o CI (remote do GitHub)", rc == 0 and (p / "CHANGELOG.md").exists()
+            and "<!-- bspa:inicio -->" in (p / "README.md").read_text(encoding="utf-8") and wf.exists()
+            and "Texto da pessoa." in (p / "README.md").read_text(encoding="utf-8"), out)
+    confere("entrega mostra uma linha por passo e o garantir que ainda não rodou",
+            "- Changelog:" in out and "- Docs:" in out and "- CI (GitHub Actions):" in out and "ainda não rodou" in out, out)
+    fotos = {f: f.read_bytes() for f in (p / "CHANGELOG.md", p / "README.md", wf)}
+    rc, out = rodar("entrega", "--pasta", p, "--sem-real")
+    confere("segunda entrega não duplica nada", rc == 0 and all(f.read_bytes() == b for f, b in fotos.items())
+            and (p / "README.md").read_text(encoding="utf-8").count("<!-- bspa:inicio -->") == 1, out)
+    confere("entrega_fechamento registrado (2 vezes)", len(eventos(p, "entrega_fechamento")) == 2)
+    p2 = pasta_nova("t6-sem-github")
+    (p2 / ".bspa").mkdir()
+    escrever(p2, "README.md", "# Outro\n")
+    escrever(p2, "ENTREGAS.md", "# Entregas\n\n## codex\n- Tela de login\n")
+    rc, out = rodar("entrega", "--pasta", p2, "--sem-real")
+    confere("sem remote do GitHub: CI desligado com o motivo (nenhum workflow)",
+            rc == 0 and not (p2 / ".github").exists() and "CI (GitHub Actions): desligado" in out, out)
+    p3 = pasta_nova("t6-sem-fechamento")
+    (p3 / ".bspa").mkdir()
+    escrever(p3, "README.md", "# Só gasto\n")
+    escrever(p3, "ENTREGAS.md", "# Entregas\n\n## codex\n- Algo\n")
+    antes = sorted(str(x.relative_to(p3)) for x in p3.rglob("*"))
+    rc, out = rodar("entrega", "--pasta", p3, "--sem-real", "--sem-fechamento")
+    depois = sorted(str(x.relative_to(p3)) for x in p3.rglob("*"))
+    confere("--sem-fechamento não escreve nada", rc == 0 and antes == depois and "Fechamento" not in out, (antes, depois))
+
+
+def t7_operar():
+    print("\n--- 7: operar (logs -> issue local -> triagem) ---")
+    p = rec.projeto("AE")
+    escrever(p, "backend/app.py", "def f():\n    return 1 / 0\n")
+    escrever(p, "logs/app.log", "2026-12-23 10:00:00 ERROR Traceback (most recent call last):\n"
+                                '  File "backend/app.py", line 2, in f\nZeroDivisionError: division by zero\n')
+    rc, out = rodar("operar", "--pasta", p, "--logs", "logs/app.log")
+    ev = eventos(p, "operar")
+    issues = list((p / ".bspa" / "issues").glob("*.md")) if (p / ".bspa" / "issues").is_dir() else []
+    confere("logs falsos -> issue local + triagem registradas", rc == 0 and issues and ev and ev[-1].get("issues")
+            and ev[-1].get("triagens") and (p / ".bspa" / "triagem").is_dir(), out)
+    confere("chamado à mão com o tipo sem operar: roda e diz o motivo", "rodei porque foi pedido à mão" in out, out)
+    p2 = rec.projeto("AE")
+    rc, out = rodar("operar", "--pasta", p2)
+    ev = eventos(p2, "operar")
+    confere("sem logs = pulado (registrado)", rc == 0 and ev and ev[-1]["situacao"] == "pulado" and "pulado" in out, out)
+
+
+def t8_agente_unico():
+    print("\n--- 8: agente único (sem contrato): pronto, garantir e entrega ---")
+    p = pasta_nova("t8-unico")
+    escrever(p, "soma.py", ERRADO)
+    teste_soma(p, "test_soma.py", "soma.py")
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "geral", "--comando", f"{PY} test_soma.py",
+                    "--arquivo", "test_soma.py")
+    confere("pronto criar --tarefa-id geral sem contrato", rc == 0 and (p / ".bspa" / "testes-pronto" / "geral.json").exists(), out)
+    rc, out = rodar("garantir", "--pasta", p)
+    rel = p / ".bspa" / "garantir" / "relatorio.md"
+    confere("garantir sem contrato: roda, teste de pronto falhou fica para o líder (sem equipe dona)",
+            rc == 1 and rel.exists() and "Para o líder" in out and not (p / ".bspa" / "devolucoes").exists(), out)
+    escrever(p, "soma.py", CERTO)
+    rc, out = rodar("garantir", "--pasta", p)
+    confere("corrigido: garantir passa", rc == 0, out)
+    rc, out = rodar("pronto", "rodar", "--pasta", p)
+    confere("pronto rodar (todos) passa", rc == 0 and "passou" in out, out)
+    rc, out = rodar("entrega", "--pasta", p, "--sem-real")
+    confere("entrega sem contrato funciona (com o último garantir)", rc == 0 and "Garantir (último" in out, out)
+
+
+def t9_silencio_ingles():
+    print("\n--- 9: silêncio e inglês ---")
+    perguntas = [(cmd, out) for cmd, out in SAIDAS if "?" in out or "Posso" in out or 'bspa.py", line' in out]
+    confere(f"nenhuma saída nova ({len(SAIDAS)} comandos) com pergunta, 'Posso' ou erro do Python", not perguntas,
+            perguntas[:2])
+    p = pasta_nova("t9-en")
+    rc, out = rodar("tipo", "--pasta", p, "--pedido", "online store with login and payments", "--en")
+    confere("tipo --en sai em inglês", rc == 0 and "Project type" in out and "Tipo do projeto" not in out and "ligado" not in out, out)
+    escrever(p, "soma.py", CERTO)
+    teste_soma(p, "test_soma.py", "soma.py")
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "geral", "--comando", f"{PY} test_soma.py", "--en")
+    confere("pronto criar --en em inglês", rc == 0 and "saved before the code" in out and "gravado" not in out, out)
+    rc, out = rodar("garantir", "--pasta", p, "--en")
+    confere("garantir --en em inglês", "Gate (by script" in out and "Report:" in out and "Relatório" not in out
+            and "Próximo" not in out, out)
+    rc, out = rodar("entrega", "--pasta", p, "--sem-real", "--en")
+    confere("entrega --en em inglês", "Closing (by script" in out and "Fechamento" not in out, out)
+    rc, out = rodar("triagem", "triar", "--pasta", p, "--texto", "the button broke: TypeError", "--en")
+    confere("triagem --en em inglês", "Triage" in out and "Triagem" not in out, out)
+    rc, out = rodar("operar", "--pasta", p, "--en")
+    confere("operar --en em inglês", "Operate" in out and "rodei" not in out, out)
+    # prompt sem teste e sem rag: byte a byte igual ao da 5.7.7
+    p = rec.projeto("AE")
+    copia = TMP / "t9-copia"
+    shutil.copytree(p, copia)
+    eco_novo, eco_velho = TMP / "eco-novo.txt", TMP / "eco-velho.txt"
+    cen = [{"fala": "ok"}, {"sai": 0}]
+    rec.equipe(p, "codex", "1. rota de soma\n2. testes", "t1", eco=eco_novo, cenario=cen)
+    novo = eco_novo.read_text(encoding="utf-8")
+    if ANTIGO.exists():
+        env = rec.ambiente(cen, eco_velho, {"PYTHONDONTWRITEBYTECODE": "1"})
+        subprocess.run([sys.executable, "-B", str(ANTIGO), "equipe", "--ia", "codex", "--pasta", str(copia), "--tarefa",
+                        "1. rota de soma\n2. testes", "--aqui", "--fechar", "--sem-codigo", "--simulador", str(rec.SIM),
+                        "--tarefa-id", "t1"], env=env, capture_output=True, timeout=180,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        velho = eco_velho.read_text(encoding="utf-8") if eco_velho.exists() else "(5.7.7 não rodou)"
+    else:
+        sys.path.insert(0, str(RAIZ / "kit"))
+        import bspa
+        c = rec.contrato(p)
+        velho = "1. rota de soma\n2. testes" + bspa._texto_area(c["areas"]["codex"], "contratos/", 1) + bspa._texto_itens("codex")
+    confere("prompt sem teste de pronto e sem rag idêntico ao da 5.7.7", novo == velho, (novo[:300], velho[:300]))
+
+
+def t10_contrato_antigo():
+    print("\n--- 10: contrato antigo (sem os campos novos) em todos os comandos novos ---")
+    p = pasta_nova("t10-antigo")
+    for d in ("backend", "frontend", "contratos"):
+        (p / d).mkdir()
+    (p / ".bspa").mkdir()
+    antigo = {"versao": 1, "areas": {"claude": ["contratos/"], "codex": ["backend/"], "antigravity": ["frontend/"]},
+              "contratos": "contratos/", "categoria": "AE", "metodo": "09"}
+    arq = p / ".bspa" / "contrato.json"
+    arq.write_text(json.dumps(antigo, indent=2), encoding="utf-8")
+    bruto = arq.read_bytes()
+    escrever(p, "backend/soma.py", CERTO)
+    teste_soma(p, "backend/test_soma.py", "backend/soma.py")
+    escrever(p, "logs/app.log", "2026-12-23 10:00:00 ERROR falhou ao abrir o banco\n")
+    cmds = [("tipo", "--pasta", p), ("indice", "--pasta", p),
+            ("pronto", "criar", "--pasta", p, "--tarefa-id", "1", "--comando", f"{PY} backend/test_soma.py", "--equipe", "codex"),
+            ("pronto", "listar", "--pasta", p), ("pronto", "conferir", "--pasta", p), ("lint", "--pasta", p, "--equipe", "codex"),
+            ("garantir", "--pasta", p), ("changelog", "--pasta", p), ("docs", "--pasta", p), ("ci", "--pasta", p),
+            ("triagem", "triar", "--pasta", p, "--texto", "deu erro em backend/soma.py"), ("operar", "--pasta", p),
+            ("entrega", "--pasta", p, "--sem-real"), ("contrato", "conferir", "--pasta", p)]
+    ruins = []
+    for c in cmds:
+        rc, out = rodar(*c)
+        if "Traceback" in out or rc not in (0, 1) or (c[0] != "contrato" and rc != 0 and c[0] != "garantir"):
+            ruins.append((c[:2], rc, out[-300:]))
+    confere("todos os comandos novos funcionam com o contrato antigo", not ruins, ruins)
+    confere("o contrato antigo não foi reescrito (nenhum campo novo gravado)", arq.read_bytes() == bruto)
+    rc, out = rec.rodar("contrato", "conferir", "--pasta", p)
+    confere("contrato conferir: falta de teste de pronto é só informação (não reprova)",
+            "Info (5.8, testes primeiro)" in out and "equipe antigravity" in out and "Sem problemas" in out and rc == 0, out)
+
+
+def t11_ajustes():
+    print("\n--- 11: ajustes do coordenador (ci sem tipo, carga do pedido, README criado, tipo em inglês) ---")
+    # ci sem .bspa/tipo.json: detecta pelos arquivos na hora (grava e registra) antes de decidir
+    p = pasta_nova("t11-ci")
+    escrever(p, "app.py", "print(1)\n")
+    rc, out = rodar("ci", "--pasta", p)
+    confere("ci sem tipo.json detecta o tipo na hora (grava e registra)",
+            rc == 0 and (p / ".bspa" / "tipo.json").is_file() and eventos(p, "tipo_detectado")
+            and eventos(p, "tipo_detectado")[-1].get("origem") == "ci", out)
+    confere("ci decide depois de detectar (motivo da detecção, não 'tipo ainda não detectado')",
+            "CI:" in out and "GitHub" in out, out)
+    # carga ligada só pelo pedido: a 1ª leitura avisa; a 2ª leitura desliga numa página estática
+    s = pasta_nova("t11-site")
+    escrever(s, "index.html", "<html><body>oi</body></html>\n")
+    rc, out = rodar("tipo", "--pasta", s, "--pedido", "um site institucional para a padaria")
+    confere("1ª leitura (pedido): carga ligada com o motivo de que será medida quando o app existir",
+            tipo_json(s)["passos"]["carga"]["ligado"] and "quando o app existir" in tipo_json(s)["passos"]["carga"]["motivo"], out)
+    rc, out = rodar("garantir", "--pasta", s)
+    linha = next((l for l in out.splitlines() if "carga" in l and "6." in l), "")
+    confere("2ª leitura (arquivos): carga que só o pedido ligou é desligada numa página estática",
+            not tipo_json(s)["passos"]["carga"]["ligado"] and "desligado" in linha and "página estática" in linha, out)
+    rodar("tipo", "--pasta", s, "--ligar", "carga")
+    rc, out = rodar("garantir", "--pasta", s)
+    linha = next((l for l in out.splitlines() if "carga" in l and "6." in l), "")
+    confere("decisão do líder (ligar carga) nunca é desfeita pela 2ª leitura", tipo_json(s)["passos"]["carga"]["ligado"], out)
+    confere("garantir: carga sem url/comando diz o que fazer (sem cara de erro)",
+            "informe `carga.url` ou `carga.comando` no contrato" in linha and "não sei" not in linha, linha)
+    # entrega num projeto sem README
+    e = pasta_nova("t11-readme")
+    escrever(e, "app.py", "print(1)\n")
+    rc, out = rodar("entrega", "--pasta", e, "--sem-real")
+    confere("entrega sem README: 'README.md criado (o projeto não tinha)'",
+            "README.md criado (o projeto não tinha)" in out and (e / "README.md").is_file(), out)
+    # tipo --ver --en com tipo.json gravado em pt
+    t = pasta_nova("t11-en")
+    rodar("tipo", "--pasta", t, "--pedido", "loja online com pagamento por cartão e login")
+    rc, out = rodar("tipo", "--ver", "--pasta", t, "--en")
+    confere("tipo --ver --en: tipos e motivos em inglês mesmo com tipo.json em pt",
+            "Security" in out and "Payments" in out and "Segurança" not in out and "pontos" not in out
+            and "pedido:" not in out, out)
+    rc, out = rec.rodar("--help")
+    confere("ajuda geral: --en vale também para os comandos da 5.8", "garantir" in out.split("--en")[-1], out[-400:])
+
+
+def main():
+    for t in (t1_planejar, t2_testes_primeiro, t3_lint_fim_da_equipe, t4_garantir, t5_triagem_devolver, t6_entrega,
+              t7_operar, t8_agente_unico, t9_silencio_ingles, t10_contrato_antigo, t11_ajustes):
+        try:
+            t()
+        except Exception as exc:  # noqa: BLE001
+            import traceback
+            traceback.print_exc()
+            confere(f"{t.__name__} rodou até o fim", False, exc)
+    shutil.rmtree(TMP, ignore_errors=True)
+    for p in rec.pastas:
+        shutil.rmtree(p, ignore_errors=True)
+    print("\nTUDO CERTO" if not falhas else f"\n{len(falhas)} FALHA(S): " + "; ".join(falhas))
+    return 1 if falhas else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

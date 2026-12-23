@@ -1,0 +1,1264 @@
+#!/usr/bin/env python3
+"""BSPA 5.8.0 (módulo M2): testes de pronto (TDD, item 1), lint/format (item 2) e complexidade (item 9).
+Só biblioteca padrão, sem IA e sem cota. Ferramenta externa só se já existir. O bspa.py chama e registra o resultado;
+este módulo nunca grava no registro. Toda função pública devolve um dicionário e nunca levanta exceção."""
+import ast
+import datetime
+import fnmatch
+import functools
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+PASTA_BSPA = ".bspa"
+PASTA_TESTES = ".bspa/testes-pronto"
+PASTA_GARANTIR = ".bspa/garantir"
+IGNORAR = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".bspa",
+           ".ruff_cache", ".pytest_cache", ".mypy_cache"}
+MAX_BYTES = 1024 * 1024
+MAX_LINHAS_SAIDA = 60
+MAX_PROBLEMAS = 50
+EXT_PY = (".py", ".pyw")
+EXT_JS = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
+EXT_GO = (".go",)
+EXT_RS = (".rs",)
+EXT_OUTRAS = (".java", ".c", ".h", ".cpp", ".hpp", ".cc", ".cs", ".kt", ".swift", ".php", ".scala", ".dart")
+NOME_LING = {"python": "Python", "js": "JavaScript/TypeScript", "go": "Go", "rust": "Rust"}
+LIDERES = ("lider", "líder", "leader", "claude")
+# 5.8.0: regras do ruff/flake8 que são erro real (sintaxe, nome indefinido, comparação inválida), não estilo
+GRAVES = ("E9", "F63", "F7", "F82")
+
+
+# ---------------------------------------------------------------- utilidades comuns
+
+def _t(pt, en, en_flag=False):
+    """Texto em português ou inglês (o kit usa tr; aqui o módulo decide pelo en=)."""
+    return en if en_flag else pt
+
+
+def _res(situacao, motivo, achados=None, relatorio="", **extra):
+    """Dicionário padrão da 5.8.0."""
+    d = {"situacao": situacao, "motivo": motivo, "achados": list(achados or []), "relatorio": relatorio}
+    d.update(extra)
+    return d
+
+
+def _seguro(padrao):
+    """Funções públicas nunca levantam exceção: erro interno vira 'aviso' (registra e segue)."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def envolve(*a, **kw):
+            try:
+                return fn(*a, **kw)
+            except Exception as exc:  # noqa: BLE001 — regra da 5.8.0: nada sobe para quem chama
+                if callable(padrao):
+                    return padrao(exc, kw.get("en", False))
+                return padrao
+        return envolve
+    return deco
+
+
+def _erro_interno(exc, en=False):
+    return _res("aviso", _t(f"erro interno do módulo de pronto: {exc}", f"internal error in the done module: {exc}", en))
+
+
+def _agora():
+    return datetime.datetime.now().isoformat(timespec="seconds")
+
+
+def _gravar_atomico(arq, texto):
+    """Grava numa cópia com o PID no nome e troca no fim (igual ao kit): queda no meio não estraga o arquivo."""
+    arq = Path(arq)
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    tmp = arq.with_name(f"{arq.name}.{os.getpid()}.tmp")
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write(texto)
+        f.flush()
+        os.fsync(f.fileno())
+    for n in range(20):
+        try:
+            os.replace(tmp, arq)
+            return
+        except PermissionError:          # Windows: outro processo lendo neste instante
+            time.sleep(0.05 * (n + 1))
+    os.replace(tmp, arq)
+
+
+def _gravar_json(arq, dados):
+    _gravar_atomico(arq, json.dumps(dados, ensure_ascii=False, indent=2) + "\n")
+
+
+def _rel_norm(rel):
+    rel = str(rel).replace("\\", "/").strip()
+    while rel.startswith("./"):
+        rel = rel[2:]
+    return rel.lower() if os.name == "nt" else rel
+
+
+def _casa(rel, item):
+    """Mesma regra do kit: o caminho está dentro do item da área (pasta/, arquivo ou curinga *)?"""
+    rel, item = _rel_norm(rel), _rel_norm(item).rstrip("/")
+    if item in ("", "."):
+        return True
+    if any(c in item for c in "*?["):
+        return fnmatch.fnmatch(rel, item) or fnmatch.fnmatch(rel, item + "/*")
+    return rel == item or rel.startswith(item + "/")
+
+
+def _na_area(rel, lista):
+    """Mesma regra do kit: item com '!' na frente é exclusão."""
+    lista = list(lista or [])
+    pos = [i for i in lista if not str(i).startswith("!")]
+    neg = [str(i)[1:] for i in lista if str(i).startswith("!")]
+    return any(_casa(rel, item) for item in pos) and not any(_casa(rel, n) for n in neg)
+
+
+def _areas_contrato(pasta):
+    """Áreas do contrato (.bspa/contrato.json) para dizer a equipe dona de um achado; {} se não houver."""
+    try:
+        dados = json.loads((Path(pasta) / PASTA_BSPA / "contrato.json").read_text(encoding="utf-8-sig"))
+        areas = dados.get("areas")
+        return {k: v for k, v in areas.items() if isinstance(v, list)} if isinstance(areas, dict) else {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def _equipe_de(rel, areas):
+    donas = [e for e, lista in areas.items() if _na_area(rel, lista)]
+    fora_lider = [e for e in donas if e != "claude"]
+    return (fora_lider or donas or [""])[0]
+
+
+def _sha256(arq):
+    try:
+        h = hashlib.sha256()
+        with open(arq, "rb") as f:
+            for bloco in iter(lambda: f.read(65536), b""):
+                h.update(bloco)
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
+def _rel_seguro(pasta, rel):
+    """Caminho relativo dentro da pasta (posix) ou None se sair dela."""
+    try:
+        base = Path(pasta).resolve()
+        alvo = (base / str(rel).replace("\\", "/")).resolve()
+        return alvo.relative_to(base).as_posix()
+    except (ValueError, OSError):
+        return None
+
+
+def _binario(arq):
+    try:
+        with open(arq, "rb") as f:
+            return b"\0" in f.read(4096)
+    except OSError:
+        return True
+
+
+def _varrer(pasta, exts=None):
+    """Arquivos do projeto (relativos, posix), sem pastas ignoradas, binários e arquivos > 1 MB."""
+    base = Path(pasta)
+    saida = []
+    for raiz, dirs, nomes in os.walk(base):
+        dirs[:] = sorted(d for d in dirs if d not in IGNORAR)
+        for nome in sorted(nomes):
+            if exts is not None and not nome.lower().endswith(tuple(exts)):
+                continue
+            arq = Path(raiz) / nome
+            try:
+                if not arq.is_file() or arq.stat().st_size > MAX_BYTES:
+                    continue
+            except OSError:
+                continue
+            if _binario(arq):
+                continue
+            saida.append(arq.relative_to(base).as_posix())
+    return saida
+
+
+def _linguagem(rel):
+    r = rel.lower()
+    if r.endswith(EXT_PY):
+        return "python"
+    if r.endswith(EXT_JS):
+        return "js"
+    if r.endswith(EXT_GO):
+        return "go"
+    if r.endswith(EXT_RS):
+        return "rust"
+    if r.endswith(EXT_OUTRAS):
+        return "outras"
+    return ""
+
+
+def _filtrar_saida(texto, maximo=MAX_LINHAS_SAIDA):
+    """Fim da saída, sem cores de terminal e sem linhas vazias repetidas (no máx. ~60 linhas)."""
+    texto = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", texto or "")
+    linhas = []
+    for l in texto.splitlines():
+        l = l.split("\r")[-1].rstrip()
+        if not l and (not linhas or not linhas[-1]):
+            continue
+        linhas.append(l[:400])
+    while linhas and not linhas[-1]:
+        linhas.pop()
+    return linhas[-maximo:]
+
+
+def _matar(p):
+    """Derruba o processo e os filhos (timeout)."""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        else:
+            import signal
+            os.killpg(p.pid, signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        p.kill()
+    except OSError:
+        pass
+    try:
+        p.wait(timeout=5)
+    except subprocess.SubprocessError:
+        pass
+
+
+def _ler_tmp(f):
+    """Lê a saída (fim, até 2 MB). UTF-8; se não for, a página de código do console do Windows (cmd em português)."""
+    f.flush()
+    f.seek(0, os.SEEK_END)
+    tam = f.tell()
+    f.seek(max(0, tam - 2 * MAX_BYTES))
+    dados = f.read()
+    try:
+        return dados.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    if os.name == "nt":
+        try:
+            import ctypes
+            return dados.decode(f"cp{ctypes.windll.kernel32.GetOEMCP()}", errors="replace")
+        except (AttributeError, LookupError, OSError):
+            pass
+    return dados.decode("utf-8", errors="replace")
+
+
+_EMBUTIDOS_SHELL = {"echo", "exit", "set", "cd", "dir", "type", "call", "if", "for", "copy", "del", "ver", "rem", "true",
+                    "false", "test", "[", "export", "cmd", "start", "pushd", "popd", "setlocal", "endlocal", ":", "."}
+
+
+def _existe_comando(token, pasta):
+    """O primeiro token do comando existe (embutido do shell, caminho ou PATH)?"""
+    if not token or "=" in token or "%" in token or "$" in token:
+        return True
+    if token.lower() in _EMBUTIDOS_SHELL:
+        return True
+    if os.path.dirname(token) or token.startswith("."):
+        return os.path.exists(token) or os.path.exists(os.path.join(str(pasta), token)) or bool(
+            shutil.which(os.path.join(str(pasta), token)))
+    return bool(shutil.which(token)) or bool(shutil.which(token, path=str(pasta)))
+
+
+def _executar(cmd, pasta, timeout):
+    """5.8.0: roda um comando sem janela e sem entrada (texto = linha do shell; lista = argv).
+    Devolve (codigo, saida, erro, problema), problema = '' | 'nao_encontrado' | 'timeout' | texto do erro.
+    A saída vai para arquivo temporário: filho preso não trava a leitura."""
+    shell = isinstance(cmd, str)
+    if shell and not _existe_comando(_primeiro_token(cmd), pasta):
+        return None, "", "", "nao_encontrado"
+    if not shell:
+        cmd = [str(c) for c in cmd]
+        if not cmd:
+            return None, "", "", "nao_encontrado"
+        exe = cmd[0]
+        if not os.path.dirname(exe):
+            achado = shutil.which(exe)
+            if not achado:
+                return None, "", "", "nao_encontrado"
+            cmd[0] = achado
+        elif not os.path.exists(exe) and not os.path.exists(os.path.join(str(pasta), exe)):
+            return None, "", "", "nao_encontrado"
+    env = dict(os.environ)
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+    env.setdefault("PYTHONDONTWRITEBYTECODE", "1")   # o teste do projeto não deixa __pycache__ por nossa causa
+    env.setdefault("CI", "1")                         # ferramentas de teste não entram em modo interativo
+    extra = {} if os.name == "nt" else {"start_new_session": True}
+    with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
+        try:
+            p = subprocess.Popen(cmd, cwd=str(pasta), shell=shell, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe,
+                                 env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), **extra)
+        except (FileNotFoundError, NotADirectoryError):
+            return None, "", "", "nao_encontrado"
+        except OSError as exc:
+            return None, "", "", str(exc)
+        problema = ""
+        try:
+            codigo = p.wait(timeout=max(0.1, float(timeout or 600)))
+        except subprocess.TimeoutExpired:
+            _matar(p)
+            codigo, problema = None, "timeout"
+        out, err = _ler_tmp(fo), _ler_tmp(fe)
+    if not problema and shell and codigo in (9009, 127):
+        problema = "nao_encontrado"
+    return codigo, out, err, problema
+
+
+def _primeiro_token(cmd):
+    if isinstance(cmd, (list, tuple)):
+        return str(cmd[0]) if cmd else ""
+    m = re.match(r'\s*(?:"([^"]+)"|(\S+))', str(cmd))
+    return (m.group(1) or m.group(2)) if m else ""
+
+
+def _mostrar_cmd(cmd):
+    if isinstance(cmd, (list, tuple)):
+        return " ".join(f'"{c}"' if " " in str(c) else str(c) for c in cmd)
+    return str(cmd)
+
+
+# ---------------------------------------------------------------- 1) testes de pronto (TDD)
+
+def _tid(tarefa_id):
+    return re.sub(r"[^\w.-]+", "_", str("" if tarefa_id is None else tarefa_id)).strip("._")[:80]
+
+
+def _arq_teste(pasta, tid):
+    return Path(pasta) / PASTA_TESTES / f"{tid}.json"
+
+
+def _comandos(comando):
+    """Texto ou lista. Na lista, cada texto é um comando; uma sublista é um argv."""
+    if isinstance(comando, str):
+        itens = [comando]
+    elif isinstance(comando, (list, tuple)):
+        itens = list(comando)
+    else:
+        itens = []
+    saida = []
+    for c in itens:
+        if isinstance(c, str) and c.strip():
+            saida.append(c.strip())
+        elif isinstance(c, (list, tuple)) and c:
+            saida.append([str(x) for x in c])
+    return saida
+
+
+def _ler_teste(pasta, tid):
+    """Registro do teste ou None; ValueError se o JSON estiver quebrado."""
+    arq = _arq_teste(pasta, tid)
+    if not arq.is_file():
+        return None
+    dados = json.loads(arq.read_text(encoding="utf-8-sig"))
+    if not isinstance(dados, dict) or not _comandos(dados.get("comandos")):
+        raise ValueError("registro sem 'comandos'")
+    return dados
+
+
+def _ids_registrados(pasta):
+    pasta_t = Path(pasta) / PASTA_TESTES
+    if not pasta_t.is_dir():
+        return []
+    return sorted(a.name[:-5] for a in pasta_t.glob("*.json") if not a.name.endswith(".resultado.json"))
+
+
+def _hashes(pasta, arquivos, en):
+    """{rel: sha256} dos arquivos de teste; devolve (dict, erro)."""
+    saida = {}
+    for a in arquivos or ():
+        rel = _rel_seguro(pasta, a)
+        if not rel:
+            return None, _t(f"arquivo de teste fora da pasta do projeto: {a}", f"test file outside the project folder: {a}", en)
+        h = _sha256(Path(pasta) / rel)
+        if h is None:
+            return None, _t(f"arquivo de teste não encontrado: {rel} (grave o teste antes de registrar)",
+                            f"test file not found: {rel} (write the test before registering it)", en)
+        saida[rel] = h
+    return saida, ""
+
+
+@_seguro(_erro_interno)
+def criar(pasta, tarefa_id, comando, descricao="", arquivos=(), equipe="", autor="lider", en=False):
+    """5.8.0: grava o teste de pronto da tarefa ANTES do código (.bspa/testes-pronto/<id>.json)."""
+    pasta = Path(pasta)
+    if not pasta.is_dir():
+        return _res("falhou", _t(f"pasta não encontrada: {pasta}", f"folder not found: {pasta}", en))
+    tid = _tid(tarefa_id)
+    if not tid:
+        return _res("falhou", _t("falta o id da tarefa (ex.: 1 ou geral).", "task id missing (e.g. 1 or geral).", en))
+    cmds = _comandos(comando)
+    if not cmds:
+        return _res("falhou", _t("falta o comando do teste (sai 0 quando está pronto).",
+                                 "test command missing (exits 0 when done).", en))
+    arq = _arq_teste(pasta, tid)
+    if arq.exists():
+        return _res("falhou", _t(f"a tarefa {tid} já tem teste de pronto; para mudar, o líder usa atualizar.",
+                                 f"task {tid} already has a done test; to change it, the leader uses atualizar.", en),
+                    relatorio=arq.relative_to(pasta).as_posix())
+    hashes, erro = _hashes(pasta, arquivos, en)
+    if erro:
+        return _res("falhou", erro)
+    dados = {"tarefa_id": tid, "equipe": str(equipe or ""), "descricao": str(descricao or ""), "comandos": cmds,
+             "arquivos": hashes, "criado_em": _agora(), "autor": str(autor or ""), "versao": 1, "historico": [],
+             "estado_inicial": "nao_rodado"}
+    _gravar_json(arq, dados)
+    return _res("passou", _t(f"teste de pronto da tarefa {tid} gravado antes do código.",
+                             f"done test for task {tid} saved before the code.", en),
+                relatorio=arq.relative_to(pasta).as_posix(), teste=dados)
+
+
+def _rodar_comandos(pasta, dados, timeout, en):
+    """Roda cada comando do registro; devolve a lista de resultados."""
+    saida = []
+    for cmd in _comandos(dados.get("comandos")):
+        ini = time.time()
+        codigo, out, err, problema = _executar(cmd, pasta, timeout)
+        if problema == "nao_encontrado":
+            motivo = _t(f"comando não encontrado: {_primeiro_token(cmd)}", f"command not found: {_primeiro_token(cmd)}", en)
+        elif problema == "timeout":
+            motivo = _t(f"passou do tempo limite ({timeout} s) e foi encerrado", f"exceeded the time limit ({timeout} s) and was stopped", en)
+        elif problema:
+            motivo = _t(f"não rodou: {problema}", f"did not run: {problema}", en)
+        elif codigo != 0:
+            motivo = _t(f"saiu com código {codigo}", f"exited with code {codigo}", en)
+        else:
+            motivo = ""
+        saida.append({"comando": _mostrar_cmd(cmd), "codigo": codigo, "ok": codigo == 0 and not problema,
+                      "problema": problema, "motivo": motivo, "segundos": round(time.time() - ini, 2),
+                      "saida": _filtrar_saida((out or "") + ("\n" + err if err else ""))})
+    return saida
+
+
+@_seguro(_erro_interno)
+def vermelho(pasta, tarefa_id, timeout=600, en=False):
+    """5.8.0: roda o teste logo depois de criado: ele precisa FALHAR antes do código (o vermelho do TDD)."""
+    pasta = Path(pasta)
+    tid = _tid(tarefa_id)
+    try:
+        dados = _ler_teste(pasta, tid)
+    except ValueError as exc:
+        return _res("falhou", _t(f"registro do teste {tid} ilegível: {exc}", f"test record {tid} unreadable: {exc}", en))
+    if dados is None:
+        return _res("pulado", _t(f"sem teste de pronto registrado para a tarefa {tid}.", f"no done test registered for task {tid}.", en))
+    res = _rodar_comandos(pasta, dados, timeout, en)
+    rel = _arq_teste(pasta, tid).relative_to(pasta).as_posix()
+    if any(r["problema"] == "nao_encontrado" for r in res):
+        estado, sit = "indefinido", "aviso"
+        motivo = _t("não deu para confirmar o vermelho: comando do teste não encontrado.",
+                    "could not confirm red: test command not found.", en)
+    elif all(r["ok"] for r in res):
+        estado, sit = "ja_passava", "aviso"
+        motivo = _t("o teste já passa antes do código: critério fraco.", "the test already passes before the code: weak criterion.", en)
+    else:
+        estado, sit = "vermelho", "passou"
+        motivo = _t("o teste falha antes do código, como deve (vermelho confirmado).",
+                    "the test fails before the code, as it should (red confirmed).", en)
+    dados["estado_inicial"] = estado
+    dados["vermelho_em"] = _agora()
+    _gravar_json(_arq_teste(pasta, tid), dados)
+    if estado == "ja_passava":
+        achados = [{"tarefa_id": tid, "comando": r["comando"], "motivo": motivo} for r in res]
+    elif estado == "indefinido":
+        achados = [{"tarefa_id": tid, "comando": r["comando"], "motivo": r["motivo"]} for r in res if r["problema"]]
+    else:
+        achados = []
+    return _res(sit, motivo, achados, rel, estado=estado)
+
+
+def _integro_um(pasta, tid, dados):
+    achados = []
+    for rel, h in sorted((dados.get("arquivos") or {}).items()):
+        atual = _sha256(Path(pasta) / rel)
+        if atual is None:
+            achados.append({"tarefa_id": tid, "arquivo": rel, "problema": "apagado"})
+        elif atual != h:
+            achados.append({"tarefa_id": tid, "arquivo": rel, "problema": "alterado"})
+    return achados
+
+
+@_seguro(_erro_interno)
+def integro(pasta, tarefa_id=None, en=False):
+    """5.8.0: confere o hash dos arquivos de teste; alterado ou apagado depois da criação = 'falhou' (contrato violado)."""
+    pasta = Path(pasta)
+    ids = [_tid(tarefa_id)] if tarefa_id is not None else _ids_registrados(pasta)
+    achados, vistos = [], 0
+    for tid in ids:
+        try:
+            dados = _ler_teste(pasta, tid)
+        except ValueError:
+            achados.append({"tarefa_id": tid, "arquivo": f"{PASTA_TESTES}/{tid}.json", "problema": "ilegivel"})
+            continue
+        if dados is None:
+            continue
+        vistos += 1
+        achados += _integro_um(pasta, tid, dados)
+    if achados:
+        lista = ", ".join(f"{a['arquivo']} ({a['problema']})" for a in achados[:10])
+        return _res("falhou", _t(f"arquivo de teste mexido depois da criação (contrato violado): {lista}",
+                                 f"test file changed after creation (contract broken): {lista}", en), achados)
+    if not vistos:
+        return _res("pulado", _t("nenhum teste de pronto registrado.", "no done test registered.", en))
+    return _res("passou", _t("arquivos de teste intactos.", "test files intact.", en))
+
+
+@_seguro(_erro_interno)
+def rodar(pasta, tarefa_id=None, timeout=600, en=False):
+    """5.8.0: roda o teste de pronto de uma tarefa (ou de todas). 'passou' só se todos os comandos saírem 0."""
+    pasta = Path(pasta)
+    if not pasta.is_dir():
+        return _res("pulado", _t(f"pasta não encontrada: {pasta}", f"folder not found: {pasta}", en))
+    ids = [_tid(tarefa_id)] if tarefa_id is not None else _ids_registrados(pasta)
+    if not ids:
+        return _res("pulado", _t("nenhum teste de pronto registrado; registrado e segue.", "no done test registered; logged, moving on.", en))
+    achados, tarefas, rels = [], {}, []
+    for tid in ids:
+        try:
+            dados = _ler_teste(pasta, tid)
+        except ValueError as exc:
+            tarefas[tid] = "falhou"
+            achados.append({"tarefa_id": tid, "motivo": _t(f"registro do teste ilegível: {exc}", f"test record unreadable: {exc}", en)})
+            continue
+        if dados is None:
+            if tarefa_id is not None:
+                return _res("pulado", _t(f"sem teste de pronto registrado para a tarefa {tid}; segue sem ele.",
+                                         f"no done test registered for task {tid}; moving on without it.", en))
+            continue
+        violados = _integro_um(pasta, tid, dados)
+        res = _rodar_comandos(pasta, dados, timeout, en)
+        ok = all(r["ok"] for r in res) and not violados
+        tarefas[tid] = "passou" if ok else "falhou"
+        for v in violados:
+            achados.append({"tarefa_id": tid, "equipe": dados.get("equipe", ""), "arquivo": v["arquivo"],
+                            "motivo": _t(f"arquivo de teste {v['problema']} depois da criação (contrato violado)",
+                                         f"test file {v['problema']} after creation (contract broken)", en)})
+        for r in res:
+            if not r["ok"]:
+                achados.append({"tarefa_id": tid, "equipe": dados.get("equipe", ""), "comando": r["comando"],
+                                "codigo": r["codigo"], "motivo": r["motivo"], "saida": r["saida"][-15:]})
+        arq_r = Path(pasta) / PASTA_TESTES / f"{tid}.resultado.json"
+        _gravar_json(arq_r, {"tarefa_id": tid, "situacao": tarefas[tid], "data": _agora(), "versao": dados.get("versao", 1),
+                             "integro": not violados, "comandos": res})
+        rels.append(arq_r.relative_to(pasta).as_posix())
+    falhas = [t for t, s in tarefas.items() if s != "passou"]
+    if falhas:
+        motivo = _t(f"teste de pronto não passou: tarefa(s) {', '.join(falhas)}.", f"done test did not pass: task(s) {', '.join(falhas)}.", en)
+        sit = "falhou"
+    else:
+        motivo = _t(f"teste de pronto passou ({len(tarefas)} tarefa(s)).", f"done test passed ({len(tarefas)} task(s)).", en)
+        sit = "passou"
+    return _res(sit, motivo, achados, rels[0] if len(rels) == 1 else (PASTA_TESTES + "/" if rels else ""), tarefas=tarefas)
+
+
+@_seguro(_erro_interno)
+def atualizar(pasta, tarefa_id, comando=None, descricao=None, arquivos=None, equipe=None, autor="lider", nota="", en=False):
+    """5.8.0: só o LÍDER regrava o teste quando o contrato muda; sobe a versão e guarda o histórico."""
+    pasta = Path(pasta)
+    tid = _tid(tarefa_id)
+    if str(autor or "").strip().lower() not in LIDERES:
+        return _res("falhou", _t(f"só o líder muda o teste de pronto ({autor} não pode); peça ao líder.",
+                                 f"only the leader changes the done test ({autor} cannot); ask the leader.", en))
+    try:
+        dados = _ler_teste(pasta, tid)
+    except ValueError:
+        dados = None
+    if dados is None:
+        return _res("falhou", _t(f"a tarefa {tid} não tem teste de pronto válido; use criar.",
+                                 f"task {tid} has no valid done test; use criar.", en))
+    novos_cmds = _comandos(comando) if comando is not None else dados["comandos"]
+    if not novos_cmds:
+        return _res("falhou", _t("comando do teste vazio.", "empty test command.", en))
+    lista = list(arquivos) if arquivos is not None else list((dados.get("arquivos") or {}).keys())
+    hashes, erro = _hashes(pasta, lista, en)
+    if erro:
+        return _res("falhou", erro)
+    hist = list(dados.get("historico") or [])
+    hist.append({"versao": dados.get("versao", 1), "data": _agora(), "comandos": dados.get("comandos"),
+                 "arquivos": dados.get("arquivos"), "descricao": dados.get("descricao", ""), "autor": str(autor), "nota": str(nota or "")})
+    dados.update({"comandos": novos_cmds, "arquivos": hashes, "versao": int(dados.get("versao", 1)) + 1, "historico": hist,
+                  "atualizado_em": _agora(), "estado_inicial": "nao_rodado"})
+    if descricao is not None:
+        dados["descricao"] = str(descricao)
+    if equipe is not None:
+        dados["equipe"] = str(equipe)
+    arq = _arq_teste(pasta, tid)
+    _gravar_json(arq, dados)
+    return _res("passou", _t(f"teste de pronto da tarefa {tid} atualizado pelo líder (versão {dados['versao']}).",
+                             f"done test for task {tid} updated by the leader (version {dados['versao']}).", en),
+                relatorio=arq.relative_to(pasta).as_posix(), teste=dados)
+
+
+@_seguro(_erro_interno)
+def listar(pasta, en=False):
+    """5.8.0: testes de pronto registrados (resumo de cada um)."""
+    pasta = Path(pasta)
+    testes, achados = [], []
+    for tid in _ids_registrados(pasta):
+        try:
+            d = _ler_teste(pasta, tid)
+        except ValueError as exc:
+            achados.append({"tarefa_id": tid, "motivo": _t(f"registro ilegível: {exc}", f"unreadable record: {exc}", en)})
+            continue
+        if d:
+            testes.append({"tarefa_id": tid, "equipe": d.get("equipe", ""), "descricao": d.get("descricao", ""),
+                           "comandos": [_mostrar_cmd(c) for c in d["comandos"]], "arquivos": sorted((d.get("arquivos") or {}).keys()),
+                           "versao": d.get("versao", 1), "estado_inicial": d.get("estado_inicial", "")})
+    if not testes and not achados:
+        return _res("pulado", _t("nenhum teste de pronto registrado.", "no done test registered.", en), testes=[])
+    return _res("aviso" if achados else "passou",
+                _t(f"{len(testes)} teste(s) de pronto registrado(s).", f"{len(testes)} done test(s) registered.", en),
+                achados, testes=testes)
+
+
+def texto_para_tarefa(pasta, tarefa_id, en=False):
+    """5.8.0: bloco curto para colar na tarefa da equipe; '' se a tarefa não tem teste."""
+    try:
+        d = _ler_teste(Path(pasta), _tid(tarefa_id))
+        if not d:
+            return ""
+        cmds = _t(" e ", " and ", en).join(f"`{_mostrar_cmd(c)}`" for c in d["comandos"])
+        arqs = sorted((d.get("arquivos") or {}).keys())
+        linhas = [_t("**Teste de pronto**", "**Done test**", en)]
+        if d.get("descricao"):
+            linhas.append(_t(f"Critério: {d['descricao']}", f"Criterion: {d['descricao']}", en))
+        linhas.append(_t(f"Pronto = este teste passa: {cmds}.", f"Done = this test passes: {cmds}.", en))
+        if arqs:
+            lista = ", ".join(f"`{a}`" for a in arqs)
+            linhas.append(_t(f"Não altere os arquivos de teste ({lista}).", f"Do not change the test files ({lista}).", en))
+        else:
+            linhas.append(_t("Não altere os arquivos de teste.", "Do not change the test files.", en))
+        linhas.append(_t("Rode antes de entregar.", "Run it before delivering.", en))
+        return "\n".join(linhas)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def protegidos(pasta):
+    """5.8.0: caminhos relativos que as equipes não podem alterar (arquivos de teste registrados + .bspa/testes-pronto/)."""
+    saida = [PASTA_TESTES + "/"]
+    try:
+        for tid in _ids_registrados(pasta):
+            try:
+                d = _ler_teste(Path(pasta), tid)
+            except ValueError:
+                continue
+            for rel in (d or {}).get("arquivos") or {}:
+                if rel not in saida:
+                    saida.append(rel)
+    except Exception:  # noqa: BLE001
+        pass
+    return saida
+
+
+# ---------------------------------------------------------------- 2) lint e format
+
+def _achar(nome, pasta, inj):
+    """Comando base da ferramenta, só se já existir (projeto ou PATH). Com 'inj', só o que foi injetado."""
+    if inj is not None:
+        v = inj.get(nome)
+        if not v:
+            return None
+        return [str(x) for x in v] if isinstance(v, (list, tuple)) else [str(v)]
+    base = Path(pasta)
+    sufixos = (".cmd", ".exe", ".bat") if os.name == "nt" else ("",)
+    for d in ("node_modules/.bin", ".venv/Scripts", ".venv/bin", "venv/Scripts", "venv/bin"):
+        for suf in sufixos:
+            c = base / d / (nome + suf)
+            if c.is_file():
+                return [str(c)]
+    w = shutil.which(nome)
+    return [w] if w else None
+
+
+def _scripts_npm(pasta):
+    try:
+        dados = json.loads((Path(pasta) / "package.json").read_text(encoding="utf-8-sig"))
+        s = dados.get("scripts") or {}
+        return s if isinstance(s, dict) else {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def _ferr(nome, tipo, cmd, alcance="arquivos", leitor="linhas"):
+    return {"nome": nome, "tipo": tipo, "cmd": list(cmd), "alcance": alcance, "leitor": leitor}
+
+
+def _detectar(pasta, linguagens, inj):
+    """Ferramentas por linguagem, na ordem: formatar antes de lint. Só usa o que existe; não inventa regra."""
+    out = {}
+    if "python" in linguagens:
+        lst = []
+        ruff = _achar("ruff", pasta, inj)
+        if ruff:
+            lst += [_ferr("ruff format", "formatar", ruff + ["format"]),
+                    _ferr("ruff check", "lint", ruff + ["check", "--fix", "--output-format=concise"])]
+        else:
+            black = _achar("black", pasta, inj)
+            if black:
+                lst.append(_ferr("black", "formatar", black + ["-q"]))
+            fl = _achar("flake8", pasta, inj)
+            pf = None if fl else _achar("pyflakes", pasta, inj)
+            if fl:
+                lst.append(_ferr("flake8", "lint", fl))
+            elif pf:
+                lst.append(_ferr("pyflakes", "lint", pf))
+        out["python"] = lst
+    if "js" in linguagens:
+        lst = []
+        pr = _achar("prettier", pasta, inj)
+        es = _achar("eslint", pasta, inj)
+        if pr:
+            lst.append(_ferr("prettier", "formatar", pr + ["--write"]))
+        if es:
+            lst.append(_ferr("eslint", "lint", es + ["--fix", "--format", "json"], leitor="eslint"))
+        if not lst and (Path(pasta) / "node_modules").is_dir():
+            scripts = _scripts_npm(pasta)
+            npm = _achar("npm", pasta, inj)
+            if npm and "format" in scripts:
+                lst.append(_ferr("npm run format", "formatar", npm + ["run", "format"], "projeto"))
+            if npm and "lint" in scripts:
+                lst.append(_ferr("npm run lint", "lint", npm + ["run", "lint"], "projeto"))
+        out["js"] = lst
+    if "go" in linguagens:
+        lst = []
+        gofmt = _achar("gofmt", pasta, inj)
+        go = _achar("go", pasta, inj)
+        if gofmt:
+            lst.append(_ferr("gofmt", "formatar", gofmt + ["-l", "-w"]))
+        if go:
+            lst.append(_ferr("go vet", "lint", go + ["vet", "./..."], "projeto"))
+        out["go"] = lst
+    if "rust" in linguagens:
+        lst = []
+        cargo = _achar("cargo", pasta, inj) if (Path(pasta) / "Cargo.toml").is_file() else None
+        rustfmt = _achar("rustfmt", pasta, inj)
+        if cargo:
+            lst.append(_ferr("cargo fmt", "formatar", cargo + ["fmt"], "projeto"))
+        if rustfmt:
+            lst.append(_ferr("rustfmt", "formatar", rustfmt))
+        if cargo:
+            lst.append(_ferr("cargo clippy", "lint", cargo + ["clippy", "--quiet", "--message-format=short"], "projeto"))
+        out["rust"] = lst
+    return out
+
+
+def _linguagens_de(arquivos):
+    return sorted({_linguagem(a) for a in arquivos} - {"", "outras"})
+
+
+@_seguro(_erro_interno)
+def detectar_ferramentas(pasta, ferramentas=None, en=False):
+    """5.8.0: por linguagem presente no projeto, quais ferramentas de format/lint existem (nada é instalado)."""
+    pasta = Path(pasta)
+    if not pasta.is_dir():
+        return _res("pulado", _t(f"pasta não encontrada: {pasta}", f"folder not found: {pasta}", en), linguagens=[], ferramentas={}, sem_ferramenta=[])
+    lings = _linguagens_de(_varrer(pasta, EXT_PY + EXT_JS + EXT_GO + EXT_RS))
+    det = _detectar(pasta, lings, ferramentas)
+    sem = [l for l in lings if not det.get(l)]
+    if not lings:
+        return _res("pulado", _t("nenhum arquivo de código no projeto.", "no source files in the project.", en),
+                    linguagens=[], ferramentas={}, sem_ferramenta=[])
+    motivo = _t("ferramentas encontradas: ", "tools found: ", en) + (", ".join(f["nome"] for l in lings for f in det.get(l, [])) or "-")
+    if "python" in lings:
+        motivo += _t(" (+ conferência de sintaxe embutida do Python)", " (+ built-in Python syntax check)", en)
+    return _res("passou" if not sem else "aviso", motivo, linguagens=lings, ferramentas=det, sem_ferramenta=sem)
+
+
+_RE_PROB = re.compile(r"^(?P<arq>(?:[A-Za-z]:)?[^:\n]+?):(?P<lin>\d+)(?::(?P<col>\d+))?:?\s+(?P<resto>.+)$")
+_RE_COD = re.compile(r"^(?:\[\*\]\s*)?(?P<cod>[A-Z]{1,4}\d{2,4})\b\s*(?:\[\*\]\s*)?(?P<msg>.*)$")
+_RE_NIVEL = re.compile(r"^(?P<cod>error|warning)(?:\[[\w:-]+\])?:\s*(?P<msg>.*)$", re.I)
+_RE_SINTAXE = re.compile(r"syntax\s*error|invalid syntax|erro de sintaxe|parsing error", re.I)
+
+
+def _grave(regra, msg):
+    regra = str(regra or "")
+    return regra.upper().startswith(GRAVES) or regra.lower() == "error" or bool(_RE_SINTAXE.search(str(msg or "")))
+
+
+def _rel_saida(pasta, arq):
+    arq = str(arq).strip().replace("\\", "/")
+    try:
+        p = Path(arq)
+        if p.is_absolute():
+            return p.resolve().relative_to(Path(pasta).resolve()).as_posix()
+    except (ValueError, OSError):
+        pass
+    while arq.startswith("./"):
+        arq = arq[2:]
+    return arq
+
+
+def _ler_linhas(pasta, texto, ferramenta):
+    probs = []
+    for l in (texto or "").splitlines():
+        m = _RE_PROB.match(l.strip())
+        if not m:
+            continue
+        resto = m.group("resto").strip()
+        mc = _RE_COD.match(resto) or _RE_NIVEL.match(resto)
+        regra, msg = (mc.group("cod"), mc.group("msg").strip()) if mc else ("", resto)
+        probs.append({"arquivo": _rel_saida(pasta, m.group("arq")), "linha": int(m.group("lin")), "regra": regra,
+                      "mensagem": msg[:300], "ferramenta": ferramenta, "grave": _grave(regra, msg)})
+    return probs
+
+
+def _ler_eslint(pasta, texto, ferramenta):
+    i = (texto or "").find("[")
+    if i < 0:
+        return None
+    try:
+        dados = json.loads(texto[i:])
+    except ValueError:
+        return None
+    probs = []
+    for f in dados if isinstance(dados, list) else []:
+        for m in f.get("messages") or []:
+            probs.append({"arquivo": _rel_saida(pasta, f.get("filePath", "")), "linha": int(m.get("line") or 0),
+                          "regra": str(m.get("ruleId") or ("fatal" if m.get("fatal") else "")), "mensagem": str(m.get("message", ""))[:300],
+                          "ferramenta": ferramenta, "grave": m.get("severity") == 2 or bool(m.get("fatal"))})
+    return probs
+
+
+def _lotes(arquivos, limite=6000):
+    """Divide a lista para não estourar o tamanho da linha de comando (Windows)."""
+    lote, tam = [], 0
+    for a in arquivos:
+        if lote and tam + len(a) + 3 > limite:
+            yield lote
+            lote, tam = [], 0
+        lote.append(a)
+        tam += len(a) + 3
+    if lote:
+        yield lote
+
+
+def _sintaxe_python(pasta, arquivos):
+    """Verificador mínimo embutido (o mesmo que py_compile faz), sem gravar .pyc nem mudar arquivo."""
+    probs = []
+    for rel in arquivos:
+        try:
+            fonte = (Path(pasta) / rel).read_bytes()
+            compile(fonte, rel, "exec", dont_inherit=True)
+        except SyntaxError as exc:
+            probs.append({"arquivo": rel, "linha": int(exc.lineno or 0), "regra": "sintaxe",
+                          "mensagem": f"{type(exc).__name__}: {exc.msg}"[:300], "ferramenta": "py_compile", "grave": True})
+        except (ValueError, OSError) as exc:
+            probs.append({"arquivo": rel, "linha": 0, "regra": "sintaxe", "mensagem": str(exc)[:300],
+                          "ferramenta": "py_compile", "grave": True})
+    return probs
+
+
+def _nome_relatorio(prefixo, nome):
+    n = re.sub(r"[^\w.-]+", "_", str(nome or "")).strip("._")[:60]
+    return f"{prefixo}-{n}.md" if n else f"{prefixo}.md"
+
+
+@_seguro(_erro_interno)
+def lint(pasta, arquivos=None, area=None, formatar=True, timeout=300, ferramentas=None, en=False, nome=""):
+    """5.8.0: format -> lint por script. Com 'area', só toca os arquivos da área (lista explícita para a ferramenta)."""
+    pasta = Path(pasta)
+    if not pasta.is_dir():
+        return _res("pulado", _t(f"pasta não encontrada: {pasta}", f"folder not found: {pasta}", en))
+    exts = EXT_PY + EXT_JS + EXT_GO + EXT_RS
+    restrito = area is not None or arquivos is not None
+    if arquivos is not None:
+        alvo = []
+        for a in arquivos:
+            rel = _rel_seguro(pasta, a)
+            if rel and rel.lower().endswith(exts) and (pasta / rel).is_file() and rel not in alvo:
+                alvo.append(rel)
+    else:
+        alvo = _varrer(pasta, exts)
+    if area is not None:
+        alvo = [a for a in alvo if _na_area(a, area)]
+    lings = _linguagens_de(alvo)
+    relatorio = f"{PASTA_GARANTIR}/{_nome_relatorio('lint', nome)}"
+    if not alvo:
+        r = _res("pulado", _t("nenhum arquivo de código para conferir.", "no source files to check.", en), relatorio="",
+                 ferramentas=[], formatados=[], problemas=[], total_problemas=0, sem_ferramenta=[], linguagens=[])
+        return r
+    vigiados = alvo if restrito else _varrer(pasta)
+    antes = {a: _sha256(pasta / a) for a in vigiados}
+    det = _detectar(pasta, lings, ferramentas)
+    usadas, notas, problemas, sem = [], [], [], []
+    for ling in lings:
+        arqs = [a for a in alvo if _linguagem(a) == ling]
+        rodou = False
+        for f in det.get(ling, []):
+            if f["tipo"] == "formatar" and not formatar:
+                continue
+            if f["alcance"] == "projeto" and restrito:
+                notas.append({"ferramenta": f["nome"], "motivo": _t(
+                    "roda no projeto inteiro; não usada porque o lint está restrito à área/arquivos.",
+                    "runs on the whole project; not used because lint is limited to the area/files.", en)})
+                continue
+            cmds = [f["cmd"]] if f["alcance"] == "projeto" else [f["cmd"] + lote for lote in _lotes(arqs)]
+            codigos = []
+            for cmd in cmds:
+                codigo, out, err, problema = _executar(cmd, pasta, timeout)
+                if problema:
+                    notas.append({"ferramenta": f["nome"], "motivo": _t(
+                        "passou do tempo limite" if problema == "timeout" else f"não rodou ({problema})",
+                        "exceeded the time limit" if problema == "timeout" else f"did not run ({problema})", en)})
+                    continue
+                rodou = True
+                codigos.append(codigo)
+                if f["leitor"] == "eslint":
+                    lidos = _ler_eslint(pasta, out, f["nome"])
+                    if lidos is None:
+                        lidos = _ler_linhas(pasta, out + "\n" + err, f["nome"])
+                else:
+                    lidos = _ler_linhas(pasta, out + "\n" + err, f["nome"])
+                if f["tipo"] == "lint":
+                    problemas += lidos
+                    if codigo != 0 and not lidos:
+                        ult = (_filtrar_saida(out + "\n" + err, 1) or [""])[-1]
+                        problemas.append({"arquivo": "", "linha": 0, "regra": f["nome"], "mensagem": _t(
+                            f"saiu com código {codigo}: {ult}", f"exited with code {codigo}: {ult}", en)[:300],
+                            "ferramenta": f["nome"], "grave": _grave("", ult)})
+                elif codigo != 0:
+                    ult = (_filtrar_saida(out + "\n" + err, 1) or [""])[-1]
+                    notas.append({"ferramenta": f["nome"], "motivo": _t(f"não formatou tudo (código {codigo}): {ult}",
+                                                                         f"did not format everything (code {codigo}): {ult}", en)[:300]})
+            if codigos and f["nome"] not in usadas:
+                usadas.append(f["nome"])
+        if ling == "python":
+            problemas += _sintaxe_python(pasta, arqs)
+        if not rodou:
+            sem.append(ling)
+    depois = {a: _sha256(pasta / a) for a in vigiados}
+    formatados = sorted(a for a in vigiados if antes.get(a) != depois.get(a) and depois.get(a) is not None)
+    areas = _areas_contrato(pasta)
+    vistos, unicos = set(), []
+    for p in problemas:
+        chave = (p["arquivo"], p["linha"], p["regra"], p["mensagem"])
+        if chave in vistos:
+            continue
+        vistos.add(chave)
+        if areas and p["arquivo"]:
+            p["equipe"] = _equipe_de(p["arquivo"], areas)
+        unicos.append(p)
+    unicos.sort(key=lambda p: (not p["grave"], p["arquivo"], p["linha"]))
+    graves = [p for p in unicos if p["grave"]]
+    nomes_sem = ", ".join(NOME_LING.get(l, l) for l in sem)
+    if graves:
+        sit = "falhou"
+        motivo = _t(f"{len(graves)} erro(s) real(is) (sintaxe ou erro do linter) para a equipe corrigir.",
+                    f"{len(graves)} real error(s) (syntax or linter error) for the team to fix.", en)
+    elif not usadas:
+        sit = "pulado"
+        motivo = _t(f"nenhuma ferramenta de lint instalada para {nomes_sem}; registrado e segue",
+                    f"no lint tool installed for {nomes_sem}; logged, moving on", en)
+        if "python" in lings:
+            motivo += _t(" (sintaxe do Python conferida: ok).", " (Python syntax checked: ok).", en)
+    elif unicos:
+        sit = "aviso"
+        motivo = _t(f"{len(unicos)} problema(s) de estilo sobraram depois do format; registrado e segue.",
+                    f"{len(unicos)} style issue(s) left after formatting; logged, moving on.", en)
+    else:
+        sit = "passou"
+        motivo = _t(f"format e lint sem problemas ({', '.join(usadas)}).", f"format and lint clean ({', '.join(usadas)}).", en)
+    if formatados and sit != "pulado":
+        motivo += _t(f" {len(formatados)} arquivo(s) formatado(s).", f" {len(formatados)} file(s) formatted.", en)
+    mostra = unicos[:MAX_PROBLEMAS]
+    _relatorio_lint(pasta / relatorio, sit, motivo, usadas, formatados, mostra, len(unicos), sem, notas, area, en)
+    return _res(sit, motivo, mostra + [dict(n, nota=True) for n in notas], relatorio, ferramentas=usadas,
+                formatados=formatados, problemas=mostra, total_problemas=len(unicos), sem_ferramenta=sem,
+                linguagens=lings, notas=notas)
+
+
+def _relatorio_lint(arq, sit, motivo, usadas, formatados, probs, total, sem, notas, area, en):
+    l = [f"# {_t('Lint e format', 'Lint and format', en)} · {_agora()}", "",
+         f"- **{_t('Situação', 'Status', en)}:** {sit}", f"- **{_t('Motivo', 'Reason', en)}:** {motivo}",
+         f"- **{_t('Ferramentas', 'Tools', en)}:** {', '.join(usadas) or '-'}"]
+    if area is not None:
+        l.append(f"- **{_t('Área', 'Area', en)}:** " + ", ".join(f"`{a}`" for a in area))
+    if sem:
+        l.append(f"- **{_t('Sem ferramenta', 'No tool', en)}:** " + ", ".join(NOME_LING.get(s, s) for s in sem))
+    l += ["", f"## {_t('Arquivos formatados', 'Formatted files', en)} ({len(formatados)})", ""]
+    l += [f"- `{a}`" for a in formatados] or ["-"]
+    l += ["", f"## {_t('Problemas', 'Issues', en)} ({total}{_t(', mostrando ', ', showing ', en) + str(len(probs)) if total > len(probs) else ''})", ""]
+    if probs:
+        l += [f"| {_t('Arquivo', 'File', en)} | {_t('Linha', 'Line', en)} | {_t('Regra', 'Rule', en)} | {_t('Grave', 'Serious', en)} | {_t('Mensagem', 'Message', en)} |",
+              "|---|---|---|---|---|"]
+        l += [f"| `{p['arquivo']}` | {p['linha']} | {p['regra']} | {_t('sim', 'yes', en) if p['grave'] else '-'} | "
+              f"{str(p['mensagem']).replace('|', '/')} |" for p in probs]
+    else:
+        l.append("-")
+    if notas:
+        l += ["", f"## {_t('Notas', 'Notes', en)}", ""] + [f"- {n['ferramenta']}: {n['motivo']}" for n in notas]
+    _gravar_atomico(arq, "\n".join(l) + "\n")
+
+
+# ---------------------------------------------------------------- 9) complexidade
+
+_DECISOES_PY = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.IfExp, ast.ExceptHandler)
+_FUNC_PY = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def _cc_funcao_py(func):
+    """Complexidade ciclomática: 1 + if/elif/for/while/except/ternário/and-or/if de comprehension/case."""
+    n = 1
+    pilha = list(ast.iter_child_nodes(func))
+    match_case = getattr(ast, "match_case", None)
+    while pilha:
+        no = pilha.pop()
+        if isinstance(no, _FUNC_PY + (ast.ClassDef,)):
+            continue                      # função interna é medida à parte
+        if isinstance(no, _DECISOES_PY):
+            n += 1
+        elif isinstance(no, ast.BoolOp):
+            n += len(no.values) - 1
+        elif isinstance(no, ast.comprehension):
+            n += 1 + len(no.ifs)
+        elif match_case is not None and isinstance(no, match_case):
+            n += 1
+        pilha.extend(ast.iter_child_nodes(no))
+    return n
+
+
+def _funcoes_py(texto, rel):
+    arvore = ast.parse(texto, filename=rel)
+    saida = []
+
+    def visitar(no, prefixo):
+        for filho in ast.iter_child_nodes(no):
+            if isinstance(filho, _FUNC_PY):
+                nome = prefixo + filho.name
+                fim = getattr(filho, "end_lineno", None) or filho.lineno
+                saida.append({"funcao": nome, "linha": filho.lineno, "valor": _cc_funcao_py(filho),
+                              "linhas": fim - filho.lineno + 1})
+                visitar(filho, nome + ".")
+            elif isinstance(filho, ast.ClassDef):
+                visitar(filho, prefixo + filho.name + ".")
+            else:
+                visitar(filho, prefixo)
+    visitar(arvore, "")
+    return saida
+
+
+_RE_LIMPAR = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`", re.S)
+_RE_FUNC_JS = re.compile(
+    r"\bfunction\b\s*\*?\s*(?P<a>[A-Za-z_$][\w$]*)?\s*(?=\()"
+    r"|(?P<b>[A-Za-z_$][\w$]*)\s*[:=]\s*(?:async\s+)?(?:function\b\s*\*?\s*[\w$]*\s*)?(?=\()"
+    r"|^[ \t]*(?:(?:public|private|protected|static|async|get|set|override|readonly)\s+)*(?P<c>[A-Za-z_$][\w$]*)\s*(?=\()",
+    re.M)
+_RE_FUNC_GO = re.compile(r"\bfunc\s*(?:\([^)]*\)\s*)?(?P<a>\w+)?\s*(?=\()")
+_RE_FUNC_RS = re.compile(r"\bfn\s+(?P<a>\w+)\s*(?:<[^>{]*>)?\s*(?=\()")
+_RE_FUNC_C = re.compile(r"^[ \t]*(?:[\w<>\[\],*&:~]+[ \t]+)*(?P<a>[A-Za-z_~]\w*)\s*(?=\()", re.M)
+_PALAVRAS_NAO_FUNC = {"if", "for", "while", "switch", "catch", "return", "function", "sizeof", "else", "do", "using",
+                      "lock", "foreach", "synchronized", "new", "typeof", "await", "match", "loop", "fixed", "elif"}
+_RE_DECISAO = re.compile(r"\b(?:if|for|foreach|while|case|catch|elif|elsif)\b|&&|\|\||(?<=\s)\?(?=\s)")
+
+
+def _limpar_codigo(texto):
+    """Troca comentários e textos por espaços (mantém as quebras de linha, para a linha continuar certa)."""
+    return _RE_LIMPAR.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), texto)
+
+
+def _fecha(texto, i, abre, fecha):
+    """Posição do fechamento que casa com texto[i] (que é 'abre'); -1 se não fecha."""
+    nivel = 0
+    for j in range(i, len(texto)):
+        c = texto[j]
+        if c == abre:
+            nivel += 1
+        elif c == fecha:
+            nivel -= 1
+            if nivel == 0:
+                return j
+    return -1
+
+
+def _funcoes_aprox(texto, ext):
+    """Aproximação para JS/TS e linguagens com chaves: acha a função, casa as chaves e conta palavras de decisão."""
+    limpo = _limpar_codigo(texto)
+    if ext in EXT_JS:
+        regex = _RE_FUNC_JS
+    elif ext in EXT_GO:
+        regex = _RE_FUNC_GO
+    elif ext in EXT_RS:
+        regex = _RE_FUNC_RS
+    else:
+        regex = _RE_FUNC_C
+    saida = []
+    for m in regex.finditer(limpo):
+        nome = next((g for g in m.groups() if g), None) or "(anônima)"
+        if nome in _PALAVRAS_NAO_FUNC:
+            continue
+        ip = m.end()
+        if ip >= len(limpo) or limpo[ip] != "(":
+            continue
+        fp = _fecha(limpo, ip, "(", ")")
+        if fp < 0:
+            continue
+        resto = limpo[fp + 1: fp + 301]
+        if m.groupdict().get("b") and "function" not in m.group(0):
+            mm = re.match(r"\s*(?::\s*[^=;{}]+?)?\s*=>\s*\{", resto)     # arrow: (a) => {
+        else:
+            mm = re.match(r"[^;{}=]*?\{", resto)                         # (a) ... {
+        if not mm:
+            continue
+        ib = fp + 1 + mm.end() - 1
+        fb = _fecha(limpo, ib, "{", "}")
+        if fb < 0:
+            continue
+        corpo = limpo[ib:fb]
+        ini = limpo.count("\n", 0, m.start()) + 1
+        fim = limpo.count("\n", 0, fb) + 1
+        saida.append({"funcao": nome, "linha": ini, "valor": 1 + len(_RE_DECISAO.findall(corpo)), "linhas": fim - ini + 1})
+    return saida
+
+
+def _eh_teste(rel):
+    partes = rel.lower().split("/")
+    nome = partes[-1]
+    if any(p in ("test", "tests", "teste", "testes", "__tests__", "spec", "specs") for p in partes[:-1]):
+        return True
+    return nome.startswith(("test_", "testar_")) or bool(re.search(r"(?:_test|_tests|\.test|\.spec|_spec)\.\w+$", nome))
+
+
+def _radon(pasta, arquivos, inj, timeout):
+    """Usa radon cc -j se existir; devolve {rel: [funções]} ou None."""
+    base = _achar("radon", pasta, inj)
+    if not base or not arquivos:
+        return None
+    saida = {}
+    for lote in _lotes(arquivos):
+        codigo, out, err, problema = _executar(base + ["cc", "-j"] + lote, pasta, timeout)
+        if problema or codigo != 0:
+            return None
+        try:
+            dados = json.loads(out[out.find("{"):] if "{" in out else out)
+        except ValueError:
+            return None
+        for arq, blocos in (dados.items() if isinstance(dados, dict) else []):
+            rel = _rel_saida(pasta, arq)
+            if not isinstance(blocos, list):
+                continue
+            fs = []
+            for b in blocos:
+                if not isinstance(b, dict) or b.get("type") not in ("function", "method"):
+                    continue
+                nome = (b.get("classname") + "." if b.get("classname") else "") + str(b.get("name", "?"))
+                ini = int(b.get("lineno") or 0)
+                fs.append({"funcao": nome, "linha": ini, "valor": int(b.get("complexity") or 0),
+                           "linhas": int(b.get("endline") or ini) - ini + 1})
+            saida[rel] = fs
+    return saida
+
+
+@_seguro(_erro_interno)
+def complexidade(pasta, limite=15, limite_falha=30, arquivos=None, ferramentas=None, en=False, timeout=300):
+    """5.8.0: complexidade por função (radon se existir; senão ast no Python e aproximação nas outras).
+    Acima de 'limite' = aviso; acima de 'limite_falha' = falhou (teste nunca falha, só avisa)."""
+    pasta = Path(pasta)
+    if not pasta.is_dir():
+        return _res("pulado", _t(f"pasta não encontrada: {pasta}", f"folder not found: {pasta}", en))
+    exts = EXT_PY + EXT_JS + EXT_GO + EXT_RS + EXT_OUTRAS
+    if arquivos is not None:
+        alvo = []
+        for a in arquivos:
+            rel = _rel_seguro(pasta, a)
+            if rel and rel.lower().endswith(exts) and (pasta / rel).is_file() and not _binario(pasta / rel) and rel not in alvo:
+                alvo.append(rel)
+    else:
+        alvo = _varrer(pasta, exts)
+    if not alvo:
+        return _res("pulado", _t("nenhum arquivo de código para medir.", "no source files to measure.", en),
+                    piores=[], arquivos_maiores=[], ferramenta="")
+    pys = [a for a in alvo if a.lower().endswith(EXT_PY)]
+    via_radon = _radon(pasta, pys, ferramentas, timeout)
+    funcoes, ilegiveis, tamanhos = [], [], []
+    for rel in alvo:
+        try:
+            texto = (pasta / rel).read_text(encoding="utf-8-sig", errors="replace")
+        except OSError:
+            ilegiveis.append({"arquivo": rel, "motivo": _t("não deu para ler", "could not read", en)})
+            continue
+        tamanhos.append({"arquivo": rel, "linhas": texto.count("\n") + (0 if texto.endswith("\n") or not texto else 1)})
+        ext = os.path.splitext(rel.lower())[1]
+        aprox = False
+        try:
+            if rel.lower().endswith(EXT_PY):
+                fs = via_radon[rel] if via_radon is not None and rel in via_radon else _funcoes_py(texto, rel)
+            else:
+                fs, aprox = _funcoes_aprox(texto, ext), True
+        except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
+            ilegiveis.append({"arquivo": rel, "motivo": _t(f"não medido (erro de leitura do código: {type(exc).__name__})",
+                                                           f"not measured (code parse error: {type(exc).__name__})", en)})
+            continue
+        teste = _eh_teste(rel)
+        for f in fs:
+            f.update({"arquivo": rel, "teste": teste, "aproximado": aprox})
+            funcoes.append(f)
+    areas = _areas_contrato(pasta)
+    funcoes.sort(key=lambda f: (-f["valor"], f["arquivo"], f["linha"]))
+    achados = []
+    for f in funcoes:
+        if f["valor"] <= limite:
+            continue
+        nivel = "falhou" if f["valor"] > limite_falha and not f["teste"] else "aviso"
+        a = dict(f, nivel=nivel)
+        if areas:
+            a["equipe"] = _equipe_de(f["arquivo"], areas)
+        achados.append(a)
+    falhas = [a for a in achados if a["nivel"] == "falhou"]
+    piores = funcoes[:20]
+    maior = funcoes[0]["valor"] if funcoes else 0
+    if falhas:
+        sit = "falhou"
+        motivo = _t(f"{len(falhas)} função(ões) acima de {limite_falha}: volta para a equipe dona simplificar.",
+                    f"{len(falhas)} function(s) above {limite_falha}: back to the owning team to simplify.", en)
+    elif achados:
+        sit = "aviso"
+        motivo = _t(f"{len(achados)} função(ões) acima de {limite}; registrado e segue.",
+                    f"{len(achados)} function(s) above {limite}; logged, moving on.", en)
+    elif not funcoes:
+        sit = "pulado"
+        motivo = _t("nenhuma função encontrada para medir.", "no functions found to measure.", en)
+    else:
+        sit = "passou"
+        motivo = _t(f"nenhuma função acima de {limite} (maior: {maior}).", f"no function above {limite} (highest: {maior}).", en)
+    ferramenta = "radon" if via_radon is not None else "ast"
+    if any(f["aproximado"] for f in funcoes):
+        ferramenta += _t(" + contagem aproximada", " + approximate count", en)
+    tamanhos.sort(key=lambda t: -t["linhas"])
+    relatorio = f"{PASTA_GARANTIR}/complexidade.md"
+    _relatorio_complexidade(pasta / relatorio, sit, motivo, ferramenta, piores, tamanhos[:10], ilegiveis, limite, limite_falha, en)
+    return _res(sit, motivo, achados + [dict(i, nivel="aviso") for i in ilegiveis], relatorio, piores=piores,
+                arquivos_maiores=tamanhos[:10], ferramenta=ferramenta, ilegiveis=ilegiveis, total_funcoes=len(funcoes))
+
+
+def _relatorio_complexidade(arq, sit, motivo, ferramenta, piores, tamanhos, ilegiveis, limite, limite_falha, en):
+    l = [f"# {_t('Complexidade', 'Complexity', en)} · {_agora()}", "",
+         f"- **{_t('Situação', 'Status', en)}:** {sit}", f"- **{_t('Motivo', 'Reason', en)}:** {motivo}",
+         f"- **{_t('Cálculo', 'Method', en)}:** {ferramenta}",
+         f"- **{_t('Limites', 'Limits', en)}:** {_t('aviso acima de', 'warning above', en)} {limite}, "
+         f"{_t('falha acima de', 'failure above', en)} {limite_falha} ({_t('teste só avisa', 'tests only warn', en)})", "",
+         f"## {_t('As 20 piores funções', 'The 20 worst functions', en)}", ""]
+    if piores:
+        l += [f"| {_t('Arquivo', 'File', en)} | {_t('Função', 'Function', en)} | {_t('Linha', 'Line', en)} | {_t('Valor', 'Value', en)} | "
+              f"{_t('Linhas', 'Lines', en)} | {_t('Observação', 'Note', en)} |", "|---|---|---|---|---|---|"]
+        for f in piores:
+            obs = ", ".join(x for x in ((_t("teste", "test", en) if f["teste"] else ""),
+                                        (_t("aproximado", "approximate", en) if f["aproximado"] else "")) if x)
+            l.append(f"| `{f['arquivo']}` | {f['funcao']} | {f['linha']} | {f['valor']} | {f['linhas']} | {obs or '-'} |")
+    else:
+        l.append("-")
+    l += ["", f"## {_t('Maiores arquivos (linhas)', 'Largest files (lines)', en)}", ""]
+    l += [f"- `{t['arquivo']}`: {t['linhas']}" for t in tamanhos] or ["-"]
+    if ilegiveis:
+        l += ["", f"## {_t('Não medidos', 'Not measured', en)}", ""] + [f"- `{i['arquivo']}`: {i['motivo']}" for i in ilegiveis]
+    _gravar_atomico(arq, "\n".join(l) + "\n")

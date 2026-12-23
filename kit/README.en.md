@@ -10,6 +10,7 @@ The full manual is in the PDF that comes with the kit. Portuguese version: [LEIA
 - **Opus is always the leader.** Fable is no longer a choice and is Opus's reserve (5.3): with full autonomy (5.7.6): a serious error makes Fable come in at once; a common error puts it on alert and it comes in if it affects the project or repeats. No limit and no permission asked; silently (only one line when it comes in and when it hands back).
 - **Plugins:** a list of 69 plugins with source and key (plugins.json). Claude picks and installs them, only in the project folder.
 - **Final review by Opus** in every methodology, including over the work of Codex, Antigravity and OpenCode.
+- **Tests first and gate (5.8):** done test saved before the code, lint, changelog and docs by script, triage of whatever comes back and the steps the project type asks for (security, dependencies, load, complexity, CI, operate, index). All silent and at no quota cost.
 
 ## How to use
 
@@ -64,6 +65,24 @@ python bspa.py risco --pasta . --adiar --ia claude     # "no" answer: plan ready
 python bspa.py entrega --pasta .                       # at the end: real spend per AI and the quota pauses
 python bspa.py apresentar --pasta . --metodo 08 --peso medio   # project presentation as a PDF (no AI, no quota)
 python bspa.py preparar                                # first time: checks the computer in seconds (installs nothing)
+python bspa.py tipo --pasta . --pedido "store with login and payment"   # 5.8: project type and the steps it turns on, with the reason (--ver only shows)
+python bspa.py tipo --pasta . --ligar seguranca --desligar carga      # leader's decision: forces the steps
+python bspa.py contrato criar --metodo 12 --categoria AE --pasta . --pedido @request.md   # contract and the first type reading
+python bspa.py indice --pasta .                         # index of the code and docs (.bspa/indice.md), by script
+python bspa.py pronto criar --pasta . --tarefa-id 3 --equipe codex --comando "npm test" --descricao "route /api/orders returns the total"   # tests first: before the code, born red
+python bspa.py pronto criar --pasta . --tarefa-id geral --comando "python -m pytest tests"   # single agent (01 to 06)
+python bspa.py pronto rodar --pasta .                   # runs the done tests (also: vermelho, conferir, listar)
+python bspa.py pronto atualizar --pasta . --tarefa-id 3 --comando "npm test" --nota "contract v2 changed the route"   # only the leader changes the test
+python bspa.py lint --pasta . --equipe codex            # format and lint by script, only on the team's area (--sem-formatar only checks)
+python bspa.py garantir --pasta .                       # before the final review: lint, done tests and the type's steps (--so STEP)
+python bspa.py triagem triar --pasta . --texto "the total comes back zero" --equipe codex --tarefa-id 3   # one-off bug or product change
+python bspa.py triagem decidir --pasta . --id ID --tipo bug   # leader's decision (also: listar, fechar)
+python bspa.py devolver --pasta . --equipe codex --tarefa-id 3 --falhou "..." --tipo bug   # --tipo: the leader's decision overrides the triage
+python bspa.py changelog --pasta .                      # CHANGELOG.md by script (entrega already runs it)
+python bspa.py docs --pasta .                           # block in the README and rules (CLAUDE.md, AGENTS.md) and docs/ESTRUTURA.md by script (entrega already runs it)
+python bspa.py ci --pasta .                             # GitHub Actions test workflow, if the type turned ci on (--forcar makes it anyway)
+python bspa.py operar --pasta . --logs logs/ --github   # app online: reads the logs, groups errors and opens an issue (when called)
+python bspa.py entrega --pasta . --sem-fechamento       # spend only (skips changelog, docs and CI)
 ~~~
 
 The 4.0 codes still work: --modo N becomes Guided, A becomes Autonomous, E becomes Autonomous Economy.
@@ -119,6 +138,8 @@ The 4.0 codes still work: --modo N becomes Guided, A becomes Autonomous, E becom
 - **entrega** (delivery, 5.4): at the end, each AI's real spend (same window from start to end, from the snapshot `risco` kept) and "Pauses: N (reason, duration), resumed automatically".
 - **apresentar** (present, 5.5): builds `.bspa/apresentacao.pdf` (5 pages, landscape A4: cover, what will be built, the main screen, other screens and how it will be done) from the short sheet `.bspa/apresentacao.json` that Opus writes (name, summary, audience, parts, indicators, examples, flow, keys). The kit fills in by itself the type, weight, methodology and mode, teams and roles, steps, estimated spend per AI, available quota and pause risk. Seven screen models, picked by the project type: dashboard, site, store, system (list and form), phone app, bot and API with no screen. The PDF comes from the Edge or Chrome already on the machine, invisible (`--headless --print-to-pdf`, no window, its own profile); Playwright only if it is already installed. No browser: one line of warning and the project goes on. `--abrir` opens the PDF (only when the person asks); `--mostrar-ficha` shows the full sheet without building it.
 - **preparar** (prepare, 5.6): the first setup. Checks in a few seconds, in parallel and with no quota spent: system and version, architecture, disk, internet, whether installing is possible, Python, Git, Node, Claude Code, Codex, Antigravity, OpenCode, the sign-ins, the presentation browser and the methodology plugins. It shows ✅/❌/⚠️ with the reason and what is limited, "This I can do for you" (official commands for the detected system) and "This needs you" (sign-in). **It installs nothing**: Opus installs, one item at a time, only with the yes. Only it confirms "Your computer is ready to use the BSPA Methodology ✅" and remembers the computer in `~/.bspa/maquina.json`: from the second time on, `--silencioso` checks quietly and speaks only if something changed. `--abrir-login AI` opens the official sign-in page (only when the person asks). `--json` for Opus to read.
+
+- **5.8 (tests first and gate):** the order is Plan → Build → Gate → Operate → Feedback (NUCLEO.en.md). All by script, no AI and no quota, silently (only `.bspa/` and the log). **tipo** (type) reads the request and the files and turns on, with the reason (`.bspa/tipo.json`), the by-type steps: security (login, payment or customer data: secrets and the OWASP checklist), dependencies (many libraries), load (site, API or bot that stays online; local address only and only if the kit knows how to start the app, through the `carga` field in the contract), complexity (large code), CI (GitHub repository), operate (app online) and index (large project or lots of docs). Tests first, lint/format, changelog, docs and triage always apply. **pronto** (done) saves the done test before the code (`.bspa/testes-pronto/`); `criar` already checks that it fails; a team neither creates nor changes a test, and a touched test file is restored by itself (log `pronto_violado`, which Fable reads as a contract violation). At the end of each team the kit checks the test, formats, runs lint on the team's area and the done test; if it fails, it goes back to that same team. **garantir** (gate) runs, in this order, type, general lint, done tests, complexity, dependencies, security and load (the last four only if the type turned them on), writes `.bspa/garantir/relatorio.md` and exits 1 if something failed; whatever has an owning team becomes an automatic send-back, the rest stays with the leader. OWASP by script is a hint, not proof. **triagem** (triage) separates a one-off bug (back to the owning team) from a product change (becomes `contrato mudar`); `devolver` goes through it and only diverts to the leader with high certainty; `--tipo` always wins. **entrega** closes changelog, docs and CI before the spend and can run again without duplicating; text that needs reasoning goes to `.bspa/docs-pendentes.md`. **operar** is not a 24 h watchman: it runs when called. Without the tool (ruff, eslint, pip-audit, gh...), the step is skipped with the reason (FERRAMENTAS.en.md).
 
 ## Privacy
 

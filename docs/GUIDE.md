@@ -17,6 +17,8 @@ This guide takes you from zero to your first project run with BSPA. It assumes y
 
 You do not need Codex or Antigravity for methodologies 01 to 06.
 
+Optional (5.8): ruff, black or flake8, eslint and prettier, radon, npm audit, pip-audit and a signed-in `gh`. The kit uses them only if they are already installed; without them, that step is "skipped" with the reason and the work goes on. The kit never installs anything.
+
 ## 2. Get the kit
 
 Download this repository (green **Code** button, then **Download ZIP**) or clone it:
@@ -87,9 +89,10 @@ Some combinations turn into another methodology. For example, 01 in Autonomous b
 What happens next:
 
 - Claude (Opus) splits the project and gives each team its own writing area.
+- Before the teams start, the leader saves a done test for each task (5.8, see below).
 - Each coordinator (Claude, Codex, Antigravity) opens up to two subagents (one in the economy categories).
 - Each team tests its own part. Claude merges everything and runs the integration test.
-- Opus runs the final review of the whole project before delivering.
+- `garantir` runs the gate by script (5.8), then Opus runs the final review of the whole project before delivering.
 
 If one of the three AIs does not answer, the work continues in sequence and the run is logged as partial. BSPA never claims a full 08 without proof from all three tools.
 
@@ -116,6 +119,20 @@ python bspa.py equipe --ia codex --pasta . --tarefa @task.md --tarefa-id 3
 - **Log:** everything goes to `.bspa/registro.jsonl`, which only appends lines. `python bspa.py tarefas --pasta .` shows which tasks are reserved, done or free.
 
 A contract change in the middle of the work goes back to Claude, never between teams: only the teams that depend on that part wait. Claude updates `contratos/`, bumps the version with `python bspa.py contrato mudar --pasta . --nota "route /api/orders got the total field" --afeta codex,opencode` (`--afeta` is required; `--afeta nenhuma` when no team is affected), sends only the affected teams the line of what changed and reruns the integration test. They read only the new part and check they are on the right version; the whole contract is reread only when resuming stopped work. `equipe` puts the contract version in each team's task and in the log. A failure in the final review goes back to the owning team with what failed, saved by `python bspa.py devolver` in `.bspa/devolucoes/`; it fixes it in its own area, reading only that reason; Claude runs the full test again and only fixes directly what is small or the integration point. Before the final review, Claude runs `contrato conferir` and `tarefas`.
+
+### Five phases: tests first, the gate and delivery (5.8)
+
+Since 5.8, every methodology follows the same order: **Plan → Build → Assure → Operate → Feedback**. All of it runs by script, with no AI and no quota, silently (only in `.bspa/registro.jsonl`), and asks you nothing new.
+
+1. **Plan.** `contrato criar --pedido "..."` (or `tipo --pedido`) reads the project type from your request. The spec gets a "Decisions" section. Then the leader saves the **done test** of each task before any code: `python bspa.py pronto criar --pasta . --tarefa-id 3 --comando "npm test" --descricao "the cart adds up the total"`. It runs once and starts red. In a single-agent methodology (01 to 06), use `--tarefa-id geral`.
+2. **Build.** The team gets the done test at the start of its task. It cannot change it: the lock undoes an edit to the test file, and only the leader can change a test (`pronto atualizar --nota`). At the end of each team, the kit checks the test, formats, runs lint only on the team's area (`lint --equipe`) and runs the done test. If it fails, the task goes back to the same team; Opus relaunches it.
+3. **Assure.** `python bspa.py garantir --pasta .` runs before Opus's final review: overall lint and every done test, then complexity, dependencies, security (secrets + OWASP Top 10 checklist) and load, each only if the project type turned it on. The report is `.bspa/garantir/relatorio.md`; the exit code is 0 when nothing failed and 1 when something did, and the output says Opus's next step. A failure with a single owning team becomes an automatic return to that team. After the review, `python bspa.py entrega --pasta .` writes the changelog, then the docs, then the CI (if on), and then shows the spend (`--sem-fechamento` shows only the spend).
+4. **Operate** (only if the type turned it on). `python bspa.py operar --pasta .` reads the app's logs, groups the errors, opens an issue in `.bspa/issues/` (also on GitHub with `--github` and a signed-in `gh`) and runs the triage. It runs when called or scheduled; it is not a 24/7 watchdog, and BSPA does not deploy.
+5. **Feedback.** Triage is the single door for what comes back. `devolver` triages before saving: a one-off bug goes back to the owning team; a product change goes to the leader as a contract change (`contrato mudar`). `devolver --tipo bug|mudanca` is the leader's decision and always wins.
+
+**Always on:** tests first, lint and format, changelog, docs, triage. **Turned on by the project type** (from the request and from the files, by points from several signals, with the reason saved in `.bspa/tipo.json`): security (login, payment or customer data), dependencies (15+ libraries), load (a site, API or bot that stays online; local address only), complexity (3000+ lines or 40+ files: above 15 warns, above 30 sends back), GitHub CI (a GitHub remote), operate (an online app with production signs) and the project index (a big project or lots of docs). The leader can force a step on or off: `python bspa.py tipo --pasta . --ligar seguranca --desligar carga`.
+
+Honest limits: OWASP by script is a hint, not proof (Opus's review answers the checklist); without a linter installed, lint checks only Python syntax; symbols and complexity outside Python are approximate.
 
 Without a contract, `equipe` works as before, with no lock, and warns. `python bspa.py conectar --provar --barreira` proves the lock with each real AI in a temporary folder (uses a little quota; only with your permission).
 
@@ -198,9 +215,9 @@ The command names are in Portuguese. Here is what each one means:
 | `resumo` | summary | Filters a log down to errors, warnings and the ending |
 | `contar` | count | Compares a summary with the word target of its level |
 | `conectar` | connect | Finds Codex and Antigravity; `--provar` (prove) sends each one a short task; `--barreira` (barrier) tests the write lock |
-| `contrato criar` / `contrato conferir` / `contrato mudar` | contract create / check / change | Creates `.bspa/contrato.json` and `contratos/`; shows version and history, checks areas and writes outside them; bumps the version and logs the change (`--afeta` required, `nenhuma` on purpose) |
+| `contrato criar` / `contrato conferir` / `contrato mudar` | contract create / check / change | Creates `.bspa/contrato.json` and `contratos/` (`--pedido` also reads the project type, 5.8); shows version and history, checks areas and writes outside them; bumps the version and logs the change (`--afeta` required, `nenhuma` on purpose) |
 | `contrato compartilhados` | contract shared files | Points out a file of one team used by another team's code (no quota); `--mover --afeta` moves it to `contratos/` unedited and, in a clean git repo, commits the move alone |
-| `devolver` | return | The final review failed a team's work: saves what failed in `.bspa/devolucoes/`; the reopened task gets only that reason |
+| `devolver` | return | The final review failed a team's work: triages it (5.8), then saves what failed in `.bspa/devolucoes/`; the reopened task gets only that reason; `--tipo bug` or `--tipo mudanca` is the leader's decision |
 | `equipe` | team | Opens an AI team with a task, with write lock, watchdog, time limit and quota cap (`--tarefa-id`, `--silencio`, `--teto-min`, `--teto-cota`); keeps each run's prompt in `.bspa/prompts/` |
 | `tarefas` | tasks | Shows the state of each task from `.bspa/registro.jsonl` |
 | `retomar` | resume | After a power loss, internet drop or quota: per team, done, half-done, reason and next step (`--checar` short) |
@@ -209,6 +226,15 @@ The command names are in Portuguese. Here is what each one means:
 | `dividir` | split | Splits a stopped team's remaining work by file and bumps the contract version |
 | `lider atualizar` / `lider cota` / `lider interino` | leader update / quota / acting | Keeps `.bspa/lider.md`; 85% logged and 90% pause; launches the restricted acting leader |
 | `aguardar-cota` | wait for quota | Waits for the quota and resumes (autonomous, silently) or asks (guided) |
+| `entrega` | delivery | Closing (5.8: changelog, docs, CI) and then the real spend per AI and the pauses; `--sem-fechamento` shows only the spend |
+| `tipo` | type | 5.8: the project type and the steps it turns on, with the reason (`--pedido`, `--ligar`, `--desligar`, `--ver`) |
+| `indice` | index | 5.8: index of the code and docs in `.bspa/indice.md` |
+| `pronto` | done | 5.8: done tests (`criar`, `vermelho`, `rodar`, `conferir`, `atualizar`, `listar`), saved before the code and protected from the teams |
+| `lint` | lint | 5.8: format and lint, whole project or one team's area (`--equipe`, `--sem-formatar`) |
+| `garantir` | assure | 5.8: the gate before Opus's final review (`--so` runs one step) |
+| `changelog` / `docs` / `ci` | changelog / docs / CI | 5.8: `CHANGELOG.md`, the README block and `docs/ESTRUTURA.md`, the GitHub Actions test workflow (`ci --forcar` even when off) |
+| `triagem` | triage | 5.8: bug or product change (`triar`, `listar`, `decidir`, `fechar`) |
+| `operar` | operate | 5.8: reads the app's logs, groups errors, opens an issue and triages (`--logs`, `--github`) |
 
 Sizes: `pequeno` (small), `medio` (medium), `grande` (large).
 

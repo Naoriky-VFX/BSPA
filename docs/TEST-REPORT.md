@@ -140,6 +140,37 @@ Both tests started the way anyone uses the plugin: `/bspa:bspa` and the request 
 
 Limits: both tests are the same project type (a light site), run by the author, once each. Quota use was not measured precisely in these two tests.
 
+## Local test of 5.8.0 · five phases, tests first and a gate before the review (no AI)
+
+Done on 23/12/2026 with `python fontes/testar_580.py` (73 checks) and five more module suites: `testar_580_tipo.py` (54), `testar_580_pronto.py` (57), `testar_580_garantir.py` (59), `testar_580_entrega.py` (55) and `testar_580_operar.py` (73). **Behavior** tests, on fake projects in a temporary folder, with the simulator and a fake Claude. No AI was used, no quota, no network (`BSPA_SEM_REDE=1`), no window, no notification. Tools such as ruff, radon, npm audit and gh came in as fake programs. **371 new checks, all passed.** The 16 older suites still pass (605 checks): **22 suites, 976 checks in all.**
+
+The whole flow, through `bspa.py` (`testar_580.py`):
+
+| What was tested | Result |
+|---|---|
+| 1. Plan: a store with login and payment turns security on in `.bspa/tipo.json` with the reason; a simple script turns nothing on; `tipo --ligar/--desligar` saves the leader's decision and `garantir` keeps it; an unknown step gives a clear error and nothing is saved | passed |
+| 2. Tests first: the done test is saved before the code and starts red; the team's prompt starts with it; a team that solves it counts as done; a team that does not goes back to itself on its own (origin "kit"), with no relaunch by the kit; a team editing the test is undone by the lock; a test changed by terminal command is restored and logged as `pronto_violado`, which `fable checar` sees as a serious error; a team cannot run `pronto atualizar` | passed |
+| 3. Lint at the end of a team: only its area; a syntax error is logged; a file outside is not touched; with no tool installed, it does not hang | passed |
+| 4. `garantir`: one step per line, in order; a step that is off shows with the reason; a secret in the code fails without showing the value, goes to triage and becomes a return to the owning team; a clean project exits with code 0; no notice to the person | passed |
+| 5. Triage in `devolver`: a defect is returned; a request for something new in `contratos/` is not returned and points to a contract change; `--tipo bug` and `--tipo mudanca` win; the short text of the older suites still returns; `triagem triar/decidir/fechar/listar` | passed |
+| 6. `entrega`: changelog, README block and CI (with a GitHub remote); a second delivery duplicates nothing; with no GitHub, CI is off with the reason; `--sem-fechamento` writes nothing | passed |
+| 7. `operar`: fake logs become a local issue and a triage; called by hand with the step off, it runs and says why; with no logs it is skipped | passed |
+| 8. Single agent (no contract): `pronto criar --tarefa-id geral`, `garantir` (a failure stays "for the leader") and `entrega` | passed |
+| 9. Silence and English: none of the 28 new outputs has a question or a Python error; `tipo`, `pronto`, `garantir`, `entrega`, `triagem` and `operar` print English with `--en`; a prompt with no done test is the same as in 5.7.7 | passed |
+| 10. Old contract (without the new fields): every new command works and the contract is not rewritten | passed |
+
+The modules, one by one:
+
+| Suite | What it checks | Checks |
+|---|---|---|
+| `testar_580_tipo.py` | Type from the request only (empty folder); a store with login and Stripe vs. a small script; Flask API, bot and production signs (Dockerfile + logs turn operate on); a big project, many libraries and a GitHub remote (the URL's password never shows; GitLab does not turn CI on); a README that only mentions "login" turns nothing on; the leader's override; a broken `tipo.json`; the project index (Python by ast, JS by regex, doc headings, incremental, slice per area, cut by limit, nothing outside `.bspa/`) | 54 |
+| `testar_580_pronto.py` | Done tests: saved before the code with the test's hash, red, passing after the code, weak criterion flagged, a tampered or deleted test does not pass, only the leader updates; edges (missing command, timeout, several commands, corrupted log); lint and format (no tool = skipped, Python syntax without creating `__pycache__`, format → lint order, only the team's area); complexity (20 branches warns, 35 fails, a test file never fails, approximate JS, a fake radon used when present) | 57 |
+| `testar_580_garantir.py` | Secrets (real-looking keys caught, value masked, placeholders and `.env.example` ignored); OWASP (SQL built from text, eval, pickle, shell=True, innerHTML, verify=False, debug, CORS, unhashed password; report with the 10 items and the question for Opus); dependencies (fake npm audit and pip-audit, no network = skipped, a name close to another package, unpinned versions); load (local address only, busy port = skipped, starts and stops the app, 500 fails); odd input | 59 |
+| `testar_580_entrega.py` | Changelog (log + ENTREGAS + git, no duplicates, on top, CRLF kept, no git); docs (README and rules block, `docs/ESTRUTURA.md`, idempotent, a half marker is left alone, items that need text); CI (Node, Python, both, the person's workflow untouched, nothing to test = skipped); delivery order and nothing written outside what is allowed | 55 |
+| `testar_580_operar.py` | Triage (bug vs. change with auditable points, owning team from the contract, undecided stays a bug, a secret never reaches the file, decide and close); operate (finds the logs, groups equal errors with different ids, points to the project file, reads only what is new, rotation, huge and binary logs, no repeated issue, anomaly, fake gh only with `github=True`, no gh = local only) | 63 |
+
+Limits: these are local tests, with fake programs in place of the tools and the AIs. The test with the real AIs comes next.
+
 ## Local test of 5.7.7 · Fable called by the kit and Claude's quota outside the terminal (no AI)
 
 Done on 23/12/2026 with `python fontes/testar_577.py`: **behavior** tests. No AI was used, Fable was never actually opened (fake Claude), no window opened, no notification. **17 checks, all passed.** Still passing: the other 15 suites (571 43, 572 35, 573 21, 574 16, 575 26, 576 32, presentation 34, community 29, fixes 40, split 24, Fable 66, prepare 50, recovery 81, risk 43, suggestions 48; 605 checks in all).
@@ -404,6 +435,7 @@ Research done on December 18, 2026, based on what each project shows publicly. S
 - The PDF presentation (5.5.0) was tested only on Windows, with an invisible Edge (`python fontes/testar_apresentacao.py`, 33 checks, all passed). Mac and Linux were not tested.
 - The pause risk and the automatic return (5.4.0) were tested only on the computer (`python fontes/testar_risco.py`, 40 checks, all passed). The spend range starts from a single real measurement (a light project) and the conversion to the week was not measured.
 - Fable as Opus's reserve (5.3.0) was tested only on the computer, with a fake command in place of Claude (`python fontes/testar_fable.py`, 48 checks, all passed). Fable was never actually opened. There is also no automatic watcher: if Opus gets stuck or does not notice the error, nobody calls Fable.
+- 5.8.0 was tested only on the computer (22 suites, 976 checks, all passed), with fake programs in place of ruff, radon, npm audit, pip-audit and gh. `operar` is not a 24/7 watchdog; the load test runs on a local address only; OWASP by script is a hint, not proof (Opus's review answers the checklist); with no linter installed, lint checks only Python syntax.
 
 ---
 BSPA Methodology · created by Evandro Tavares (Naoriky) · [BSPA Free Public License 1.0](../LICENSE)

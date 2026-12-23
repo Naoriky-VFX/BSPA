@@ -12,6 +12,7 @@ O manual completo está no PDF que acompanha o kit.
 - **Opus é o líder, sempre.** O Fable saiu das escolhas e é a reserva do Opus (5.3): com autonomia total (5.7.6): erro grave faz o Fable entrar na hora; erro comum deixa ele em alerta e ele entra se afetar o projeto ou se repetir. Sem limite e sem pedir permissão; em silêncio (só uma linha quando entra e quando devolve).
 - **Plugins:** lista de 69 plugins com origem e chave (plugins.json). Quem escolhe e instala é a Claude, só na pasta do projeto.
 - **Revisão final do Opus** em todas as metodologias, inclusive sobre o trabalho do Codex, do Antigravity e do OpenCode.
+- **Testes primeiro e garantir (5.8):** teste de pronto gravado antes do código, lint, changelog e docs por script, triagem do que volta e os passos que o tipo do projeto pede (segurança, dependências, carga, complexidade, CI, operar, índice). Tudo em silêncio e sem custo de cota.
 
 ## Como usar
 
@@ -66,6 +67,24 @@ python bspa.py risco --pasta . --adiar --ia claude     # resposta "não": plano 
 python bspa.py entrega --pasta .                       # no fim: gasto real por IA e as pausas por cota
 python bspa.py apresentar --pasta . --metodo 08 --peso medio   # apresentação do projeto em PDF (sem IA, sem cota)
 python bspa.py preparar                                # primeira vez: confere o computador em segundos (não instala nada)
+python bspa.py tipo --pasta . --pedido "loja com login e pagamento"   # 5.8: tipo do projeto e os passos que ele liga, com o motivo (--ver só mostra)
+python bspa.py tipo --pasta . --ligar seguranca --desligar carga      # decisão do líder: força os passos
+python bspa.py contrato criar --metodo 12 --categoria AE --pasta . --pedido @pedido.md   # contrato e a primeira leitura do tipo
+python bspa.py indice --pasta .                         # índice do código e das docs (.bspa/indice.md), por script
+python bspa.py pronto criar --pasta . --tarefa-id 3 --equipe codex --comando "npm test" --descricao "rota /api/pedidos devolve o total"   # testes primeiro: antes do código, nasce vermelho
+python bspa.py pronto criar --pasta . --tarefa-id geral --comando "python -m pytest tests"   # agente único (01 a 06)
+python bspa.py pronto rodar --pasta .                   # roda os testes de pronto (também: vermelho, conferir, listar)
+python bspa.py pronto atualizar --pasta . --tarefa-id 3 --comando "npm test" --nota "contrato v2 mudou a rota"   # só o líder muda o teste
+python bspa.py lint --pasta . --equipe codex            # format e lint por script, só na área da equipe (--sem-formatar só confere)
+python bspa.py garantir --pasta .                       # antes da revisão final: lint, testes de pronto e os passos do tipo (--so PASSO)
+python bspa.py triagem triar --pasta . --texto "o total vem zerado" --equipe codex --tarefa-id 3   # bug pontual ou mudança de produto
+python bspa.py triagem decidir --pasta . --id ID --tipo bug   # decisão do líder (também: listar, fechar)
+python bspa.py devolver --pasta . --equipe codex --tarefa-id 3 --falhou "..." --tipo bug   # --tipo: a decisão do líder vale sobre a triagem
+python bspa.py changelog --pasta .                      # CHANGELOG.md por script (o entrega já roda)
+python bspa.py docs --pasta .                           # bloco do README, das regras (CLAUDE.md, AGENTS.md) e docs/ESTRUTURA.md por script (o entrega já roda)
+python bspa.py ci --pasta .                             # workflow de testes do GitHub Actions, se o tipo ligou o ci (--forcar gera assim mesmo)
+python bspa.py operar --pasta . --logs logs/ --github   # app no ar: lê os logs, agrupa erros e abre issue (quando chamado)
+python bspa.py entrega --pasta . --sem-fechamento       # só o gasto (pula changelog, docs e CI)
 ~~~
 
 Os códigos da 4.0 continuam valendo: --modo N vira Guiado, A vira Autônomo, E vira Autônomo Econômico.
@@ -120,6 +139,8 @@ Os códigos da 4.0 continuam valendo: --modo N vira Guiado, A vira Autônomo, E 
 - **entrega** (5.4): no fim, o gasto real de cada IA (a mesma janela do começo ao fim, pela foto que o `risco` guardou) e "Pausas: N (motivo, duração), retomada automática".
 - **apresentar** (5.5): monta `.bspa/apresentacao.pdf` (5 páginas, A4 paisagem: capa, o que vai ser construído, a tela principal, outras telas e como vai ser feito) a partir da ficha curta `.bspa/apresentacao.json` que o Opus escreve (nome, resumo, para quem, partes, indicadores, exemplos, fluxo, chaves). O kit completa sozinho o tipo, o peso, a metodologia e o modo, as equipes e os papéis, as etapas, o gasto estimado por IA, a cota disponível e o risco de pausa. Sete modelos de tela, escolhidos pelo tipo do projeto: painel, site, loja, sistema (lista e formulário), app de celular, bot e API sem tela. O PDF sai do Edge ou do Chrome que já existe na máquina, invisível (`--headless --print-to-pdf`, sem janela, perfil próprio); Playwright só se já estiver instalado. Sem navegador: avisa em uma linha e o projeto segue. `--abrir` abre o PDF (só quando a pessoa pedir); `--mostrar-ficha` mostra a ficha completa sem gerar.
 - **preparar** (5.6): a primeira configuração. Confere em poucos segundos, em paralelo e sem gastar cota: sistema e versão, arquitetura, disco, internet, se dá para instalar, Python, Git, Node, Claude Code, Codex, Antigravity, OpenCode, os logins, o navegador da apresentação e os plugins da metodologia. Mostra ✅/❌/⚠️ com o motivo e o que fica limitado, "Isso eu posso fazer por você" (comandos oficiais para o sistema detectado) e "Isso precisa de você" (login). **Não instala nada**: quem instala é o Opus, um item por vez, só com o sim. Só ele confirma "Seu computador está pronto para usar a Metodologia BSPA ✅" e lembra o computador em `~/.bspa/maquina.json`: da segunda vez em diante, `--silencioso` confere calado e só fala se algo mudou. `--abrir-login IA` abre a página oficial de login (só quando a pessoa pedir). `--json` para o Opus ler.
+
+- **5.8 (testes primeiro e garantir):** a ordem é Planejar → Construir → Garantir → Operar → Retroalimentação (NUCLEO.md). Tudo por script, sem IA e sem cota, em silêncio (só `.bspa/` e o registro). **tipo** lê o pedido e os arquivos e liga, com o motivo (`.bspa/tipo.json`), os passos por tipo: segurança (login, pagamento ou dados de cliente: segredos e checklist OWASP), dependências (muitas bibliotecas), carga (site, API ou bot no ar; só em endereço local e só se o kit souber subir o app, pelo campo `carga` do contrato), complexidade (código grande), CI (repositório no GitHub), operar (app no ar) e índice (projeto grande ou com muita documentação). Testes primeiro, lint/format, changelog, docs e triagem valem sempre. **pronto** grava o teste de pronto antes do código (`.bspa/testes-pronto/`); `criar` já confere que ele falha; equipe não cria nem muda teste, e arquivo de teste mexido volta sozinho (registro `pronto_violado`, que o Fable lê como contrato violado). No fim de cada equipe o kit confere o teste, formata, roda o lint na área dela e o teste de pronto; falhou, devolve à própria equipe. **garantir** roda, nesta ordem, tipo, lint geral, testes de pronto, complexidade, dependências, segurança e carga (os quatro últimos só se o tipo ligou), grava `.bspa/garantir/relatorio.md` e sai 1 se algo falhou; o que tem equipe dona vira devolução automática, o resto fica para o líder. OWASP por script é indício, não prova. **triagem** separa bug pontual (volta à equipe dona) de mudança de produto (vira `contrato mudar`); o `devolver` passa por ela e só desvia para o líder com certeza alta; `--tipo` vale sempre. **entrega** fecha changelog, docs e CI antes do gasto e pode rodar de novo sem duplicar; texto que pede raciocínio fica em `.bspa/docs-pendentes.md`. **operar** não é vigia 24 h: roda quando chamado. Sem a ferramenta (ruff, eslint, pip-audit, gh...), o passo fica pulado com o motivo (FERRAMENTAS.md).
 
 ## Privacidade
 

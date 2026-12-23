@@ -51,3 +51,16 @@ Quem escolhe é a Claude, líder do projeto. Pelo tipo de projeto (PROJETOS.md),
 ⚠️ = não revisado pelo catálogo oficial: leia o README e o código antes de instalar.
 Reserva (vídeo): peepshow, ffmpeg-llm, watch-video. Fora: filmcraft (sem ligação com agente), superdesign (envia telas para fora), hypit (troca de rosto, aguarda decisão do dono).
 Chave que faltar não trava o trabalho: entra na lista de chaves do fim.
+
+## Ferramentas que o kit usa se existirem (5.8)
+
+O kit nunca instala nada. Se a ferramenta já está no computador (ou em `node_modules/.bin`), ele usa; se não está, o passo fica pulado com o motivo e o trabalho segue.
+
+| Passo | Ferramentas | Sem elas |
+|---|---|---|
+| Formatar e lint | Python: ruff (ou black e flake8); JavaScript: prettier e eslint (ou os scripts `format` e `lint` do projeto); Go: gofmt e go vet; Rust: cargo fmt | no Python, só a sintaxe é conferida |
+| Complexidade | radon (Python) | conta por script; fora do Python, aproximada |
+| Dependências | npm audit, pip-audit, cargo audit, composer audit, bundler-audit, govulncheck | só as checagens locais (versão solta, falta de lockfile) |
+| Issue no GitHub (`operar --github`) | gh instalado e logado | a issue fica em `.bspa/issues/` |
+
+npm audit e pip-audit usam a internet; com `BSPA_SEM_REDE=1` ficam pulados.

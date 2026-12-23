@@ -51,3 +51,16 @@ Claude, the project leader, makes the choice. From the project type (PROJETOS.en
 ⚠️ = not reviewed by the official catalog: read the README and the code before installing.
 Backup options (video): peepshow, ffmpeg-llm, watch-video. Not included: filmcraft (no agent link), superdesign (sends screens to an outside service), hypit (face swap).
 A missing key never blocks the work: it goes into the list of keys at the end.
+
+## Tools the kit uses if they exist (5.8)
+
+The kit never installs anything. If the tool is already on the computer (or in `node_modules/.bin`), it uses it; if not, the step is skipped with the reason and the work goes on.
+
+| Step | Tools | Without them |
+|---|---|---|
+| Format and lint | Python: ruff (or black and flake8); JavaScript: prettier and eslint (or the project's `format` and `lint` scripts); Go: gofmt and go vet; Rust: cargo fmt | in Python, only the syntax is checked |
+| Complexity | radon (Python) | counted by script; outside Python, approximate |
+| Dependencies | npm audit, pip-audit, cargo audit, composer audit, bundler-audit, govulncheck | only the local checks (loose version, missing lockfile) |
+| GitHub issue (`operar --github`) | gh installed and signed in | the issue stays in `.bspa/issues/` |
+
+npm audit and pip-audit use the internet; with `BSPA_SEM_REDE=1` they are skipped.

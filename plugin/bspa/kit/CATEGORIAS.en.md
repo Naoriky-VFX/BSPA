@@ -18,6 +18,7 @@ Every methodology has a category: Guided (G), Guided Economy (GE), Autonomous (A
 - **Guided:** present the plan, the owners and the tests. Wait for approval before building. Ask again only if the scope changes.
 - **Economy (GE and AE):** start with the smallest useful group and grow only if it pays off. Use local scripts, diffs and targeted reviews. Filter output and do not reread what was already read. Summary targets of 40 / 70 / 120 words. Reduce parallelism before reducing tests.
 - **Autonomous (A and AE):** write all the code and all the text without asking anything until the end. A missing API key never blocks: mark the place of each key (.env.example), test with mocks and hand over the list of missing keys at the end. No question midway, not even for Fable (it has full autonomy). Before starting, with a medium or high pause risk, ask yes or no.
+- **5.8 steps (in all four):** tests first, lint/format, changelog, docs and triage always apply; the kit turns on the by-type steps by itself, with the reason (NUCLEO.en.md). G and GE get no new question: the plan the person approves already shows each task's done test and the steps turned on by the type. A and AE apply everything silently. In the economy ones, all of this is script: zero quota cost.
 
 ## Active agent limits
 
