@@ -1327,6 +1327,7 @@ def _equipe_aqui(args, pasta, criados):
         (pasta / ".bspa-tarefa-opencode.md").unlink(missing_ok=True)
     if args.ia == "antigravity":
         (pasta / AGY_ANEXO).unlink(missing_ok=True)
+    todos_fora = []
     if trava:
         trava.reforcar()
         # Arquivos na área de outra equipe que rodou ao mesmo tempo podem ser dela: não entram na conta.
@@ -1406,7 +1407,8 @@ def _equipe_aqui(args, pasta, criados):
             # 5.8.0: a rodada terminou de verdade: format -> lint da área -> integridade -> teste de pronto.
             # Teste de pronto que falhou = a tarefa NÃO é entregue: volta para a própria equipe (o Opus decide relançar).
             with _JanelaKit(pasta, f"fim-{args.ia}"):
-                fim580 = _fim_equipe_580(pasta, args.ia, tid, area, registrar, trava)
+                fim580 = _fim_equipe_580(pasta, args.ia, tid, area, registrar, trava,
+                                         mudados=[_rel_item(f) for f in todos_fora])
             if fim580.get("pronto") == "falhou":
                 motivo_fim = tr("teste de pronto falhou", "done test failed")
                 registrar("liberada", tr("liberada (teste de pronto falhou)", "released (done test failed)"), 0,
@@ -1421,6 +1423,13 @@ def _equipe_aqui(args, pasta, criados):
                                        "count as done; run python bspa.py pronto rodar --pasta . --tarefa-id ") + str(tid))
                 registrar("liberada", tr("liberada (teste de pronto não rodou)", "released (done test did not run)"), 0,
                           motivo="pronto_erro")
+            elif fim580.get("pronto") == "com_lider":
+                # A1 (13ª): o script/config do teste mudou sem equipe rodando: a tarefa não conta como feita (o teste não
+                # rodou), não volta para a equipe e não chama o Fable; fica aguardando o líder.
+                motivo_fim = tr("aguardando o líder: o script do teste mudou", "waiting for the leader: the test script changed")
+                registrar("liberada", tr("liberada (aguardando o líder: o script do teste mudou)",
+                                         "released (waiting for the leader: the test script changed)"), 0,
+                          motivo="pronto_com_lider")
             else:
                 registrar("feita", "feita", 0)
     # 5.4.0: parou por cota? O vigia de volta desta equipe liga sozinho (autônomo relança; guiado avisa).
@@ -8179,9 +8188,10 @@ def _integridade_580(pasta, registrar, trava, bp=None):
         _erro580(pasta, "integridade", exc)
 
 
-def _fim_equipe_580(pasta, ia, tid, area, registrar, trava):
+def _fim_equipe_580(pasta, ia, tid, area, registrar, trava, mudados=None):
     """5.8.0, fim da equipe (rodada terminada de verdade): format -> lint só na área -> integridade -> teste de pronto.
-    Roda depois de a trava parar de vigiar; os testes protegidos ficam fora do format. -> {"pronto", "falhou", "teste"}"""
+    Roda depois de a trava parar de vigiar; os testes protegidos ficam fora do format. mudados = arquivos fora da área
+    que mudaram nesta rodada (A1 da 13ª: script do teste mudado ali é da equipe). -> {"pronto", "falhou", "teste"}"""
     saida = {}
     try:
         bp = _mod580("bspa_pronto")
@@ -8206,7 +8216,7 @@ def _fim_equipe_580(pasta, ia, tid, area, registrar, trava):
     if not tid:
         return saida
     try:
-        rp = bp.rodar(pasta, tid, en=EN)
+        rp = bp.rodar(pasta, tid, en=EN, rodada={"mudados": list(mudados or []), "area": list(area or [])})
         sit = rp.get("situacao")
         if sit == "passou":
             saida["pronto"] = "passou"
@@ -8218,11 +8228,12 @@ def _fim_equipe_580(pasta, ia, tid, area, registrar, trava):
             _linha("erro", "✖", saida["falhou"][:300] + tr(" · a tarefa volta para a equipe (não conta como entregue).",
                                                           " · the task goes back to the team (not counted as delivered)."))
         elif (rp.get("tarefas") or {}).get(bp._tid(tid)) == "com_lider" and sit == "aviso":
-            # M2 (12ª): o script/config do teste mudou num arquivo fora da área da equipe: a equipe não pode consertar.
-            # Mesmo tratamento do "sem ferramenta": registra, sem devolução e sem Fable; o líder roda pronto atualizar.
+            # A1 (13ª): o script/config do teste mudou fora da área da equipe e fora da rodada dela (foi sem equipe
+            # rodando): aguardando o líder. Sem devolução e sem Fable, e a tarefa NÃO conta como feita.
             saida["pronto"] = "com_lider"
             registrar("pronto_com_lider", rp.get("motivo", "")[:300])
-            _linha("cinza", "·", tr("Teste de pronto não rodou (para o líder): ", "Done test did not run (for the leader): ")
+            _linha("cinza", "·", tr("Teste de pronto não rodou (aguardando o líder): ",
+                                    "Done test did not run (waiting for the leader): ")
                    + "; ".join(str(a.get("motivo") or "") for a in rp.get("achados") or [] if a.get("com_lider"))[:400])
         elif (rp.get("tarefas") or {}).get(bp._tid(tid)) == "sem_ferramenta" and sit == "aviso":
             # M5: o programa do teste não existe aqui. A equipe não pode consertar: não devolve e não chama o Fable.
@@ -8323,12 +8334,12 @@ def _pronto_txt(estado, registrado):
                                                "(com o líder: pronto atualizar)", "did not run in the gate: the test program "
                                                "does not exist on this computer (for the leader: pronto atualizar)"),
                  "erro": tr("não rodou (erro do kit)", "did not run (kit error)"),
-                 "com_lider": tr("o script/configuração do teste mudou fora da área da equipe (com o líder: rode "
-                                 "`pronto atualizar`)", "the test script/config changed outside the team's area (for the "
-                                 "leader: run `pronto atualizar`)"),
-                 "com_lider_garantir": tr("não rodou no garantir: o script/configuração do teste mudou fora da área da "
-                                          "equipe (com o líder: rode `pronto atualizar`)", "did not run in the gate: the test "
-                                          "script/config changed outside the team's area (for the leader: run `pronto atualizar`)"),
+                 "com_lider": tr("aguardando o líder: o script/configuração do teste mudou (confira o antes e o depois; "
+                                 "se foi você, rode `pronto atualizar`)", "waiting for the leader: the test script/config "
+                                 "changed (check the before and after; if it was you, run `pronto atualizar`)"),
+                 "com_lider_garantir": tr("não rodou no garantir: aguardando o líder (o script/configuração do teste "
+                                          "mudou; confira o antes e o depois)", "did not run in the gate: waiting for the "
+                                          "leader (the test script/config changed; check the before and after)"),
                  "sem_ferramenta": tr("o programa do teste não existe neste computador (com o líder: pronto atualizar)",
                                       "the test program does not exist on this computer (for the leader: pronto atualizar)")}
         return tr(" | teste de pronto: ", " | done test: ") + nomes.get(estado, estado)
@@ -8589,9 +8600,9 @@ def _pronto_run(args):
             except OSError:
                 pass
             _registrar(pasta, equipe="claude", ia="kit", evento="pronto_cancelado", tarefa=str(tid), detalhe=falta[:300])
-            print(tr(f"Recusado: o programa do teste não existe neste computador ({falta}); use um comando que rode aqui, "
+            print(tr(f"Recusado: o comando do teste não roda neste computador ({falta}); use um comando que rode aqui, "
                      f"ex. `python -m unittest ...` (nada foi gravado).",
-                     f"Refused: the test program does not exist on this computer ({falta}); use a command that runs here, "
+                     f"Refused: the test command does not run on this computer ({falta}); use a command that runs here, "
                      f"e.g. `python -m unittest ...` (nothing was saved)."))
             return 1
         print(v.get("motivo", ""))
@@ -8875,8 +8886,9 @@ def _garantir_run(args):
         para_lider.append(tr(f"{len(duvidas)} arquivo(s) mudaram fora das áreas enquanto o kit rodava testes: confira ",
                              f"{len(duvidas)} file(s) changed outside the areas while the kit was running tests: check ")
                           + ", ".join(duvidas[:20]))
-    sem_ferr = sorted(t for t, st in ((dict(resultados).get("pronto") or {}).get("tarefas") or {}).items() if st in ("sem_ferramenta", "com_lider")) \
-        if dict(resultados).get("pronto") else []
+    tarefas_p = (dict(resultados).get("pronto") or {}).get("tarefas") or {}
+    sem_ferr = sorted(t for t, st in tarefas_p.items() if st == "sem_ferramenta")
+    com_lider = sorted(t for t, st in tarefas_p.items() if st == "com_lider")
     # Relatório, registro e o que o Opus faz em seguida
     plugins = list(dict.fromkeys(list(tipo.get("plugins_sugeridos") or [])))
     sits = [r.get("situacao") for p, r in resultados]
@@ -8939,12 +8951,21 @@ def _garantir_run(args):
         print(tr("Próximo passo do Opus: tratar o que voltou (acima) e rodar o garantir de novo antes da revisão final.",
                  "Opus's next step: handle what came back (above) and run the gate again before the final review."))
         return 1
+    if com_lider:
+        # B3 (13ª): teste de pronto sem rodar porque o script mudou: a entrega não segue assim (sai 1)
+        print(tr(f"Próximo passo do Opus: o script/configuração do teste de pronto da(s) tarefa(s) {', '.join(com_lider)} "
+                 f"mudou (veja 'Para o líder' acima, com o antes e o depois). Se a mudança foi sua, rode `pronto atualizar`; "
+                 f"se não, volte o script. Depois rode o garantir de novo; não siga para a entrega antes disso.",
+                 f"Opus's next step: the done test script/config of task(s) {', '.join(com_lider)} changed (see 'For the "
+                 f"leader' above, with the before and after). If you made the change, run `pronto atualizar`; if not, put "
+                 f"the script back. Then run the gate again; do not go on to the delivery before that."))
     if sem_ferr:
         print(tr(f"Próximo passo do Opus: antes da entrega, troque o teste de pronto da(s) tarefa(s) {', '.join(sem_ferr)} "
                  f"por um comando que rode aqui (pronto atualizar) e rode o garantir de novo.",
                  f"Opus's next step: before the delivery, change the done test of task(s) {', '.join(sem_ferr)} to a command "
                  f"that runs here (pronto atualizar) and run the gate again."))
-        return 0
+    if com_lider or sem_ferr:
+        return 1 if com_lider else 0
     print(tr("Próximo passo do Opus: revisão final com os relatórios de .bspa/garantir/ e depois a entrega.",
              "Opus's next step: final review with the reports in .bspa/garantir/ and then the delivery."))
     return 0

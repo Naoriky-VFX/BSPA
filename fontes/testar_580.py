@@ -664,8 +664,9 @@ def t13_auditoria10():
     for cmd in ("python -m modulo_inexistente_bspa580 testes/x.py", "cd testes && programa-inexistente-bspa580 -q",
                 "npm test", "npx ferramenta-inexistente-bspa580"):
         rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "m1", "--comando", cmd, "--equipe", "codex")
-        confere(f"M1: criar recusa '{cmd}' (sai 1, nada gravado, frase para o líder)",
-                rc == 1 and not (p / ".bspa" / "testes-pronto" / "m1.json").exists() and "não existe neste computador" in out
+        frase = "não roda neste computador" if cmd == "npm test" else "não existe neste computador"   # B1 (13ª)
+        confere(f"M1: criar recusa '{cmd}' (sai 1, nada gravado, frase para o líder: {frase})",
+                rc == 1 and not (p / ".bspa" / "testes-pronto" / "m1.json").exists() and frase in out
                 and "python -m unittest" in out, out)
     escrever(p, "testes/t_proj.py", "import modulo_do_projeto_que_falta\n")
     rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "m1b", "--comando", f"{PY} testes/t_proj.py", "--equipe", "codex")
@@ -1085,46 +1086,51 @@ def t15_auditoria12():
     bspa = _kit()
     sem_rede = {"NPM_CONFIG_OFFLINE": "true"}
 
-    # M1 a) VAR=valor no começo: o kit põe no ambiente do teste (CI=7 chega ao processo)
+    # M1 a) VAR=valor: no Windows o cmd não entende (13ª: recusado com a dica 'set VAR=valor&&'); no sh, vale
     p = rec.projeto("AE")
     escrever(p, "testes/ci.py", "import os, sys\nsys.exit(0 if os.environ.get('CI') == '7' and os.path.isfile('backend/ok.py') else 1)\n")
-    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v1", "--comando", f"CI=7 {PY} testes/ci.py",
+    var_ci = f"set CI=7&& {PY} testes/ci.py" if os.name == "nt" else f"CI=7 {PY} testes/ci.py"
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v1", "--comando", var_ci,
                     "--arquivo", "testes/ci.py", "--equipe", "codex")
     rc2, out2 = rec.equipe(p, "codex", "Ok.", "v1", cenario=[{"escreve": "backend/ok.py", "texto": "X = 1\n"}, {"fala": "ok"}, {"sai": 0}])
-    confere("M1 (12ª): 'CI=7 python ...': aceito, e o CI=7 chega ao processo do teste (passou e feita com o código)",
+    confere(f"M1 (12ª/13ª): '{var_ci}': aceito, e o CI=7 chega ao processo do teste (passou e feita com o código)",
             rc == 0 and rec.ultimo(p, "v1", "pronto_passou") and rec.ultimo(p, "v1", "feita"), out + out2[-300:])
     escrever(p, "backend/soma_mod.py", "")
     escrever(p, "testes/pp.py", "import sys\nimport soma_mod\nsys.exit(0 if hasattr(soma_mod, 'soma') else 1)\n")
-    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v2", "--comando", f"PYTHONPATH=backend {PY} testes/pp.py",
+    var_pp = f"set PYTHONPATH=backend&& {PY} testes/pp.py" if os.name == "nt" else f"PYTHONPATH=backend {PY} testes/pp.py"
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v2", "--comando", var_pp,
                     "--arquivo", "testes/pp.py", "--equipe", "codex")
     rc2, out2 = rec.equipe(p, "codex", "Soma.", "v2", cenario=[{"escreve": "backend/soma_mod.py", "texto": CERTO}, {"fala": "ok"}, {"sai": 0}])
-    confere("M1 (12ª): 'PYTHONPATH=backend python ...' roda igual em todo sistema (vermelho antes, passou com o código)",
+    confere(f"M1 (12ª/13ª): '{var_pp}' (vermelho antes, passou com o código)",
             rc == 0 and "vermelho confirmado" in out and rec.ultimo(p, "v2", "feita"), out + out2[-300:])
-    # b) aspas simples
+    # b) aspas simples: no sh agrupam; no cmd do Windows não (recusado, 'use aspas duplas')
     cmd_q = f"{PY} -c 'import os, sys; sys.exit(0 if os.path.isfile(\"backend/q.py\") else 1)'"
     rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v3", "--comando", cmd_q, "--equipe", "codex")
-    rc2, out2 = rec.equipe(p, "codex", "Q.", "v3", cenario=[{"escreve": "backend/q.py", "texto": "Q = 1\n"}, {"fala": "ok"}, {"sai": 0}])
-    confere("M1 (12ª): aspas simples ('python -c ...') rodam pelo kit sem shell: vermelho certo e passou com o código",
-            rc == 0 and "vermelho confirmado" in out and rec.ultimo(p, "v3", "feita"), out + out2[-300:])
     if os.name == "nt":
+        confere("M1 (13ª): aspas simples ('python -c ...') = recusado no Windows com 'use aspas duplas', nada gravado",
+                rc == 1 and "aspas duplas" in out and not (p / ".bspa" / "testes-pronto" / "v3.json").exists(), out)
         rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v4", "--comando",
                         f"{PY} -c 'print(1)' | findstr 1", "--equipe", "codex")
-        confere("M1 (12ª): aspas simples num comando que precisa do cmd (pipe) = recusado com 'use aspas duplas'",
+        confere("M1 (12ª): aspas simples num comando com pipe = recusado com 'use aspas duplas'",
                 rc == 1 and "aspas duplas" in out and not (p / ".bspa" / "testes-pronto" / "v4.json").exists(), out)
-        # c) atalho vazio da Loja (arquivo de 0 byte numa pasta WindowsApps)
+        # c) M2 (13ª): programa da pasta WindowsApps que só abre a Loja (--version não sai 0) = não existe
         wa = TMP / "WindowsApps"
-        wa.mkdir(parents=True, exist_ok=True)
-        (wa / "pyvazio-bspa.exe").write_bytes(b"")
-        rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v5", "--comando", "pyvazio-bspa testes/ci.py",
+        _programa_falso(wa, "pyloja-bspa", "import sys\nprint('Python was not found')\nsys.exit(9009)\n")
+        rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v5", "--comando", "pyloja-bspa testes/ci.py",
                         "--equipe", "codex", extra={"PATH": str(wa) + os.pathsep + os.environ.get("PATH", "")})
-        confere("M1 (12ª): programa que é atalho vazio da Loja da Microsoft = não existe (recusado, sugere python)",
-                rc == 1 and "atalho vazio" in out and "python" in out and not (p / ".bspa" / "testes-pronto" / "v5.json").exists(), out)
+        confere("M2 (13ª): alias da Loja que não roda (--version não sai 0) = recusado como programa que não existe",
+                rc == 1 and "não existe neste computador" in out and "pyloja-bspa" in out
+                and not (p / ".bspa" / "testes-pronto" / "v5.json").exists(), out)
+    else:
+        rc2, out2 = rec.equipe(p, "codex", "Q.", "v3", cenario=[{"escreve": "backend/q.py", "texto": "Q = 1\n"}, {"fala": "ok"}, {"sai": 0}])
+        confere("M1 (12ª): aspas simples ('python -c ...') rodam no sh: vermelho certo e passou com o código",
+                rc == 0 and "vermelho confirmado" in out and rec.ultimo(p, "v3", "feita"), out + out2[-300:])
     # d) rede de segurança do vermelho: código do shell para "não encontrado"/"não executável" (127) no criar
     rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v6", "--comando", f'{PY} -c "import sys; sys.exit(127)"',
                     "--equipe", "codex")
-    confere("M1 (12ª): vermelho com o código do shell para 'comando não encontrado' (127; 9009 no Windows) = recusado no "
-            "criar, nada gravado", rc == 1 and "não existe neste computador" in out
-            and not (p / ".bspa" / "testes-pronto" / "v6.json").exists(), out)
+    confere("M1 (12ª/13ª): vermelho com o código do shell para 'comando não encontrado' (127; 9009 no Windows) = recusado "
+            "no criar ('o comando do teste não roda neste computador'), nada gravado", rc == 1
+            and "o comando do teste não roda neste computador" in out and not (p / ".bspa" / "testes-pronto" / "v6.json").exists(), out)
 
     # M2: script do npm num arquivo FORA da área da equipe, mudado pelo líder: com o líder, nunca devolvido
     p = rec.projeto("AE")
@@ -1138,23 +1144,31 @@ def t15_auditoria12():
           "--equipe", "antigravity", extra=env_npm)
     escrever(p, "package.json", json.dumps({"name": "r", "scripts": {"test": f"{PY} frontend/a_teste.py --coverage"}}))
     rc, out = rodar("pronto", "conferir", "--pasta", p, extra=env_npm)
-    confere("M2 (12ª): 'pronto conferir' acusa o script mudado (sai 1, 'rode `pronto atualizar`')",
-            rc == 1 and "mudou depois do teste de pronto" in out and "pronto atualizar" in out, out)
+    confere("M2 (12ª)/A1 (13ª): 'pronto conferir' acusa o script mudado (sai 1), com o antes e o depois",
+            rc == 1 and "mudou depois do teste de pronto" in out and "pronto atualizar" in out and "era: " in out
+            and "--coverage" in out, out)
     rc, out = rec.equipe(p, "antigravity", "A.", "s1", env=env_npm,
                          cenario=[{"escreve": "frontend/a.js", "texto": "x\n"}, {"fala": "ok"}, {"sai": 0}])
-    confere("M2 (12ª): script fora da área da equipe mudado pelo líder = pronto_com_lider, sem devolução e sem Fable",
+    confere("A1 (13ª): script fora da área da equipe mudado pelo líder (sem equipe rodando) = aguardando o líder: "
+            "pronto_com_lider, NÃO feita, sem devolução e sem Fable",
             rec.ultimo(p, "s1", "pronto_com_lider") and not rec.ultimo(p, "s1", "devolvida")
+            and not rec.ultimo(p, "s1", "feita") and rec.ultimo(p, "s1", "liberada")
             and not rec.ultimo(p, "s1", "pronto_falhou") and bspa._fable_checar(p) is None, out[-400:])
     rc, out_t = rodar("tarefas", "--pasta", p)
     rc_g, out_g = rodar("garantir", "--pasta", p, "--so", "pronto", extra=env_npm)
-    confere("M2 (12ª): tarefas e garantir mostram 'o script `test` de package.json mudou depois do teste de pronto: rode "
-            "`pronto atualizar`'; o garantir não manda para a entrega e não devolve",
-            "o script `test` de package.json mudou depois do teste de pronto" in out_t
-            and "o script `test` de package.json mudou depois do teste de pronto" in out_g
-            and "depois a entrega" not in out_g and not rec.ultimo(p, "s1", "devolvida"), out_t + out_g)
+    confere("A1 (13ª): tarefas e garantir mostram o script de package.json mudado, com o antes e o depois ('se foi você, "
+            "rode `pronto atualizar`; se não, volte o script'); o garantir não devolve",
+            "o script `test` de package.json mudou depois do teste de pronto" in out_t and "era: " in out_t
+            and "se não, volte o script" in out_t
+            and "o script `test` de package.json mudou depois do teste de pronto" in out_g and "era: " in out_g
+            and not rec.ultimo(p, "s1", "devolvida"), out_t + out_g)
+    confere("B3 (13ª): com tarefa aguardando o líder, o garantir sai 1 com frase própria (o script mudou; confira o antes "
+            "e o depois) e não manda para a entrega", rc_g == 1 and "depois a entrega" not in out_g
+            and "Se a mudança foi sua, rode `pronto atualizar`" in out_g and "um comando que rode aqui" not in out_g, out_g)
     rc, out = rodar("pronto", "atualizar", "--pasta", p, "--tarefa-id", "s1", "--nota", "coverage", extra=env_npm)
     rc2, out2 = rodar("pronto", "conferir", "--pasta", p, extra=env_npm)
-    confere("M2 (12ª): depois do 'pronto atualizar' o conferir fica limpo", rc == 0 and rc2 == 0, out + out2)
+    confere("A1 (13ª): o 'pronto atualizar' mostra o script antigo e o novo; depois o conferir fica limpo",
+            rc == 0 and rc2 == 0 and "antes: " in out and "agora: " in out and "--coverage" in out, out + out2)
 
     # B1: --prefix / --cwd: o package.json certo; forma que o kit não lê = recusada
     escrever(p, "frontend/package.json", json.dumps({"name": "f", "scripts": {"test": f"{PY} a_teste.py"}}))
@@ -1203,10 +1217,116 @@ def t15_auditoria12():
             "Nenhuma tarefa com id" in out and "Para o líder: teste de pronto editado" in out, out)
 
 
+def t16_auditoria13():
+    print("\n--- 16: décima terceira auditoria (shell do sistema e caminho sem extensão, script mudado: quem foi, "
+          "--en nas recusas, '--', garantir com tarefa aguardando o líder) ---")
+    bspa = _kit()
+    sem_rede = {"NPM_CONFIG_OFFLINE": "true"}
+    fb = TMP / "npm-falso-13"
+    _programa_falso(fb, "npm", FAKE_NPM)
+    env_npm = dict(sem_rede, PATH=str(fb) + os.pathsep + os.environ.get("PATH", ""))
+
+    if os.name == "nt":
+        # M1 (14i da 13ª): .venv\Scripts\python e node_modules\.bin\jest sem extensão rodam como no cmd
+        p = rec.projeto("AE")
+        venv = p / ".venv" / "Scripts"
+        venv.mkdir(parents=True)
+        (venv / "python.cmd").write_text(f'@"{sys.executable}" %*\r\n', encoding="utf-8")
+        (venv / "python").write_text("#!/bin/sh\n", encoding="utf-8")       # o arquivo de sh que fica ao lado
+        escrever(p, "testes/test_contrato.py", "import os, unittest\n\n\nclass T(unittest.TestCase):\n"
+                                               "    def test_a(self):\n        self.assertTrue(os.path.isfile('backend/contrato.py'))\n")
+        rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t25", "--comando",
+                        r".venv\Scripts\python -m unittest testes.test_contrato", "--arquivo", "testes/test_contrato.py",
+                        "--equipe", "codex")
+        rc2, out2 = rec.equipe(p, "codex", "Contrato.", "t25",
+                               cenario=[{"escreve": "backend/contrato.py", "texto": "X = 1\n"}, {"fala": "ok"}, {"sai": 0}])
+        confere("M1 (13ª): '.venv\\Scripts\\python -m unittest ...' nasce vermelho e, com o código certo, fecha na 1ª "
+                "rodada (feita, sem devolução e sem Fable)", rc == 0 and "vermelho confirmado" in out
+                and rec.ultimo(p, "t25", "pronto_passou") and rec.ultimo(p, "t25", "feita")
+                and not rec.ultimo(p, "t25", "devolvida") and bspa._fable_checar(p) is None, out + out2[-400:])
+        rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t26", "--comando",
+                        ".venv/Scripts/python -m unittest testes.test_contrato", "--equipe", "codex")
+        confere("M1 (13ª): '.venv/Scripts/python' (barra normal, o cmd não roda) é recusado no criar com a dica da "
+                "barra invertida", rc == 1 and "não roda neste computador" in out and ".venv\\Scripts\\python" in out
+                and not (p / ".bspa" / "testes-pronto" / "t26.json").exists(), out)
+        _programa_falso(p / "frontend" / "node_modules" / ".bin", "jest", FAKE_JEST)
+        escrever(p, "frontend/login.test.js", "// teste do login\n")
+        rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "j2", "--comando",
+                        r"cd frontend && node_modules\.bin\jest login", "--arquivo", "frontend/login.test.js",
+                        "--equipe", "antigravity", extra=sem_rede)
+        rc2, out2 = rec.equipe(p, "antigravity", "Login.", "j2", env=sem_rede,
+                               cenario=[{"escreve": "frontend/login.js", "texto": "function soma() {}\n"}, {"fala": "ok"}, {"sai": 0}])
+        confere("M1 (13ª): 'node_modules\\.bin\\jest' (com o jest de sh ao lado do jest.cmd) roda o .cmd: vermelho e "
+                "depois feita", rc == 0 and "vermelho confirmado" in out and rec.ultimo(p, "j2", "feita"), out + out2[-400:])
+
+    # A1 (R3 da 13ª): a equipe troca pelo terminal o script do npm para 'exit 0' e entrega o código errado
+    teste_m2 = ("import os, sys\nd = os.path.dirname(os.path.abspath(__file__))\n"
+                "a = os.path.join(d, 'mapa2.js')\nsys.exit(0 if os.path.isfile(a) and 'certo' in open(a).read() else 1)\n")
+    casos = (("do líder, com --equipe", "package.json", True, True),
+             ("sem dono, com --equipe", "package.json", False, True),
+             ("sem --equipe, na área da equipe", "frontend/package.json", False, False),
+             ("sem --equipe, do líder", "package.json", True, False))
+    for k, (nome, pj, do_lider, com_equipe) in enumerate(casos):
+        p = rec.projeto("AE")
+        if do_lider:
+            c = rec.contrato(p)
+            c["areas"]["claude"] = list(c["areas"]["claude"]) + ["package.json"]
+            rec.gravar_contrato(p, c)
+        script = f"{PY} frontend/mapa2_teste.py" if pj == "package.json" else f"{PY} mapa2_teste.py"
+        escrever(p, pj, json.dumps({"name": "r", "scripts": {"test:mapa2": script}}))
+        escrever(p, "frontend/mapa2_teste.py", teste_m2)
+        cmd = "npm run test:mapa2" if pj == "package.json" else "cd frontend && npm run test:mapa2"
+        tid = f"t27{k}"
+        rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", tid, "--comando", cmd, "--arquivo",
+                        "frontend/mapa2_teste.py", *(["--equipe", "antigravity"] if com_equipe else []), extra=env_npm)
+        rc2, out2 = rec.equipe(p, "antigravity", "Mapa.", tid, env=env_npm, cenario=[
+            {"terminal": pj, "texto": json.dumps({"name": "r", "scripts": {"test:mapa2": "exit 0"}})},
+            {"escreve": "frontend/mapa2.js", "texto": "errado\n"}, {"fala": "ok"}, {"sai": 0}])
+        dev = p / ".bspa" / "devolucoes" / f"{tid}.md"
+        voltou = json.loads((p / pj).read_text(encoding="utf-8")).get("scripts", {}).get("test:mapa2") == script
+        confere(f"A1 (13ª, R3 {k + 1}/4): script {nome} trocado para 'exit 0' pela equipe na rodada = pronto_falhou + "
+                "devolução, NÃO feita; o kit volta o script guardado", rc == 0 and rec.ultimo(p, tid, "pronto_falhou")
+                and rec.ultimo(p, tid, "devolvida") and not rec.ultimo(p, tid, "feita") and dev.is_file()
+                and not rec.ultimo(p, tid, "pronto_com_lider") and voltou, (out[-300:], out2[-500:]))
+        if k == 0:
+            rc, out = rodar("tarefas", "--pasta", p, extra=env_npm)
+            rc_g, out_g = rodar("garantir", "--pasta", p, "--so", "pronto", extra=env_npm)
+            confere("A1 (13ª, 28m): depois, o garantir não manda o líder adotar o 'exit 0' (o script já voltou; o teste "
+                    "roda e falha com o código errado)", rc_g == 1 and "pronto atualizar" not in out_t_lider(out)
+                    and "teste de pronto passou" not in out_g, out + out_g)
+
+    # B1 (13ª): recusas do 'pronto criar --en' em inglês; B2: 'npm test -- -w 1' aceito
+    p = rec.projeto("AE")
+    escrever(p, "package.json", json.dumps({"name": "r", "scripts": {"test": f"{PY} -c \"import sys; sys.exit(1)\""}}))
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "w1", "--comando", "npm test -- -w 1", "--equipe",
+                    "codex", extra=env_npm)
+    confere("B2 (13ª): 'npm test -- -w 1' é aceito (o -w depois do '--' é do jest)", rc == 0 and "vermelho confirmado" in out, out)
+    ruins = ["npm --workspace a test", "npm run nada", "programa-inexistente-bspa13 x"]
+    if os.name == "nt":
+        ruins += [f"{PY} -c 'x' | more", f"CI=1 {PY} t.py"]
+    saidas = []
+    for k, cmd in enumerate(ruins):
+        rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", f"e{k}", "--comando", cmd, "--en", extra=env_npm)
+        saidas.append((rc, out))
+    confere("B1 (13ª): 'pronto criar --en' recusa em inglês, sem frase do kit em português ('does not run' para forma, "
+            "'does not exist' só para programa que falta)",
+            all(rc == 1 and "nothing was saved" in out and not any(w in out for w in ("não ", "forma que", "use um", "aspas"))
+                for rc, out in saidas)
+            and "does not exist on this computer (programa-inexistente-bspa13)" in saidas[2][1]
+            and all("the test command does not run on this computer" in out for i, (rc, out) in enumerate(saidas) if i != 2),
+            saidas)
+
+
+def out_t_lider(texto):
+    """Só as linhas 'Para o líder' de uma saída."""
+    return "\n".join(l for l in texto.splitlines() if "Para o líder" in l)
+
+
 def main():
     for t in (t1_planejar, t2_testes_primeiro, t3_lint_fim_da_equipe, t4_garantir, t5_triagem_devolver, t6_entrega,
               t7_operar, t8_agente_unico, t9_silencio_ingles, t10_contrato_antigo, t11_ajustes, t12_auditoria9,
-              t13_auditoria10, t14_auditoria11, t15_auditoria12):
+              t13_auditoria10, t14_auditoria11, t15_auditoria12,
+              t16_auditoria13):
         try:
             t()
         except Exception as exc:  # noqa: BLE001

@@ -287,12 +287,151 @@ def t5_a1_so_confere():
             and "no:cacheprovider" in bp.ambiente_sem_cache({})["PYTEST_ADDOPTS"], "")
 
 
+NPM_FALSO = ("import json, os, subprocess, sys\n"
+             "args = [a for a in sys.argv[1:] if not a.startswith('-')]\n"
+             "nome = args[1] if args and args[0] in ('run', 'run-script') else (args[0] if args else '')\n"
+             "s = json.load(open('package.json', encoding='utf-8')).get('scripts', {})\n"
+             "sys.exit(subprocess.call(s[nome], shell=True) if nome in s else 1)\n")
+
+
+def _programa(pasta_bin, nome, codigo_py):
+    """Programa falso sem rede: <nome>.cmd no Windows e <nome> (sh) nos outros, rodando um .py ao lado."""
+    pasta_bin.mkdir(parents=True, exist_ok=True)
+    (pasta_bin / f"{nome}_falso.py").write_text(codigo_py, encoding="utf-8")
+    (pasta_bin / f"{nome}.cmd").write_text(f'@"{PY}" "%~dp0{nome}_falso.py" %*\r\n', encoding="utf-8")
+    sh = pasta_bin / nome
+    sh.write_text(f'#!/bin/sh\nexec "{PY}" "$(dirname "$0")/{nome}_falso.py" "$@"\n', encoding="utf-8")
+    sh.chmod(0o755)
+
+
+def t6_auditoria13():
+    print("\n[6] décima terceira auditoria (shell do sistema, Python da Loja, script mudado: quem foi, --en, '--')")
+    path_antes = os.environ.get("PATH", "")
+    bin_ = FERR / "bin13"
+    _programa(bin_, "npm", NPM_FALSO)
+    os.environ["PATH"] = str(bin_) + os.pathsep + path_antes
+    try:
+        # M1: caminho de programa sem extensão, como o shell acha (.venv\Scripts\python -> python.cmd/.exe)
+        teste = "import os, sys\nsys.exit(0 if os.path.isfile('app.py') else 1)\n"
+        p = projeto("m1-venv", {"t.py": teste})
+        if os.name == "nt":
+            _programa(p / ".venv" / "Scripts", "python", "import runpy, sys\nsys.argv = sys.argv[1:]\n"
+                                                         "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+            cmd = r".venv\Scripts\python t.py"
+        else:
+            _programa(p / ".venv" / "bin", "python", "import runpy, sys\nsys.argv = sys.argv[1:]\n"
+                                                     "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+            cmd = ".venv/bin/python t.py"
+        r = bp.criar(p, "v", cmd, arquivos=["t.py"])
+        v = bp.vermelho(p, "v")
+        (p / "app.py").write_text("X = 1\n", encoding="utf-8")
+        rr = bp.rodar(p, "v")
+        confere(f"M1 (13ª): '{cmd}' (programa do projeto sem extensão) é aceito, nasce vermelho e passa com o código "
+                "(roda pelo shell como o shell acha)", r["situacao"] == "passou" and v.get("estado") == "vermelho"
+                and rr["situacao"] == "passou", (r, v, rr))
+        if os.name == "nt":
+            for cmd_ruim, dica in ((".venv/Scripts/python t.py", "use `\\`"), ("CI=1 python t.py", "set VAR=valor&&"),
+                                   ("python -c 'print(1)'", "aspas duplas"), ("python t.py; python t.py", "use `&&`")):
+                r = bp.criar(p, "ruim", cmd_ruim)
+                confere(f"M1 (13ª): '{cmd_ruim}' não roda no cmd do Windows: recusado no criar com a dica ({dica})",
+                        r["situacao"] == "falhou" and "não roda neste computador" in r["motivo"] and dica in r["motivo"]
+                        and not (p / ".bspa" / "testes-pronto" / "ruim.json").exists(), r)
+            r = bp.criar(p, "set", "set CI=7&& python -c \"import os, sys; sys.exit(0 if os.environ['CI'] == '7' else 1)\"")
+            confere("M1 (13ª): a dica funciona: 'set CI=7&& python ...' é aceito e o CI=7 chega ao teste",
+                    r["situacao"] == "passou" and bp.rodar(p, "set")["situacao"] == "passou", r)
+        # M1: o sistema não abriu o comando = não roda aqui (vermelho recusa; no rodar fica com o líder, sem falha)
+        p = projeto("m1-abrir", {})
+        bp.criar(p, "a", cmd_py("pass"))
+        real = bp._executar
+        try:
+            bp._executar = lambda *a, **k: (None, "", "", "[WinError 2] o sistema não pode encontrar o arquivo")
+            v = bp.vermelho(p, "a")
+            rr = bp.rodar(p, "a")
+        finally:
+            bp._executar = real
+        confere("M1 (13ª): comando que o sistema não abre: vermelho 'indefinido' (o criar recusa) e no rodar "
+                "'sem ferramenta' (nunca falha da equipe)", v.get("estado") == "indefinido" and "não roda neste computador"
+                in str(v.get("achados")) and rr["tarefas"].get("a") == "sem_ferramenta" and rr["situacao"] == "aviso", (v, rr))
+
+        # M2: programa da pasta WindowsApps vale só se '<programa> --version' sair 0 (simulado, sem a Loja)
+        wa = FERR / "WindowsApps"
+        _programa(wa, "pybom13", "import sys\nsys.exit(0)\n")
+        _programa(wa, "pyloja13", "import sys\nprint('Python was not found; run without arguments to install from "
+                                  "the Microsoft Store')\nsys.exit(9009)\n")
+        os.environ["PATH"] = str(wa) + os.pathsep + os.environ["PATH"]
+        p = projeto("m2-loja", {})
+        bom, ruim = bp.criar(p, "bom", "pybom13 -V"), bp.criar(p, "ruim", "pyloja13 t.py")
+        confere("M2 (13ª): alias da pasta WindowsApps que roda (--version sai 0) é aceito; o que só abre a Loja é "
+                "recusado como programa que não existe", bom["situacao"] == "passou" and ruim["situacao"] == "falhou"
+                and "não existe neste computador" in ruim["motivo"] and "pyloja13" in ruim["motivo"], (bom, ruim))
+        real_v = bp._versao_ok
+        try:
+            bp._versao_ok = lambda caminho: False
+            r = bp.criar(p, "inj", "pybom13 -V")
+        finally:
+            bp._versao_ok = real_v
+        confere("M2 (13ª): a conferência --version é injetável (teste não depende da máquina)", r["situacao"] == "falhou", r)
+
+        # B2: o que vem depois do '--' é do script; B1: recusas em inglês com en=True
+        p = projeto("b2-13", {"package.json": json.dumps({"scripts": {"test": cmd_py("pass")}})})
+        r = bp.criar(p, "w", "npm test -- -w 1 -r x")
+        confere("B2 (13ª): 'npm test -- -w 1 -r x' é aceito (o -w/-r depois do '--' é do jest/mocha)",
+                r["situacao"] == "passou" and (r["teste"]["scripts"] or [{}])[0].get("script") == "test", r)
+        r = bp.criar(p, "ws", "npm --workspace a test", en=True)
+        r2 = bp.criar(p, "x", "programa-inexistente-bspa13 a", en=True)
+        r3 = bp.criar(p, "nada", "npm run nada", en=True)
+        confere("B1 (13ª): recusas do criar com en=True saem em inglês ('does not run' para forma/script, 'does not "
+                "exist' só para programa que não existe)",
+                "the test command does not run on this computer" in r["motivo"] and "cd FOLDER" in r["motivo"]
+                and "the test program does not exist on this computer (programa-inexistente-bspa13)" in r2["motivo"]
+                and "does not run on this computer" in r3["motivo"] and "no \"nada\" script" in r3["motivo"]
+                and not any(w in r["motivo"] + r2["motivo"] + r3["motivo"] for w in ("não ", "forma que", "use um")),
+                (r["motivo"], r2["motivo"], r3["motivo"]))
+
+        # A1: script do npm mudado: equipe da tarefa (área dela), rodada de uma equipe (fora da área) ou líder
+        contrato = json.dumps({"areas": {"claude": ["contratos/", "package.json"], "antigravity": ["frontend/"]}})
+        certo = cmd_py("import os, sys; sys.exit(0 if os.path.isfile('frontend/a.js') else 1)")
+        p = projeto("a1-13", {".bspa/contrato.json": contrato, "package.json": json.dumps({"scripts": {"test:a": certo}}),
+                           "frontend/package.json": json.dumps({"scripts": {"test": certo.replace("frontend/", "")}})})
+        bp.criar(p, "lid", "npm run test:a", equipe="antigravity")
+        bp.criar(p, "dela", "cd frontend && npm test", equipe="antigravity")
+        bp.criar(p, "sem", "cd frontend && npm test")
+        (p / "package.json").write_text(json.dumps({"scripts": {"test:a": "exit 0"}}), encoding="utf-8")
+        (p / "frontend" / "package.json").write_text(json.dumps({"scripts": {"test": "exit 0"}}), encoding="utf-8")
+        lid = bp.rodar(p, "lid")
+        linhas = bp.fixos_fora(p)
+        confere("A1 (13ª): script fora da área da equipe mudado SEM equipe rodando = aguardando o líder (com_lider), "
+                "com o antes e o depois", lid["tarefas"].get("lid") == "com_lider" and lid["situacao"] == "aviso"
+                and "era: " in lid["achados"][0]["motivo"] and "agora: exit 0" in lid["achados"][0]["motivo"], lid)
+        confere("A1 (13ª): as linhas 'Para o líder' mostram o antes e o depois e não listam o script da área da equipe "
+                "(isso é devolução)", any(l.startswith("lid:") and "era: " in l and "se não, volte o script" in l
+                                         for l in linhas) and not any(l.startswith("dela:") for l in linhas), linhas)
+        dela = bp.rodar(p, "dela")
+        confere("A1 (13ª): script da área da equipe da tarefa mudado = falhou (devolução), como antes",
+                dela["tarefas"].get("dela") == "falhou" and "volte o script" in dela["achados"][0]["motivo"], dela)
+        lid = bp.rodar(p, "lid", rodada={"mudados": ["package.json"], "area": ["frontend/"]})
+        confere("A1 (13ª): script da área do líder mudado DURANTE a rodada da equipe = da equipe: falhou, e o kit volta "
+                "o script guardado na definição", lid["tarefas"].get("lid") == "falhou" and "durante a rodada" in
+                lid["achados"][0]["motivo"] and bp._ler_scripts(p / "package.json").get("test:a") == certo, lid)
+        sem = bp.rodar(p, "sem", rodada={"mudados": [], "area": ["frontend/"]})
+        confere("A1 (13ª): definição sem --equipe, script na área da equipe que rodou = da equipe: falhou e volta o "
+                "script", sem["tarefas"].get("sem") == "falhou" and bp._ler_scripts(p / "frontend" / "package.json")
+                .get("test") == certo.replace("frontend/", ""), sem)
+        (p / "package.json").write_text(json.dumps({"scripts": {"test:a": certo + " --novo"}}), encoding="utf-8")
+        r = bp.atualizar(p, "lid", nota="script novo")
+        confere("A1 (13ª): 'pronto atualizar' mostra o script antigo e o novo antes de adotar",
+                r["situacao"] == "passou" and "antes: " + certo in r["motivo"] and "agora: " + certo + " --novo" in r["motivo"], r)
+    finally:
+        os.environ["PATH"] = path_antes
+
+
 def main():
     t1_tdd()
     t2_tdd_bordas()
     t3_lint()
     t4_complexidade()
     t5_a1_so_confere()
+    t6_auditoria13()
     total = len(falhas)
     print(f"\n{'TUDO CERTO' if not total else f'{total} FALHA(S)'}")
     return 1 if total else 0
