@@ -11,6 +11,7 @@ import json
 import itertools
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -416,25 +417,202 @@ def _hashes(pasta, arquivos, en):
     return saida, ""
 
 
-def _programas_faltando(pasta, cmds):
-    """5.8.0 (M5 da 9ª auditoria): programas dos comandos que não existem neste computador."""
-    falta = []
-    for c in cmds:
-        tok = _primeiro_token(c)
-        if isinstance(c, (list, tuple)):
-            ok = bool(shutil.which(tok)) or os.path.exists(tok) or os.path.exists(os.path.join(str(pasta), tok))
+def _dividir_shell(texto):
+    """Partes de uma linha de shell separadas por &&, ||, ; e |, respeitando aspas (o ';' dentro de
+    python -c "a; b" não separa)."""
+    partes, atual, aspa, i = [], [], "", 0
+    while i < len(texto):
+        ch = texto[i]
+        if aspa:
+            atual.append(ch)
+            if ch == aspa:
+                aspa = ""
+        elif ch in "\"'":
+            aspa = ch
+            atual.append(ch)
+        elif texto.startswith("&&", i) or texto.startswith("||", i):
+            partes.append("".join(atual))
+            atual = []
+            i += 1
+        elif ch in ";|":
+            partes.append("".join(atual))
+            atual = []
         else:
-            ok = _existe_comando(tok, pasta)
-        if not ok and tok not in falta:
-            falta.append(tok)
+            atual.append(ch)
+        i += 1
+    partes.append("".join(atual))
+    return [x.strip() for x in partes if x.strip()]
+
+
+def _tokens(parte):
+    try:
+        toks = shlex.split(parte, posix=(os.name != "nt"))
+    except ValueError:
+        toks = parte.split()
+    toks = [t[1:-1] if len(t) >= 2 and t[0] == t[-1] and t[0] in "\"'" else t for t in toks]
+    while toks and re.match(r"^[A-Za-z_]\w*=", toks[0]):        # VAR=valor comando
+        toks.pop(0)
+    if len(toks) >= 2 and toks[0].lower() == "set" and "=" in toks[1]:
+        return []
+    return toks
+
+
+def _partes_cmd(cmd):
+    """[(tokens, cwd relativo)] de cada parte do comando; acompanha os 'cd' (cd testes && pytest)."""
+    if isinstance(cmd, (list, tuple)):
+        return [([str(x) for x in cmd], ".")]
+    saida, cwd = [], "."
+    for parte in _dividir_shell(str(cmd)):
+        toks = _tokens(parte)
+        if not toks:
+            continue
+        if toks[0].lower() in ("cd", "pushd", "chdir") and len(toks) >= 2:
+            alvo = [t for t in toks[1:] if t.lower() != "/d"]
+            if alvo:
+                cwd = os.path.normpath(os.path.join(cwd, alvo[0]))
+            continue
+        saida.append((toks, cwd))
+    return saida
+
+
+def _nome_prog(tok):
+    n = os.path.basename(str(tok)).lower()
+    for ext in (".exe", ".cmd", ".bat"):
+        if n.endswith(ext):
+            n = n[: -len(ext)]
+    return n
+
+
+def _eh_python(tok):
+    return bool(re.match(r"^(python[\d.]*|py|pythonw)$", _nome_prog(tok)))
+
+
+def _modulo_m(toks):
+    for k, t in enumerate(toks[:-1]):
+        if t == "-m":
+            return toks[k + 1]
+    return ""
+
+
+_MOD_OK = {}
+
+
+def _modulo_existe(exe, modulo, pasta):
+    """O Python do comando acha o módulo (o executor pedido em -m)? Sem dúvida = True (nunca recusa no escuro)."""
+    chave = (exe, modulo)
+    if chave not in _MOD_OK:
+        try:
+            r = subprocess.run([exe, "-c", "import importlib.util, sys; "
+                                "sys.exit(0 if importlib.util.find_spec(sys.argv[1].split('.')[0]) else 3)", modulo],
+                               cwd=str(pasta), stdin=subprocess.DEVNULL, capture_output=True, timeout=30,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            _MOD_OK[chave] = r.returncode != 3
+        except (OSError, subprocess.SubprocessError):
+            _MOD_OK[chave] = True
+    return _MOD_OK[chave]
+
+
+def _bin_local(pasta, cwd, nome):
+    for base in {Path(pasta) / cwd, Path(pasta)}:
+        d = base / "node_modules" / ".bin"
+        for suf in ("", ".cmd", ".exe", ".ps1"):
+            if (d / (nome + suf)).is_file():
+                return True
+    return False
+
+
+def _programas_faltando(pasta, cmds):
+    """5.8.0 (M5 da 9ª e M1 da 10ª auditoria): o que o comando chama e não existe neste computador, em TODAS as partes
+    (&&, ||, ;, |, depois de cd): o programa, o módulo do 'python -m X', o script do 'npm test/run' e o pacote do npx."""
+    falta = []
+
+    def faltou(txt):
+        if txt not in falta:
+            falta.append(txt)
+
+    for c in cmds:
+        for toks, cwd in _partes_cmd(c):
+            prog = toks[0]
+            base = Path(pasta) / cwd
+            if isinstance(c, (list, tuple)):
+                ok = bool(shutil.which(prog)) or os.path.exists(prog) or os.path.exists(os.path.join(str(pasta), prog))
+            else:
+                ok = _existe_comando(prog, base) or _existe_comando(prog, pasta)
+            if not ok:
+                faltou(prog)
+                continue
+            nome = _nome_prog(prog)
+            if _eh_python(prog) and _modulo_m(toks):
+                exe = shutil.which(prog) or prog
+                if not _modulo_existe(exe, _modulo_m(toks), base):
+                    faltou(f"{prog} -m {_modulo_m(toks)}")
+            elif nome == "npm" and len(toks) >= 2:
+                script = toks[1] if toks[1] in ("test", "t", "tst", "start") else \
+                    (toks[2] if toks[1] in ("run", "run-script") and len(toks) >= 3 else "")
+                script = {"t": "test", "tst": "test"}.get(script, script)
+                scripts = {**_scripts_npm(pasta), **_scripts_npm(base)}
+                if script and script not in scripts:
+                    faltou(f'npm {script} (sem o script "{script}" no package.json)')
+                elif script and "no test specified" in str(scripts.get(script) or "").lower():
+                    faltou(f'npm {script} (o package.json ainda tem o "no test specified" do npm init)')
+            elif nome == "npx":
+                pacote = next((t for t in toks[1:] if not t.startswith("-")), "")
+                if pacote and not _bin_local(pasta, cwd, pacote) and not shutil.which(pacote):
+                    faltou(f"npx {pacote}")
     return falta
+
+
+_RE_NAO_RECONHECIDO = re.compile(r"'([^'\r\n]+)' (?:is not recognized as an internal or external command|"
+                                 r"n[ãa]o [ée] reconhecido como um comando interno)", re.I)
+_RE_NOT_FOUND = re.compile(r"(?:^|\n)(?:[^:\n]*: )?(?:line \d+: |\d+: )?([\w./\\-]+): (?:command )?not found", re.I)
+_RE_SEM_MODULO = re.compile(r"No module named '?([\w.]+)'?")
+_RE_SEM_SCRIPT = re.compile(r'Missing script: "?([\w:.-]+)"?', re.I)
+_RE_SEM_MODULO_NODE = re.compile(r"Cannot find module '([^'\r\n]+)'")
+
+
+def _ferramenta_ausente(cmd, texto):
+    """5.8.0 (M1 da 10ª auditoria): pela SAÍDA, a falha foi a ferramenta do teste que falta (não o código da equipe)?
+    Só quando o que falta é o executor que o próprio comando chama: o programa de uma das partes, o módulo do
+    '-m X', o script do npm ou o pacote do npx. ModuleNotFoundError de um módulo do PROJETO é vermelho legítimo.
+    Devolve o nome do que falta ou ''."""
+    texto = str(texto or "")
+    partes = _partes_cmd(cmd)
+    progs = {_nome_prog(t[0]) for t, _ in partes if t}
+    for m in _RE_NAO_RECONHECIDO.finditer(texto):
+        if _nome_prog(m.group(1)) in progs:
+            return m.group(1)
+    for m in _RE_NOT_FOUND.finditer(texto):
+        if _nome_prog(m.group(1)) in progs:
+            return m.group(1)
+    mods = {_modulo_m(t).split(".")[0] for t, _ in partes if _eh_python(t[0]) and _modulo_m(t)}
+    for m in _RE_SEM_MODULO.finditer(texto):
+        if m.group(1).split(".")[0] in mods:
+            return f"python -m {m.group(1)}"
+    if "npm" in progs:
+        m = _RE_SEM_SCRIPT.search(texto)
+        if m:
+            return f'npm {m.group(1)} (sem o script no package.json)'
+        if "no test specified" in texto.lower():           # package.json do 'npm init': teste não configurado
+            return 'npm test (sem teste configurado no package.json: "no test specified")'
+    if "npx" in progs and "could not determine executable to run" in texto.lower():
+        return "npx " + next((x for t, _ in partes if _nome_prog(t[0]) == "npx" for x in t[1:] if not x.startswith("-")), "")
+    for m in _RE_SEM_MODULO_NODE.finditer(texto):
+        alvo = m.group(1).replace("\\", "/").lower()
+        for t, _ in partes:
+            if _nome_prog(t[0]) in ("node", "npx", "jest", "vitest", "mocha"):
+                for x in t[1:]:
+                    x2 = x.replace("\\", "/").lower().lstrip("./")
+                    if x2 and not x.startswith("-") and (alvo.endswith(x2) or x2.endswith(alvo.lstrip("./"))) and \
+                            ("node_modules" in alvo or _nome_prog(t[0]) != "node" or x2.startswith("node_modules")):
+                        return m.group(1)
+    return ""
 
 
 def _recusa_programa(falta, en):
     nomes = ", ".join(falta)
-    return _res("falhou", _t(f"o programa {nomes} não existe neste computador; use um comando que rode aqui, ex. "
+    return _res("falhou", _t(f"o programa do teste não existe neste computador ({nomes}); use um comando que rode aqui, ex. "
                              f"`python -m unittest ...` (nada foi gravado).",
-                             f"the program {nomes} does not exist on this computer; use a command that runs here, e.g. "
+                             f"the test program does not exist on this computer ({nomes}); use a command that runs here, e.g. "
                              f"`python -m unittest ...` (nothing was saved).", en), sem_programa=falta)
 
 
@@ -483,6 +661,10 @@ def _rodar_comandos(pasta, dados, timeout, en):
             motivo = _t(f"passou do tempo limite ({timeout} s) e foi encerrado", f"exceeded the time limit ({timeout} s) and was stopped", en)
         elif problema:
             motivo = _t(f"não rodou: {problema}", f"did not run: {problema}", en)
+        elif codigo != 0 and _ferramenta_ausente(cmd, (out or "") + "\n" + (err or "")):
+            problema = "nao_encontrado"         # a ferramenta do teste falta (pela saída): é com o líder
+            nome = _ferramenta_ausente(cmd, (out or "") + "\n" + (err or ""))
+            motivo = _t(f"ferramenta do teste ausente neste computador: {nome}", f"test tool missing on this computer: {nome}", en)
         elif codigo != 0:
             motivo = _t(f"saiu com código {codigo}", f"exited with code {codigo}", en)
         else:

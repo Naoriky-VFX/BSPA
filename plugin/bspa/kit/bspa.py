@@ -693,8 +693,9 @@ class _VigiaCodigo:
     muda, imprime a diferença (+ verde, - vermelho). Roda no computador, sem gastar cota de nenhuma IA."""
     PULAR = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".next", ".cache",
              # 5.8.0 (M3 da 9ª auditoria): cache/saída de ferramenta de teste e lint não é escrita de equipe
-             ".pytest_cache", ".ruff_cache", ".mypy_cache", ".tox", ".nox", "coverage", ".nyc_output", "htmlcov"}
-    PULAR_ARQ = {".eslintcache", ".coverage"}
+             ".pytest_cache", ".ruff_cache", ".mypy_cache", ".tox", ".nox", "coverage", ".nyc_output", "htmlcov",
+             "test-results", "playwright-report", ".hypothesis", ".vitest", ".jest-cache", ".parcel-cache"}
+    PULAR_ARQ = {".eslintcache", ".coverage", "junit.xml"}   # atalho; o resto vem da janela "kit rodando" (M4 da 10ª)
     TEXTO = {".html", ".htm", ".css", ".scss", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".json", ".md", ".py",
              ".txt", ".yml", ".yaml", ".toml", ".sql", ".sh", ".ps1", ".bat", ".cmd", ".vue", ".svelte", ".xml", ".svg",
              ".java", ".kt", ".go", ".rs", ".php", ".rb", ".cs", ".c", ".h", ".cpp", ".lua", ".ini", ".env.example"}
@@ -1103,6 +1104,7 @@ def _equipe_aqui(args, pasta, criados):
         _linha("erro", "!", "Pasta com arquivos demais: a trava guardou só os primeiros 20000.")
     if (pasta / PASTA_BSPA / "testes-pronto").is_dir():
         _defs_pronto_580(pasta, modo="inicio")      # 5.8.0 (M4): impressão de toda definição antes de a IA rodar
+        _ajuste_lider_580(pasta)                     # 10ª auditoria: arquivo de teste mudado entre rodadas = do líder
     hora_inicio = _hora()
     # O prompt inteiro desta rodada (tarefa + área + avisos) fica guardado, junto com a IA, o modelo e a versão que já
     # vão no registro (19/12, sugestão do OBSIDIAN): quando algo quebra, dá para saber exatamente o que cada equipe recebeu.
@@ -1330,10 +1332,13 @@ def _equipe_aqui(args, pasta, criados):
         outras = {l.get("equipe") for l in _ler_registro(pasta)
                   if l.get("sessao") != sessao and l.get("equipe") not in (None, "claude") and str(l.get("hora", "")) >= hora_inicio}
         ignorar = [contrato["areas"].get(eq) or [] for eq in outras]
+        # 5.8.0 (M4 da 10ª): o kit rodando teste/lint de outra equipe agora? Espera a janela fechar e tira o que ele criou.
+        _esperar_janelas_kit(pasta)
+        arts = _artefatos_kit(pasta, hora_inicio)
         # O líder trabalha ao mesmo tempo na área dele (testes, contratos): mudança ali não é culpa da equipe.
         # Fica anotada à parte, sem acusar ninguém, para o líder conferir.
-        fora = trava.mudados_fora(ignorar + [contrato["areas"].get("claude") or []])
-        do_lider = [f for f in trava.mudados_fora(ignorar) if f not in fora]
+        fora = _sem_artefatos(trava.mudados_fora(ignorar + [contrato["areas"].get("claude") or []]), arts)
+        do_lider = [f for f in _sem_artefatos(trava.mudados_fora(ignorar), arts) if f not in fora]
         if do_lider:
             _linha("cinza", "·", tr("Mudou na área do líder durante a tarefa (o líder pode ter gravado): ",
                                     "Changed in the leader's area during the task (the leader may have written it): ") +
@@ -1378,7 +1383,8 @@ def _equipe_aqui(args, pasta, criados):
         else:
             # 5.8.0: a rodada terminou de verdade: format -> lint da área -> integridade -> teste de pronto.
             # Teste de pronto que falhou = a tarefa NÃO é entregue: volta para a própria equipe (o Opus decide relançar).
-            fim580 = _fim_equipe_580(pasta, args.ia, tid, area, registrar, trava)
+            with _JanelaKit(pasta, f"fim-{args.ia}"):
+                fim580 = _fim_equipe_580(pasta, args.ia, tid, area, registrar, trava)
             if fim580.get("pronto") == "falhou":
                 motivo_fim = tr("teste de pronto falhou", "done test failed")
                 registrar("liberada", tr("liberada (teste de pronto falhou)", "released (done test failed)"), 0,
@@ -1900,8 +1906,12 @@ def return_run(args):
                  f"\"what changes\" --afeta {afeta} (and, if the criterion changed, python bspa.py pronto atualizar). "
                  f"To return it anyway: devolver ... --tipo bug."))
         return 0
+    abaixo = _abaixo_limite(tri) and not forcado
     arq, rodada = _gravar_devolucao(pasta, tid, equipe, args.falhou, teste=args.teste, arquivos=args.arquivo,
-                                    reproduzir=args.reproduzir, origem="lider", triagem=tri)
+                                    reproduzir=args.reproduzir, origem="lider", triagem=tri,
+                                    triagem_abaixo_limite=(_txt_abaixo_limite(tri) if abaixo else None))
+    if abaixo:
+        print(tr("Triagem: ", "Triage: ") + _txt_abaixo_limite(tri) + ".")
     print(tr(f"Tarefa {tid} devolvida para {equipe} (rodada {rodada}). Motivo gravado em {arq.relative_to(pasta).as_posix()}.",
              f"Task {tid} returned to {equipe} (round {rodada}). Reason saved in {arq.relative_to(pasta).as_posix()}."))
     print(tr(f"Reabra a equipe na mesma tarefa: python bspa.py equipe --ia {equipe} --pasta . --tarefa-id {tid} --tarefa @TAREFA.md "
@@ -2457,7 +2467,7 @@ class _Trava:
                 mudados.append(rel)
         for chave, (rel, _, _) in self.marcas.items():
             if chave not in vistos and chave not in self.barrados and not self.incompleta and not self.protegido(rel) and \
-                    not any(_na_area(rel, a) for a in ignorar_areas):
+                    not chave.startswith(PASTA_BSPA + "/") and not any(_na_area(rel, a) for a in ignorar_areas):
                 mudados.append(rel + tr(" (apagado)", " (deleted)"))
         return mudados
 
@@ -2899,6 +2909,129 @@ def _marcas_area(pasta, area, limite=20000):
 
 def _nome_seguro(texto):
     return re.sub(r"[^\w.-]", "_", str(texto or "sem-id"))[:60]
+
+
+# ---- 5.8.0 (M4 da 10ª auditoria): o que o próprio kit roda (teste de pronto, lint, complexidade, garantir, carga) pode
+# criar arquivos (test-results/, .hypothesis/, relatórios, banco de teste). Em vez de uma lista de nomes: foto leve antes
+# e depois de cada comando do kit, com uma marca "kit rodando" que as travas das outras equipes enxergam. O que nasceu
+# na janela e não é código vira artefato do kit (registro 'kit_artefato' + .bspa/kit-artefatos.json) e nunca acusa
+# ninguém. Código (.py, .js...) e arquivo que já existia (fora dados de teste) nunca viram artefato: uma equipe não
+# usa a janela para escrever fora da área sem ser pega.
+JANELA_KIT_MAX = 20 * 60          # marca mais velha que isto é de um kit que caiu: não espera por ela
+EXT_CODIGO_KIT = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".vue", ".svelte", ".go", ".rs", ".java", ".kt",
+                  ".php", ".rb", ".cs", ".c", ".h", ".cpp", ".lua", ".html", ".htm", ".css", ".scss", ".sql", ".sh",
+                  ".ps1", ".bat", ".cmd", ".dart", ".swift", ".ex", ".exs"}
+_SEQ_JANELA = [0]
+
+
+def _pasta_janelas(pasta):
+    return Path(pasta) / PASTA_BSPA / "kit-rodando"
+
+
+def _artefato_aceito(rel, era_novo, c=None):
+    """Código nunca é artefato. Arquivo novo que não é código: artefato. Arquivo que já existia: só se estiver fora
+    de toda área do contrato (relatório/banco de teste na raiz que o teste reescreve)."""
+    ext = os.path.splitext(rel.rsplit("/", 1)[-1].lower())[1]
+    if ext in EXT_CODIGO_KIT:
+        return False
+    if era_novo:
+        return True
+    areas = list(((c or {}).get("areas") or {}).values()) + [[(c or {}).get("contratos") or "contratos/"]]
+    return not any(_na_area(rel, a) for a in areas if a)
+
+
+class _JanelaKit:
+    """with _JanelaKit(pasta, "garantir"): ... — marca "kit rodando" + foto antes/depois (nunca derruba o comando)."""
+
+    def __init__(self, pasta, origem):
+        self.pasta, self.origem, self.antes, self.marca = Path(pasta), origem, None, None
+
+    def __enter__(self):
+        try:
+            if (self.pasta / PASTA_BSPA).is_dir():
+                d = _pasta_janelas(self.pasta)
+                d.mkdir(parents=True, exist_ok=True)
+                _SEQ_JANELA[0] += 1
+                self.marca = d / f"{os.getpid()}-{_SEQ_JANELA[0]}.json"
+                self.marca.write_text(json.dumps({"inicio": time.time(), "hora": _hora(), "origem": self.origem}),
+                                      encoding="utf-8")
+                self.antes = _marcas_area(self.pasta, None)
+        except Exception as exc:
+            _erro580(self.pasta, "janela_kit", exc)
+        return self
+
+    def __exit__(self, *_):
+        try:
+            if self.antes is not None:
+                depois = _marcas_area(self.pasta, None)
+                c = _contrato_ou_none(self.pasta)
+                novos = sorted(rel for rel, m in depois.items() if self.antes.get(rel) != m and
+                               _artefato_aceito(rel, rel not in self.antes, c))
+                if novos:
+                    _registrar(self.pasta, equipe="claude", ia="kit", evento="kit_artefato", origem=self.origem,
+                               arquivos=novos[:500], detalhe=", ".join(novos[:20])[:300])
+                    _gravar_artefatos(self.pasta, novos, self.origem)
+        except Exception as exc:
+            _erro580(self.pasta, "janela_kit", exc)
+        finally:
+            if self.marca is not None:
+                try:
+                    self.marca.unlink()
+                except OSError:
+                    pass
+        return False
+
+
+def _gravar_artefatos(pasta, novos, origem):
+    """Cópia legível da lista (a fonte de verdade é o evento 'kit_artefato' do registro)."""
+    arq = Path(pasta) / PASTA_BSPA / "kit-artefatos.json"
+    try:
+        dados = json.loads(arq.read_text(encoding="utf-8")) if arq.is_file() else {}
+    except (OSError, ValueError):
+        dados = {}
+    lista = [x for x in (dados.get("artefatos") or []) if isinstance(x, dict)]
+    lista += [{"caminho": r, "hora": _hora(), "origem": origem} for r in novos]
+    _gravar_atomico(arq, json.dumps({"artefatos": lista[-2000:]}, ensure_ascii=False, indent=1) + "\n")
+
+
+def _esperar_janelas_kit(pasta, limite=JANELA_KIT_MAX):
+    """Espera fechar a janela "kit rodando" de outro processo (antes de a trava acusar escrita fora da área)."""
+    d = _pasta_janelas(pasta)
+    fim = time.time() + limite
+    while time.time() < fim:
+        abertas = []
+        for m in (d.glob("*.json") if d.is_dir() else []):
+            if m.name.startswith(f"{os.getpid()}-"):
+                continue
+            try:
+                ini = float(json.loads(m.read_text(encoding="utf-8")).get("inicio") or 0)
+            except (OSError, ValueError, AttributeError):
+                ini = m.stat().st_mtime if m.exists() else 0
+            if time.time() - ini < JANELA_KIT_MAX:
+                abertas.append(m)
+        if not abertas:
+            return
+        time.sleep(0.3)
+
+
+def _artefatos_kit(pasta, desde=""):
+    arts = set()
+    for l in _ler_registro(pasta):
+        if l.get("evento") == "kit_artefato" and str(l.get("hora", "")) >= str(desde or ""):
+            arts.update(_rel_norm(x) for x in l.get("arquivos") or [])
+    return arts
+
+
+def _sem_artefatos(lista, arts):
+    """Tira da lista do mudados_fora ("rel", "rel (novo)", "rel (apagado)") o que é artefato do kit."""
+    if not arts:
+        return list(lista)
+    saida = []
+    for item in lista:
+        rel = re.sub(r" \((?:novo|new|apagado|deleted)\)$", "", str(item))
+        if _rel_norm(rel) not in arts:
+            saida.append(item)
+    return saida
 
 
 class _Fotos:
@@ -7680,13 +7813,29 @@ def _defs_pronto_580(pasta, registrar=None, modo="conferir"):
     reg = registrar or (lambda ev, det="", *a, **k: _registrar(pasta, equipe="claude", ia="kit", evento=ev, detalhe=det, **k))
     try:
         bp = _mod580("bspa_pronto")
-        conhecidas = {}
+        conhecidas, em_curso = {}, {}
         for l in _ler_registro(pasta):
-            if l.get("evento") in ("pronto_criado", "pronto_atualizado", "pronto_definicao") and \
+            ev = l.get("evento")
+            t_ev = bp._tid(l.get("tarefa") or ((l.get("definicao") or {}).get("tarefa_id") if isinstance(l.get("definicao"), dict) else "") or "")
+            if ev == "pronto_criando":
+                em_curso[t_ev] = str(l.get("hora") or "")
+            elif ev == "pronto_cancelado":
+                em_curso.pop(t_ev, None)
+                if not (Path(bp._arq_teste(pasta, t_ev))).is_file():
+                    conhecidas.pop(t_ev, None)
+            elif ev in ("pronto_criado", "pronto_atualizado", "pronto_definicao") and \
                     isinstance(l.get("definicao"), dict) and l.get("definicao_hash"):
-                conhecidas[bp._tid(l.get("tarefa") or l["definicao"].get("tarefa_id"))] = (l["definicao"], l["definicao_hash"])
+                conhecidas[t_ev] = (l["definicao"], l["definicao_hash"])
+                if ev != "pronto_definicao" or l.get("origem") in ("criar", "atualizar"):
+                    em_curso.pop(t_ev, None)
+        # M3 (10ª): o líder está criando/atualizando agora (intenção registrada há pouco): não é da equipe, não mexe.
+        import datetime
+        limite = (datetime.datetime.now() - datetime.timedelta(minutes=30)).astimezone().isoformat(timespec="seconds")
+        ocupados = {t for t, h in em_curso.items() if h >= limite}
         problemas, voltou = [], []
         for tid, (dados, h) in conhecidas.items():
+            if tid in ocupados:
+                continue
             arq = bp._arq_teste(pasta, tid)
             atual = None
             try:
@@ -7705,7 +7854,8 @@ def _defs_pronto_580(pasta, registrar=None, modo="conferir"):
             voltou.append(tid)
         pasta_t = pasta / PASTA_BSPA / "testes-pronto"
         novas = sorted(a for a in (pasta_t.glob("*.json") if pasta_t.is_dir() else [])
-                       if not a.name.endswith(".resultado.json") and a.name[:-5] not in conhecidas)
+                       if not a.name.endswith(".resultado.json") and a.name[:-5] not in conhecidas
+                       and a.name[:-5] not in ocupados)
         for a in novas:
             tid = a.name[:-5]
             if modo == "equipe":
@@ -7733,6 +7883,33 @@ def _defs_pronto_580(pasta, registrar=None, modo="conferir"):
     except Exception as exc:
         _erro580(pasta, "pronto_definicao", exc)
         return []
+
+
+def _ajuste_lider_580(pasta):
+    """Começo da rodada, sem nenhuma equipe rodando: arquivo de teste de pronto mudado desde o último registro só pode
+    ser a mão do líder (o Opus corrigindo o teste sem 'pronto atualizar'). O kit aceita como do líder (impressão nova,
+    versão nova, evento pronto_atualizado com origem inicio_rodada) em vez de acusar a próxima equipe e chamar o Fable.
+    Com outra equipe rodando, não aceita nada (a mudança pode ser dela: o fim da rodada dela confere e desfaz)."""
+    try:
+        bp = _mod580("bspa_pronto")
+        ri = bp.integro(pasta, en=EN)
+        if ri.get("situacao") != "falhou":
+            return
+        if any(t.get("estado") == "reservada" for t in _estado_tarefas(_ler_registro(pasta)).values()):
+            return
+        for tid in sorted({str(a.get("tarefa_id")) for a in ri.get("achados") or [] if a.get("problema") == "alterado"}):
+            nota = tr("arquivo de teste mudado pelo líder fora do 'pronto atualizar' (aceito no começo da rodada)",
+                      "test file changed by the leader outside 'pronto atualizar' (accepted at the start of the round)")
+            _registrar(pasta, equipe="claude", ia="kit", evento="pronto_criando", tarefa=tid, acao="atualizar")
+            r = bp.atualizar(pasta, tid, autor="lider", nota=nota, en=EN)
+            if r.get("situacao") == "passou":
+                _registrar(pasta, equipe="claude", ia="kit", evento="pronto_atualizado", tarefa=tid, origem="inicio_rodada",
+                           versao=(r.get("teste") or {}).get("versao"), detalhe=nota, **_guardar_def_pronto(pasta, bp, tid))
+            else:
+                _registrar(pasta, equipe="claude", ia="kit", evento="pronto_cancelado", tarefa=tid,
+                           detalhe=str(r.get("motivo", ""))[:300])
+    except Exception as exc:
+        _erro580(pasta, "ajuste_lider", exc)
 
 
 def _integridade_580(pasta, registrar, trava, bp=None):
@@ -7840,7 +8017,27 @@ def _decisao_triagem(tri, forcado=None):
     return "bug"
 
 
+def _abaixo_limite(tri):
+    """A triagem viu mudança, mas abaixo do limite do kit para desviar (segue como bug)?"""
+    t = tri or {}
+    return t.get("tipo") == "mudanca" and t.get("decidido_por") != "lider" and _decisao_triagem(t) == "bug"
+
+
+def _txt_abaixo_limite(tri):
+    pts = float(((tri or {}).get("pontos") or {}).get("mudanca") or 0)
+    return tr(f"a triagem viu sinais de mudança de produto ({pts:g} pontos; o limite para desviar é {PONTOS_MUDANCA:g}): "
+              f"devolvido como bug. Se for mudança, use `devolver --tipo mudanca` ou `contrato mudar`",
+              f"triage saw product-change signals ({pts:g} points; the limit to divert is {PONTOS_MUDANCA:g}): "
+              f"returned as a bug. If it is a change, use `devolver --tipo mudanca` or `contrato mudar`")
+
+
 def _triagem_txt(tri):
+    if _abaixo_limite(tri):
+        pts = float(((tri or {}).get("pontos") or {}).get("mudanca") or 0)
+        return tr(f"sinais de mudança abaixo do limite ({pts:g} de {PONTOS_MUDANCA:g} pontos): segue como bug",
+                  f"change signals below the limit ({pts:g} of {PONTOS_MUDANCA:g} points): goes on as a bug") + \
+            tr(" · equipe dona: ", " · owner team: ") + str(tri.get("equipe_dona") or tr("sem dona única", "no single owner")) + \
+            (f" · {tri.get('id')}" if tri.get("id") else "")
     nome = {"bug": tr("bug pontual", "point bug"), "mudanca": tr("mudança de produto", "product change"),
             "indeciso": tr("indeciso", "undecided")}.get(tri.get("tipo"), str(tri.get("tipo")))
     txt = f"{nome} ({float(tri.get('confianca') or 0):.0%})"
@@ -7889,6 +8086,15 @@ def _sem_pronto(pasta, c, linhas):
     if faltam:
         _registrar(pasta, equipe="claude", ia="kit", evento="pronto_sem_teste", origem="conferir", detalhe="; ".join(faltam)[:300])
     return faltam
+
+
+def _passos_txt(ev):
+    """'tipo do projeto=passou, ...' na língua de agora, a partir dos passos do evento garantir (B2 da 10ª)."""
+    ps = [x for x in (ev or {}).get("passos") or [] if isinstance(x, dict)]
+    if not ps:
+        return str((ev or {}).get("detalhe") or "")
+    return ", ".join(f"{tr(*ROTULO_GARANTIR.get(x.get('passo'), (x.get('passo'), x.get('passo'))))}={_sit_txt(x.get('situacao'))}"
+                     for x in ps)
 
 
 def _ultimo_garantir(linhas, completo=True):
@@ -7957,7 +8163,7 @@ def _fechamento_entrega(pasta):
     parcial = _ultimo_garantir(linhas_r, completo=False)
     if g:
         print(tr(f"- Garantir (último completo, {_quando(g.get('hora'))}): ", f"- Gate (last full run, {_quando(g.get('hora'))}): ")
-              + f"{_sit_txt(g.get('situacao'))} — {g.get('detalhe', '')} ({PASTA_BSPA}/garantir/relatorio.md)")
+              + f"{_sit_txt(g.get('situacao'))} — {_passos_txt(g)} ({PASTA_BSPA}/garantir/relatorio.md)")
     else:
         print(tr("- Garantir completo ainda não rodou (python bspa.py garantir --pasta .).",
                  "- Full gate has not run yet (python bspa.py garantir --pasta .)."))
@@ -8075,6 +8281,13 @@ def _so_lider(acao):
 
 
 def pronto_run(args):
+    if args.acao in ("criar", "vermelho", "rodar"):
+        with _JanelaKit(_pasta580(args), f"pronto-{args.acao}"):
+            return _pronto_run(args)
+    return _pronto_run(args)
+
+
+def _pronto_run(args):
     """5.8.0: testes de pronto (testes primeiro): criar, vermelho, rodar, conferir, atualizar, listar."""
     pasta = _pasta580(args)
     bp = _mod580("bspa_pronto")
@@ -8086,12 +8299,32 @@ def pronto_run(args):
     if acao == "criar":
         if not _so_lider(acao):
             return 1
+        # M3 (10ª auditoria): a intenção do líder vai para o registro ANTES de o arquivo existir; a impressão vai logo
+        # depois de gravar (antes do vermelho, que pode levar minutos). O fim de rodada de uma equipe reconhece as duas.
+        _registrar(pasta, equipe="claude", ia="kit", evento="pronto_criando", tarefa=str(tid), acao="criar")
         r = bp.criar(pasta, tid, list(args.comando or []), descricao=args.descricao or "", arquivos=list(args.arquivo or []),
                      equipe=(args.equipe or "").strip().lower(), autor="lider", en=EN)
         print(r.get("motivo", ""))
         if r.get("situacao") != "passou":
+            _registrar(pasta, equipe="claude", ia="kit", evento="pronto_cancelado", tarefa=str(tid),
+                       detalhe=str(r.get("motivo", ""))[:300])
             return 1
+        _registrar(pasta, equipe="claude", ia="kit", evento="pronto_definicao", tarefa=str(tid), origem="criar",
+                   detalhe=tr("definição gravada pelo líder", "definition saved by the leader"), **_guardar_def_pronto(pasta, bp, tid))
         v = bp.vermelho(pasta, tid, en=EN)
+        if v.get("estado") == "indefinido":
+            # M1 (10ª): o vermelho falhou porque a ferramenta do teste falta aqui: teste impossível, não nasce.
+            falta = "; ".join(str(a.get("motivo") or "") for a in v.get("achados") or [])
+            try:
+                bp._arq_teste(pasta, bp._tid(tid)).unlink()
+            except OSError:
+                pass
+            _registrar(pasta, equipe="claude", ia="kit", evento="pronto_cancelado", tarefa=str(tid), detalhe=falta[:300])
+            print(tr(f"Recusado: o programa do teste não existe neste computador ({falta}); use um comando que rode aqui, "
+                     f"ex. `python -m unittest ...` (nada foi gravado).",
+                     f"Refused: the test program does not exist on this computer ({falta}); use a command that runs here, "
+                     f"e.g. `python -m unittest ...` (nothing was saved)."))
+            return 1
         print(v.get("motivo", ""))
         _registrar(pasta, equipe="claude", ia="kit", evento="pronto_criado", tarefa=str(tid),
                    equipe_alvo=(args.equipe or "").strip().lower() or None, comandos=list(args.comando or []),
@@ -8129,11 +8362,14 @@ def pronto_run(args):
     if acao == "atualizar":
         if not _so_lider(acao):
             return 1
+        _registrar(pasta, equipe="claude", ia="kit", evento="pronto_criando", tarefa=str(tid), acao="atualizar")
         r = bp.atualizar(pasta, tid, comando=list(args.comando) if args.comando else None,
                          descricao=args.descricao, arquivos=list(args.arquivo) if args.arquivo else None,
                          equipe=args.equipe, autor="lider", nota=args.nota or "", en=EN)
         print(r.get("motivo", ""))
         if r.get("situacao") != "passou":
+            _registrar(pasta, equipe="claude", ia="kit", evento="pronto_cancelado", tarefa=str(tid),
+                       detalhe=str(r.get("motivo", ""))[:300])
             return 1
         _registrar(pasta, equipe="claude", ia="kit", evento="pronto_atualizado", tarefa=str(tid),
                    versao=(r.get("teste") or {}).get("versao"), detalhe=args.nota or "", **_guardar_def_pronto(pasta, bp, tid))
@@ -8151,6 +8387,11 @@ def pronto_run(args):
 
 
 def lint_run(args):
+    with _JanelaKit(_pasta580(args), "lint"):
+        return _lint_run(args)
+
+
+def _lint_run(args):
     """5.8.0: format -> lint por script, no projeto inteiro ou só na área de uma equipe (do contrato)."""
     pasta = _pasta580(args)
     bp = _mod580("bspa_pronto")
@@ -8209,6 +8450,11 @@ def _resumo_achado(a):
 
 
 def garantir_run(args):
+    with _JanelaKit(_pasta580(args), "garantir"):
+        return _garantir_run(args)
+
+
+def _garantir_run(args):
     """5.8.0: o portão antes da revisão do Opus, nesta ordem: tipo (2ª leitura) -> lint geral -> testes de pronto ->
     complexidade -> dependências -> segurança -> carga (só os ligados pelo tipo). Falha de UMA equipe dona volta para ela."""
     pasta = _pasta580(args)
@@ -8286,6 +8532,18 @@ def garantir_run(args):
     linhas = _ler_registro(pasta)
     devolver, para_lider, triagens = {}, [], []
     for passo, r in resultados:
+        if passo == "pronto":
+            sem_f = sorted({str(a.get("tarefa_id")) for a in r.get("achados") or []
+                            if isinstance(a, dict) and a.get("sem_ferramenta")})
+            if sem_f:
+                # M2 (10ª): ferramenta do teste ausente é do líder (a equipe não conserta), mesmo com outro teste falhando.
+                para_lider.append(tr(f"testes de pronto: o programa do teste não existe neste computador (tarefa(s) "
+                                     f"{', '.join(sem_f)}); o líder troca com pronto atualizar por um comando que rode aqui",
+                                     f"done tests: the test program does not exist on this computer (task(s) "
+                                     f"{', '.join(sem_f)}); the leader changes it with pronto atualizar to a command that runs here"))
+                r = dict(r, achados=[a for a in r.get("achados") or [] if not (isinstance(a, dict) and a.get("sem_ferramenta"))])
+                if not [a for a in r["achados"] if isinstance(a, dict) and not a.get("nota")]:
+                    continue
         if r.get("situacao") != "falhou" or passo == "tipo":
             continue
         for eq, tid, arqs, achs in _grupos_falha(pasta, passo, r, c):
@@ -8425,7 +8683,14 @@ def triagem_run(args):
         if not r:
             print(tr("Triagem não concluída (registrada).", "Triage not finished (logged)."))
             return 0
-        print(bo.resumo(r, en=EN))
+        txt = bo.resumo(r, en=EN)
+        if _abaixo_limite(r):
+            linhas = txt.split("\n")
+            linhas[0] = tr(f"Triagem {r.get('id', '')}: ", f"Triage {r.get('id', '')}: ") + _triagem_txt(r) + "."
+            txt = "\n".join(l for l in linhas if "contrato mudar" not in l and "contract" not in l.lower()) + "\n" + \
+                tr("Pelo kit: ", "By the kit: ") + _txt_abaixo_limite(r).replace(tr("devolvido como bug", "returned as a bug"),
+                                                                                 tr("segue como bug", "goes on as a bug")) + "."
+        print(txt)
         if r.get("tipo") == "indeciso" and r.get("id"):
             print(tr(f"O script não decidiu; vale o padrão seguro ({r.get('padrao_seguro')}). O líder pode decidir com: "
                      f"python bspa.py triagem decidir --pasta . --id {r['id']} --tipo bug|mudanca",
