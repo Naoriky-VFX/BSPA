@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/bspa-hero.en.png" alt="BSPA Methodology: Claude Code with Opus leads the Claude, Codex, Antigravity and OpenCode teams, each with its own helpers, and runs the final review" width="100%" />
+  <img src="assets/bspa-hero.en.png" alt="BSPA Methodology workflow: the five phases — Plan, Build, Assure, Monitor and Operate — and the automatic feedback loop back to the project memory" width="100%" />
 </p>
 
 <h1 align="center">BSPA Methodology</h1>
