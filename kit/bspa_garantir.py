@@ -7,6 +7,7 @@ from pathlib import Path
 import fnmatch
 import functools
 import json
+import itertools
 import math
 import os
 import re
@@ -91,14 +92,41 @@ def _rel(pasta, p):
         return Path(p).name
 
 
+_SEQ_TMP = itertools.count(1)
+
+
+def _trocar_atomico(arq, escrever):
+    """5.8.0 (B2 da 9ª auditoria): grava numa cópia de nome único (PID + contador, como o kit), vai ao disco e troca;
+    repete no Windows se outro processo segura o arquivo; se der errado, a cópia não fica para trás."""
+    arq = Path(arq)
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    tmp = arq.with_name(f"{arq.name}.{os.getpid()}.{next(_SEQ_TMP)}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            escrever(f)
+            f.flush()
+            os.fsync(f.fileno())
+        for n in range(20):
+            try:
+                os.replace(tmp, arq)
+                return
+            except PermissionError:
+                time.sleep(0.05 * (n + 1))
+        os.replace(tmp, arq)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
 def _gravar(pasta, nome, texto):
     """5.8.0: grava o relatório em .bspa/garantir/ (atômico, UTF-8) e devolve o caminho relativo."""
     d = Path(pasta) / ".bspa" / "garantir"
     d.mkdir(parents=True, exist_ok=True)
     alvo = d / nome
-    tmp = alvo.with_name(alvo.name + ".tmp")
-    tmp.write_text(texto, encoding="utf-8")
-    os.replace(tmp, alvo)
+    _trocar_atomico(alvo, lambda f: f.write(texto.replace("\r\n", "\n").replace("\n", os.linesep)))
     return f".bspa/garantir/{nome}"
 
 
@@ -1134,25 +1162,42 @@ def _disparar(base, caminhos, segundos, simultaneos):
 
 
 @_seguro
-def carga(pasta, url=None, comando=None, segundos=5, simultaneos=10, espera_subir=20, limites=None, en=False, caminhos=None):
-    """5.8.0 (item 8): teste de carga leve, só em endereço local; sobe e derruba o app se vier 'comando'."""
+def carga(pasta, url=None, comando=None, segundos=5, simultaneos=10, espera_subir=20, limites=None, en=False, caminhos=None,
+          descobrir=False):
+    """5.8.0 (item 8): teste de carga leve, só em endereço local; sobe e derruba o app só se vier 'comando'.
+    M6 da 9ª auditoria: o kit NUNCA sobe o app por conta própria (num projeto com bot, subir liga o bot de verdade).
+    Sem 'url' nem 'comando', a descoberta vira só sugestão no texto; descobrir=True (chamada explícita) usa o que achar."""
     pasta = Path(pasta)
     if not pasta.is_dir():
         return _res("pulado", _t("a pasta do projeto não existe", "the project folder does not exist", en))
     lim = dict(LIMITES_PADRAO)
     lim.update(limites or {})
-    nao_sei = _t("não sei como subir o app sozinho; o líder informa em `carga` no contrato",
-                 "I don't know how to start the app on my own; the lead fills `carga` in the contract", en)
+    a_medir = _t("a medir quando o app rodar: informe `carga.url` ou `carga.comando` no contrato para medir",
+                 "to measure once the app runs: set `carga.url` or `carga.comando` in the contract to measure", en)
     origem = "informado"
     if not url:
         desc = _descobrir(pasta)
         if not desc:
-            return _res("pulado", nao_sei)
+            if comando:
+                return _res("pulado", _t("veio `carga.comando`, mas não achei o endereço do app; informe também `carga.url` "
+                                         "(endereço local) no contrato para medir",
+                                         "`carga.comando` was given, but I could not find the app address; also set `carga.url` "
+                                         "(local address) in the contract to measure", en))
+            return _res("pulado", a_medir)
         if comando:
             url = desc[0]
-        else:
+        elif descobrir:
             url, comando = desc
             origem = "descoberto"
+        else:
+            cmd_txt = " ".join(Path(c).name if i == 0 else str(c) for i, c in enumerate(desc[1]))
+            if Path(desc[1][0]).name.lower().startswith("python"):
+                cmd_txt = "python " + " ".join(str(c) for c in desc[1][1:])
+            return _res("pulado", _t(f"a medir quando o app rodar: parece que sobe com `{cmd_txt}` em {desc[0]}; para medir, "
+                                     f"o líder põe em `carga.comando` (ou `carga.url` com o app já de pé) no contrato",
+                                     f"to measure once the app runs: it seems to start with `{cmd_txt}` at {desc[0]}; to measure, "
+                                     f"the lead sets `carga.comando` (or `carga.url` with the app already up) in the contract", en),
+                        sugestao={"url": desc[0], "comando": cmd_txt})
     try:
         u = urllib.parse.urlparse(str(url))
         host, porta = u.hostname, u.port or (443 if u.scheme == "https" else 80)

@@ -10,6 +10,7 @@ import datetime
 import fnmatch
 import hashlib
 import json
+import itertools
 import os
 import re
 import shutil
@@ -60,22 +61,38 @@ def _bspa(pasta, *partes):
     return Path(pasta).joinpath(PASTA_BSPA, *partes)
 
 
-def _gravar(arq, texto):
-    """Grava numa cópia e troca no fim (os.replace): arquivo nunca fica pela metade."""
+_SEQ_TMP = itertools.count(1)
+
+
+def _trocar_atomico(arq, escrever):
+    """5.8.0 (B2 da 9ª auditoria): grava numa cópia de nome único (PID + contador, como o kit), vai ao disco e troca;
+    repete no Windows se outro processo segura o arquivo; se der errado, a cópia não fica para trás."""
     arq = Path(arq)
     arq.parent.mkdir(parents=True, exist_ok=True)
-    tmp = arq.with_name(f"{arq.name}.{os.getpid()}.tmp")
-    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        f.write(texto)
-        f.flush()
-        os.fsync(f.fileno())
-    for _ in range(20):
-        try:
-            os.replace(tmp, arq)
-            return
-        except PermissionError:
-            time.sleep(0.05)
-    os.replace(tmp, arq)
+    tmp = arq.with_name(f"{arq.name}.{os.getpid()}.{next(_SEQ_TMP)}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            escrever(f)
+            f.flush()
+            os.fsync(f.fileno())
+        for n in range(20):
+            try:
+                os.replace(tmp, arq)
+                return
+            except PermissionError:
+                time.sleep(0.05 * (n + 1))
+        os.replace(tmp, arq)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def _gravar(arq, texto):
+    """Grava numa cópia e troca no fim (os.replace): arquivo nunca fica pela metade."""
+    _trocar_atomico(arq, lambda f: f.write(texto.replace("\r\n", "\n")))
 
 
 def _gravar_json(arq, dados):

@@ -346,7 +346,19 @@ def t4_carga():
     vazio = projeto("carga2", {})
     r = g.carga(vazio)
     confere("sem url nem comando e sem como descobrir = pulado com o motivo do contrato",
-            r["situacao"] == "pulado" and "o líder informa em `carga` no contrato" in r["motivo"], r)
+            r["situacao"] == "pulado" and "informe `carga.url` ou `carga.comando` no contrato" in r["motivo"], r)
+    # M6 (9ª auditoria): app que o kit saberia subir; sem carga.url/comando ele NUNCA sobe sozinho, só sugere
+    pd = porta_livre()
+    marca = TMP / "subiu-m6.txt"
+    descob = projeto("carga-m6", {"app.py": "import pathlib\nclass A:\n    def run(self, port=0):\n        pass\n"
+                                            f"if __name__ == '__main__':\n    pathlib.Path(r'{marca}').write_text('x')\n"
+                                            f"    A().run(port={pd})\n"})
+    r = g.carga(descob, segundos=0.5)
+    confere("M6: sem carga.url/comando o kit não sobe o app (só sugere o comando)",
+            r["situacao"] == "pulado" and not marca.exists() and "python app.py" in r["motivo"]
+            and "carga.comando" in r["motivo"] and (r.get("sugestao") or {}).get("url", "").endswith(f":{pd}/"), r)
+    r = g.carga(descob, segundos=0.3, espera_subir=3, descobrir=True)
+    confere("M6: descobrir=True (chamada explícita) usa o comando achado", marca.exists(), r)
     so_log = {k for k in foto(p)} == {k for k in antes}
     confere("carga: nada escrito fora de .bspa/", so_log and foto(p) == antes)
 

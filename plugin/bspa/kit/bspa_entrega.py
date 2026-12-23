@@ -5,6 +5,7 @@ sem IA, sem rede. Funções públicas nunca levantam exceção: devolvem {"situa
 import datetime
 import hashlib
 import json
+import itertools
 import os
 import re
 import shlex
@@ -65,20 +66,38 @@ def _json(arq):
         return None
 
 
-def _gravar(arq, texto):
-    """Gravação atômica em UTF-8 (.tmp + os.replace), sem trocar as quebras de linha."""
+_SEQ_TMP = itertools.count(1)
+
+
+def _trocar_atomico(arq, escrever):
+    """5.8.0 (B2 da 9ª auditoria): grava numa cópia de nome único (PID + contador, como o kit), vai ao disco e troca;
+    repete no Windows se outro processo segura o arquivo; se der errado, a cópia não fica para trás."""
     arq = Path(arq)
     arq.parent.mkdir(parents=True, exist_ok=True)
-    tmp = arq.with_name(arq.name + ".tmp")
-    with open(tmp, "w", encoding="utf-8", newline="") as f:
-        f.write(texto)
-    for n in range(10):
-        try:
-            os.replace(tmp, arq)
-            return
-        except PermissionError:      # Windows: antivírus segurando o arquivo
-            time.sleep(0.05 * (n + 1))
-    os.replace(tmp, arq)
+    tmp = arq.with_name(f"{arq.name}.{os.getpid()}.{next(_SEQ_TMP)}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            escrever(f)
+            f.flush()
+            os.fsync(f.fileno())
+        for n in range(20):
+            try:
+                os.replace(tmp, arq)
+                return
+            except PermissionError:
+                time.sleep(0.05 * (n + 1))
+        os.replace(tmp, arq)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def _gravar(arq, texto):
+    """Gravação atômica em UTF-8 (.tmp + os.replace), sem trocar as quebras de linha."""
+    _trocar_atomico(arq, lambda f: f.write(texto))
 
 
 def _nl(texto):

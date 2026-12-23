@@ -18,6 +18,7 @@ from pathlib import Path
 import argparse
 import codecs
 import io
+import json
 import os
 import re
 import shutil
@@ -690,7 +691,10 @@ def _titulo(texto):
 class _VigiaCodigo:
     """Mostra na janela o código que a IA escreveu: guarda uma cópia de cada arquivo de texto da pasta e, quando um
     muda, imprime a diferença (+ verde, - vermelho). Roda no computador, sem gastar cota de nenhuma IA."""
-    PULAR = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".next", ".cache"}
+    PULAR = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".next", ".cache",
+             # 5.8.0 (M3 da 9ª auditoria): cache/saída de ferramenta de teste e lint não é escrita de equipe
+             ".pytest_cache", ".ruff_cache", ".mypy_cache", ".tox", ".nox", "coverage", ".nyc_output", "htmlcov"}
+    PULAR_ARQ = {".eslintcache", ".coverage"}
     TEXTO = {".html", ".htm", ".css", ".scss", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".json", ".md", ".py",
              ".txt", ".yml", ".yaml", ".toml", ".sql", ".sh", ".ps1", ".bat", ".cmd", ".vue", ".svelte", ".xml", ".svg",
              ".java", ".kt", ".go", ".rs", ".php", ".rb", ".cs", ".c", ".h", ".cpp", ".lua", ".ini", ".env.example"}
@@ -1097,6 +1101,8 @@ def _equipe_aqui(args, pasta, criados):
     trava = _Trava(pasta, args.ia, contrato, area=area, extras=extras) if contrato is not None and area is not None else None
     if trava and trava.incompleta:
         _linha("erro", "!", "Pasta com arquivos demais: a trava guardou só os primeiros 20000.")
+    if (pasta / PASTA_BSPA / "testes-pronto").is_dir():
+        _defs_pronto_580(pasta, modo="inicio")      # 5.8.0 (M4): impressão de toda definição antes de a IA rodar
     hora_inicio = _hora()
     # O prompt inteiro desta rodada (tarefa + área + avisos) fica guardado, junto com a IA, o modelo e a versão que já
     # vão no registro (19/12, sugestão do OBSIDIAN): quando algo quebra, dá para saber exatamente o que cada equipe recebeu.
@@ -1741,7 +1747,7 @@ def _estado_tarefas(linhas, silencio_seg=None):
             det = str(l.get("detalhe", ""))
             t.update(estado="livre", equipe=l.get("equipe", t["equipe"]), hora=l.get("hora", ""),
                      detalhe=det if det.startswith(prefixo) else prefixo + det)
-        elif ev in ("pronto_passou", "pronto_falhou", "pronto_sem_teste"):
+        elif ev in ("pronto_passou", "pronto_falhou", "pronto_sem_teste", "pronto_sem_ferramenta"):
             t["pronto"] = ev[len("pronto_"):]       # 5.8.0: último resultado do teste de pronto desta tarefa
     boot = _hora_boot()
     for t in tarefas.values():
@@ -2333,6 +2339,8 @@ class _Trava:
         for raiz, pastas, nomes in os.walk(self.pasta):
             pastas[:] = [d for d in pastas if d not in _VigiaCodigo.PULAR]
             for nome in nomes:
+                if nome in _VigiaCodigo.PULAR_ARQ or nome.startswith(".coverage."):
+                    continue
                 n += 1
                 if n > self.MAX_ARQUIVOS:
                     self.incompleta = True
@@ -2872,6 +2880,8 @@ def _marcas_area(pasta, area, limite=20000):
     for raiz, pastas, nomes in os.walk(pasta):
         pastas[:] = [d for d in pastas if d not in _VigiaCodigo.PULAR and d != PASTA_BSPA]
         for nome in nomes:
+            if nome in _VigiaCodigo.PULAR_ARQ or nome.startswith(".coverage."):
+                continue
             n += 1
             if n > limite:
                 return marcas
@@ -4536,9 +4546,11 @@ def _fable_checar(pasta):
     linhas = _ler_registro(pasta)
     corte = max((i for i, l in enumerate(linhas) if l.get("evento") in ("fable_devolveu", "fable_entrou")), default=-1)
     novas = linhas[corte + 1:]
-    devolvidas = {}
+    devolvidas, ultima_dev, rodada_nova = {}, {}, set()
     for l in novas:
         ev = l.get("evento")
+        if ev == "reservou" and l.get("tarefa_id"):
+            rodada_nova.add(str(l.get("tarefa_id")))
         if ev in ("desfeito_fora", "fora_da_area"):
             return "arquivo_outra_area", tr(f"{l.get('equipe')} mexeu em arquivo de outra área: {l.get('detalhe') or l.get('arquivo') or ''}",
                                             f"{l.get('equipe')} touched a file of another area: {l.get('detalhe') or l.get('arquivo') or ''}").strip()
@@ -4555,6 +4567,15 @@ def _fable_checar(pasta):
             return "teste_quebrou", str(l.get("detalhe") or tr("teste que passava quebrou", "a passing test broke"))
         if ev == "devolvida" and l.get("tarefa_id"):
             tid = str(l.get("tarefa_id"))
+            ant = ultima_dev.get(tid)
+            ultima_dev[tid] = str(l.get("origem") or "lider")
+            # M1 (9ª auditoria): "falhou de novo" = a equipe teve rodada nova entre as duas devoluções. Sem rodada
+            # nova, só conta o líder devolvendo de novo depois de outra devolução do líder (5.7.7); devolução do kit
+            # (fim da equipe ou garantir rodado de novo) sem rodada nova não conta.
+            conta = ant is None or tid in rodada_nova or (ant != "kit" and ultima_dev[tid] != "kit")
+            rodada_nova.discard(tid)
+            if not conta:
+                continue
             devolvidas[tid] = devolvidas.get(tid, 0) + 1
             if devolvidas[tid] >= 2:
                 return "tarefa_repetida", tr(f"a tarefa {tid} falhou de novo (devolvida {devolvidas[tid]} vezes)",
@@ -7626,9 +7647,98 @@ def _texto_falha_pronto(rp):
     return mascarar(" ".join(texto.split()))[0][:600]
 
 
+_CAMPOS_DEF_PRONTO = ("tarefa_id", "equipe", "descricao", "comandos", "arquivos", "versao")
+
+
+def _impressao_pronto(dados):
+    """Impressão (sha256) do que DEFINE o teste de pronto (comando incluído); estado do vermelho e datas ficam de fora."""
+    import hashlib
+    base = {k: (dados or {}).get(k) for k in _CAMPOS_DEF_PRONTO}
+    return hashlib.sha256(json.dumps(base, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def _guardar_def_pronto(pasta, bp, tid):
+    """Campos para o evento pronto_criado/pronto_atualizado: a definição inteira e a impressão (o registro só
+    acrescenta: é a fonte de verdade da definição; o .resultado.json não é fonte de verdade para nada)."""
+    try:
+        arq = bp._arq_teste(pasta, bp._tid(tid))
+        dados = json.loads(arq.read_text(encoding="utf-8-sig"))
+        return {"definicao": dados, "definicao_hash": _impressao_pronto(dados)}
+    except Exception as exc:
+        _erro580(pasta, "pronto_definicao", exc)
+        return {}
+
+
+def _defs_pronto_580(pasta, registrar=None, modo="conferir"):
+    """5.8.0 (M4 da 9ª auditoria): a DEFINIÇÃO do teste (.bspa/testes-pronto/<id>.json, comando incluído) é protegida
+    de verdade. A impressão de cada uma fica no registro (pronto_criado/pronto_atualizado/pronto_definicao). Alterada
+    ou apagada sem 'pronto atualizar' do líder = volta a definição do registro e 'pronto_violado' (erro grave); o teste
+    roda com a ORIGINAL. Definição nova sem registro: modo 'inicio'/'conferir' (líder, kit antigo) = guarda a impressão;
+    modo 'equipe' (fim da rodada de uma equipe) = criada pela equipe: tirada de uso (.recusado) e 'pronto_violado'.
+    Devolve a lista de problemas (texto)."""
+    pasta = Path(pasta)
+    reg = registrar or (lambda ev, det="", *a, **k: _registrar(pasta, equipe="claude", ia="kit", evento=ev, detalhe=det, **k))
+    try:
+        bp = _mod580("bspa_pronto")
+        conhecidas = {}
+        for l in _ler_registro(pasta):
+            if l.get("evento") in ("pronto_criado", "pronto_atualizado", "pronto_definicao") and \
+                    isinstance(l.get("definicao"), dict) and l.get("definicao_hash"):
+                conhecidas[bp._tid(l.get("tarefa") or l["definicao"].get("tarefa_id"))] = (l["definicao"], l["definicao_hash"])
+        problemas, voltou = [], []
+        for tid, (dados, h) in conhecidas.items():
+            arq = bp._arq_teste(pasta, tid)
+            atual = None
+            try:
+                atual = json.loads(arq.read_text(encoding="utf-8-sig")) if arq.is_file() else None
+            except (OSError, ValueError):
+                atual = {}
+            if atual is not None and isinstance(atual, dict) and _impressao_pronto(atual) == h:
+                continue
+            problema = "apagada" if atual is None else "alterada"
+            novo = dict(dados)
+            for k in ("estado_inicial", "vermelho_em"):        # estado do vermelho: não define o teste
+                if isinstance(atual, dict) and k in atual:
+                    novo[k] = atual[k]
+            bp._gravar_json(arq, novo)
+            problemas.append(f"{PASTA_BSPA}/testes-pronto/{tid}.json ({tr('definição ' + problema, 'definition ' + {'apagada': 'deleted', 'alterada': 'changed'}[problema])})")
+            voltou.append(tid)
+        pasta_t = pasta / PASTA_BSPA / "testes-pronto"
+        novas = sorted(a for a in (pasta_t.glob("*.json") if pasta_t.is_dir() else [])
+                       if not a.name.endswith(".resultado.json") and a.name[:-5] not in conhecidas)
+        for a in novas:
+            tid = a.name[:-5]
+            if modo == "equipe":
+                destino = a.with_name(a.name + f".recusado-{time.strftime('%Y%m%d%H%M%S')}")
+                try:
+                    os.replace(a, destino)
+                except OSError:
+                    continue
+                problemas.append(f"{PASTA_BSPA}/testes-pronto/{a.name} ({tr('definição criada fora do líder: tirada de uso', 'definition created outside the leader: taken out of use')})")
+                continue
+            try:
+                dados = json.loads(a.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(dados, dict):
+                reg("pronto_definicao", tr(f"impressão da definição do teste {tid} guardada", f"done test {tid} definition fingerprint saved"),
+                    tarefa=tid, definicao=dados, definicao_hash=_impressao_pronto(dados), origem=modo)
+        if problemas:
+            det = ", ".join(problemas)
+            reg("pronto_violado", det[:300], restaurado=", ".join(voltou)[:300] or None, alvo="definicao")
+            _linha("erro", "!", tr("Definição do teste de pronto mexida fora do líder (contrato violado): ",
+                                   "Done test definition changed outside the leader (contract broken): ") + det
+                   + (tr(" · volta a original: ", " · original back: ") + ", ".join(voltou) if voltou else ""))
+        return problemas
+    except Exception as exc:
+        _erro580(pasta, "pronto_definicao", exc)
+        return []
+
+
 def _integridade_580(pasta, registrar, trava, bp=None):
     """5.8.0: no fim de toda rodada (terminada ou não), confere o hash dos testes de pronto. Mexido pela equipe sem
     passar pela trava: o kit volta a cópia do início (se tiver) e registra 'pronto_violado' (erro grave do Fable)."""
+    _defs_pronto_580(pasta, registrar, modo="equipe")
     if not (Path(pasta) / PASTA_BSPA / "testes-pronto").is_dir():
         return
     try:
@@ -7684,6 +7794,12 @@ def _fim_equipe_580(pasta, ia, tid, area, registrar, trava):
             registrar("pronto_falhou", saida["falhou"][:300], relatorio=rp.get("relatorio") or None)
             _linha("erro", "✖", saida["falhou"][:300] + tr(" · a tarefa volta para a equipe (não conta como entregue).",
                                                           " · the task goes back to the team (not counted as delivered)."))
+        elif (rp.get("tarefas") or {}).get(bp._tid(tid)) == "sem_ferramenta":
+            # M5: o programa do teste não existe aqui. A equipe não pode consertar: não devolve e não chama o Fable.
+            saida["pronto"] = "sem_ferramenta"
+            registrar("pronto_sem_ferramenta", rp.get("motivo", "")[:300])
+            _linha("cinza", "·", tr("Teste de pronto não rodou (para o líder): ", "Done test did not run (for the leader): ")
+                   + rp.get("motivo", ""))
         else:
             saida["pronto"] = "sem_teste"
             registrar("pronto_sem_teste", rp.get("motivo", ""))
@@ -7746,7 +7862,9 @@ def _prontos_registrados(pasta):
 
 def _pronto_txt(estado, registrado):
     if estado:
-        nomes = {"passou": tr("passou", "passed"), "falhou": tr("falhou", "failed"), "sem_teste": tr("sem teste", "no test")}
+        nomes = {"passou": tr("passou", "passed"), "falhou": tr("falhou", "failed"), "sem_teste": tr("sem teste", "no test"),
+                 "sem_ferramenta": tr("o programa do teste não existe neste computador (com o líder: pronto atualizar)",
+                                      "the test program does not exist on this computer (for the leader: pronto atualizar)")}
         return tr(" | teste de pronto: ", " | done test: ") + nomes.get(estado, estado)
     if registrado:
         return tr(" | teste de pronto: gravado, ainda não rodou", " | done test: saved, not run yet")
@@ -7773,8 +7891,37 @@ def _sem_pronto(pasta, c, linhas):
     return faltam
 
 
-def _ultimo_garantir(linhas):
-    return next((l for l in reversed(linhas) if l.get("evento") == "garantir"), None)
+def _ultimo_garantir(linhas, completo=True):
+    """Último evento garantir; completo=True ignora os parciais (--so) (M2 da 9ª auditoria)."""
+    return next((l for l in reversed(linhas) if l.get("evento") == "garantir" and not (completo and l.get("so"))), None)
+
+
+def _aguardando_equipe(linhas, tid):
+    """A última devolução da tarefa ainda espera a equipe (nenhuma rodada nova, 'reservou', depois dela)?"""
+    if not tid:
+        return False
+    aguardando = False
+    for l in linhas:
+        if str(l.get("tarefa_id") or "") != str(tid):
+            continue
+        if l.get("evento") == "devolvida":
+            aguardando = True
+        elif l.get("evento") in ("reservou", "feita"):
+            aguardando = False
+    return aguardando
+
+
+def _anotar_devolucao(pasta, tid, texto):
+    """Acrescenta o achado novo à devolução que ainda espera a equipe (sem evento 'devolvida' novo)."""
+    try:
+        arq = _arquivo_devolucao(pasta, tid)
+        texto = " ".join(str(texto).split())
+        if not arq.exists() or texto in arq.read_text(encoding="utf-8", errors="replace"):
+            return
+        with open(arq, "a", encoding="utf-8") as f:
+            f.write(f"- **{tr('Também no garantir', 'Also in the gate')} ({_hora()}):** {texto}\n")
+    except Exception as exc:
+        _erro580(pasta, "anotar_devolucao", exc)
 
 
 def _ci_ligado(pasta, tipo=None, origem="ci"):
@@ -7805,13 +7952,20 @@ def _fechamento_entrega(pasta):
         print(tr("- Docs com texto a escrever: tarefa para o subagent de docs (equipe já aberta ou modelo barato): ",
                  "- Docs needing text: task for the docs subagent (a team already open or a cheap model): ")
               + f"{PASTA_BSPA}/docs-pendentes.md")
-    g = _ultimo_garantir(_ler_registro(pasta))
+    linhas_r = _ler_registro(pasta)
+    g = _ultimo_garantir(linhas_r)
+    parcial = _ultimo_garantir(linhas_r, completo=False)
     if g:
-        print(tr(f"- Garantir (último, {_quando(g.get('hora'))}): ", f"- Gate (last, {_quando(g.get('hora'))}): ")
+        print(tr(f"- Garantir (último completo, {_quando(g.get('hora'))}): ", f"- Gate (last full run, {_quando(g.get('hora'))}): ")
               + f"{_sit_txt(g.get('situacao'))} — {g.get('detalhe', '')} ({PASTA_BSPA}/garantir/relatorio.md)")
     else:
-        print(tr("- Garantir: ainda não rodou (python bspa.py garantir --pasta .).",
-                 "- Gate: has not run yet (python bspa.py garantir --pasta .)."))
+        print(tr("- Garantir completo ainda não rodou (python bspa.py garantir --pasta .).",
+                 "- Full gate has not run yet (python bspa.py garantir --pasta .)."))
+    if parcial is not None and parcial is not g:
+        print(tr(f"  Depois houve um garantir parcial (--so {parcial.get('so')}, {_quando(parcial.get('hora'))}): "
+                 f"{_sit_txt(parcial.get('situacao'))} ({PASTA_BSPA}/garantir/relatorio-parcial.md).",
+                 f"  A partial gate ran after it (--so {parcial.get('so')}, {_quando(parcial.get('hora'))}): "
+                 f"{_sit_txt(parcial.get('situacao'))} ({PASTA_BSPA}/garantir/relatorio-parcial.md)."))
     _registrar(pasta, equipe="claude", ia="kit", evento="entrega_fechamento",
                changelog=res["changelog"].get("situacao"), docs=res["docs"].get("situacao"), ci=res["ci"].get("situacao"),
                docs_pendentes=bool(tarefa and pend.is_file()), garantir=(g or {}).get("situacao") or None,
@@ -7942,7 +8096,8 @@ def pronto_run(args):
         _registrar(pasta, equipe="claude", ia="kit", evento="pronto_criado", tarefa=str(tid),
                    equipe_alvo=(args.equipe or "").strip().lower() or None, comandos=list(args.comando or []),
                    arquivos=list(args.arquivo or []) or None, estado=v.get("estado"),
-                   aviso=v.get("motivo") if v.get("situacao") == "aviso" else None, detalhe=r.get("relatorio", ""))
+                   aviso=v.get("motivo") if v.get("situacao") == "aviso" else None, detalhe=r.get("relatorio", ""),
+                   **_guardar_def_pronto(pasta, bp, tid))
         return 0
     if acao == "vermelho":
         v = bp.vermelho(pasta, tid, en=EN)
@@ -7950,6 +8105,8 @@ def pronto_run(args):
         _registrar(pasta, equipe="claude", ia="kit", evento="pronto_vermelho", tarefa=str(tid), estado=v.get("estado"),
                    detalhe=v.get("motivo", ""))
         return 0 if v.get("situacao") in ("passou", "aviso", "pulado") else 1
+    if acao in ("rodar", "conferir"):
+        defs = _defs_pronto_580(pasta)
     if acao == "rodar":
         r = bp.rodar(pasta, tid, en=EN)
         print(r.get("motivo", ""))
@@ -7965,6 +8122,9 @@ def pronto_run(args):
         if r.get("situacao") == "falhou":
             _registrar(pasta, equipe="claude", ia="kit", evento="pronto_violado", detalhe=r.get("motivo", "")[:300])
             return 1
+        if defs:
+            print(tr("Definição mexida (restaurada a original): ", "Definition changed (original restored): ") + ", ".join(defs))
+            return 1
         return 0
     if acao == "atualizar":
         if not _so_lider(acao):
@@ -7976,7 +8136,7 @@ def pronto_run(args):
         if r.get("situacao") != "passou":
             return 1
         _registrar(pasta, equipe="claude", ia="kit", evento="pronto_atualizado", tarefa=str(tid),
-                   versao=(r.get("teste") or {}).get("versao"), detalhe=args.nota or "")
+                   versao=(r.get("teste") or {}).get("versao"), detalhe=args.nota or "", **_guardar_def_pronto(pasta, bp, tid))
         return 0
     r = bp.listar(pasta, en=EN)
     if not r.get("testes"):
@@ -8094,11 +8254,16 @@ def garantir_run(args):
         rodar("lint", lambda: bp.lint(pasta, formatar=False, en=EN, nome="geral"))
     if so in (None, "pronto"):
         def pronto():
+            defs = _defs_pronto_580(pasta)
             ri = bp.integro(pasta, en=EN)
             rr = bp.rodar(pasta, en=EN)
             if ri.get("situacao") == "falhou":
                 _registrar(pasta, equipe="claude", ia="kit", evento="pronto_violado", detalhe=ri.get("motivo", "")[:300])
                 rr = dict(rr, situacao="falhou", motivo=ri.get("motivo", "") + " " + rr.get("motivo", ""))
+            if defs:
+                rr = dict(rr, situacao="falhou", motivo=tr("definição do teste mexida (volta a original): ",
+                                                          "test definition changed (original back): ") + ", ".join(defs)
+                          + ". " + rr.get("motivo", ""))
             return rr
         rodar("pronto", pronto)
     for passo, func in (("complexidade", lambda: bp.complexidade(pasta, limite=cfg_g.get("complexidade", 15),
@@ -8114,9 +8279,6 @@ def garantir_run(args):
             guardar(passo, {"situacao": "desligado", "motivo": motivo, "relatorio": ""})
             continue
         r = rodar(passo, func)
-        if passo == "carga" and r.get("situacao") == "pulado" and not (cfg_c.get("url") or cfg_c.get("comando")):
-            r["motivo"] = tr("a medir quando o app rodar: informe `carga.url` ou `carga.comando` no contrato para medir",
-                             "to measure once the app runs: set `carga.url` or `carga.comando` in the contract to measure")
         if so == passo and not (passos.get(passo) or {}).get("ligado"):
             r["motivo"] = f"{r.get('motivo', '')} [{motivo}]"
 
@@ -8144,8 +8306,13 @@ def garantir_run(args):
             else:
                 para_lider.append(f"{tr(*ROTULO_GARANTIR[passo])}: {r.get('motivo', '')}"
                                   + (f" [{_triagem_txt(tri)}]" if tri else ""))
-    devolvidas = []
+    devolvidas, ja_devolvidas = [], []
     for (eq, alvo), d in devolver.items():
+        if _aguardando_equipe(linhas, alvo):
+            # M1 (9ª auditoria): a devolução anterior ainda espera a equipe; não abre outra (nem conta para o Fable).
+            _anotar_devolucao(pasta, alvo, " | ".join(d["textos"])[:900])
+            ja_devolvidas.append((eq, alvo, d["passos"]))
+            continue
         _devolver_kit(pasta, alvo, eq, " | ".join(d["textos"])[:900], teste=" && ".join(x for x in d["teste"] if x) or
                       f"python bspa.py garantir --pasta . --so {d['passos'][0]}", arquivos=d["arquivos"][:20],
                       motivo="garantir:" + ",".join(d["passos"]), triagem=d["tri"])
@@ -8165,11 +8332,18 @@ def garantir_run(args):
     md += [f"- {x}" for x in plugins] or ["-"]
     md += ["", "## " + tr("Devolvido às equipes (pelo kit)", "Returned to the teams (by the kit)"), ""]
     md += [tr(f"- {eq}: tarefa {alvo} ({', '.join(ps)})", f"- {eq}: task {alvo} ({', '.join(ps)})") for eq, alvo, ps in devolvidas] or ["-"]
+    md += [tr(f"- {eq}: tarefa {alvo} ({', '.join(ps)}): já devolvida, aguardando a equipe",
+              f"- {eq}: task {alvo} ({', '.join(ps)}): already returned, waiting for the team") for eq, alvo, ps in ja_devolvidas]
     md += ["", "## " + tr("Para o líder", "For the leader"), ""] + ([f"- {x}" for x in para_lider] or ["-"])
-    arq = pasta / PASTA_BSPA / "garantir" / "relatorio.md"
+    # M2 (9ª auditoria): --so grava o relatório parcial à parte; o relatorio.md completo não é sobrescrito.
+    arq = pasta / PASTA_BSPA / "garantir" / ("relatorio-parcial.md" if so else "relatorio.md")
+    if so:
+        md[0] = f"# {tr('Garantir parcial', 'Partial gate')} (--so {so}) · {_hora()}"
     arq.parent.mkdir(parents=True, exist_ok=True)
     _gravar_atomico(arq, "\n".join(md) + "\n")
     _registrar(pasta, equipe="claude", ia="kit", evento="garantir", situacao=geral, so=so or None,
+               relatorio=arq.relative_to(pasta).as_posix(),
+               ja_devolvidas=[{"equipe": eq, "tarefa": alvo, "passos": ps} for eq, alvo, ps in ja_devolvidas] or None,
                passos=[{"passo": p, "situacao": r.get("situacao"), "motivo": str(r.get("motivo", ""))[:200],
                         "relatorio": r.get("relatorio") or ""} for p, r in resultados],
                devolvidas=[{"equipe": eq, "tarefa": alvo, "passos": ps} for eq, alvo, ps in devolvidas] or None,
@@ -8188,6 +8362,9 @@ def garantir_run(args):
                      f"--tarefa-id {alvo} --tarefa @.bspa/tarefas/{eq}-{_nome_seguro(alvo)}.md (ela recebe só o que falhou).",
                      f"Returned by the kit to {eq} (task {alvo}): relaunch with python bspa.py equipe --ia {eq} --pasta . "
                      f"--tarefa-id {alvo} --tarefa @.bspa/tarefas/{eq}-{_nome_seguro(alvo)}.md (it gets only what failed)."))
+    for eq, alvo, ps in ja_devolvidas:
+        print(tr(f"Já devolvido para {eq} (tarefa {alvo}), aguardando a equipe: o novo achado foi anotado na mesma devolução.",
+                 f"Already returned to {eq} (task {alvo}), waiting for the team: the new finding was added to the same return."))
     if para_lider:
         print(tr("Para o líder resolver (sem equipe dona única, ou mudança de produto): ",
                  "For the leader (no single owner team, or a product change): ") + " | ".join(para_lider))

@@ -487,9 +487,172 @@ def t11_ajustes():
     confere("ajuda geral: --en vale também para os comandos da 5.8", "garantir" in out.split("--en")[-1], out[-400:])
 
 
+ESLINT_FALSO = """import sys, json
+args = sys.argv[1:]
+if "--fix" in args:
+    for a in args:
+        if a.endswith(".js"):
+            with open(a, "a", encoding="utf-8") as f:
+                f.write("// mexido pelo eslint --fix\\n")
+print("[]")
+"""
+
+
+def _kit():
+    sys.path.insert(0, str(RAIZ / "kit"))
+    import bspa
+    return bspa
+
+
+def t12_auditoria9():
+    print("\n--- 12: nona auditoria (A1, M1 a M5, B2) ---")
+    bspa = _kit()
+    # A1: lint que só confere nunca altera arquivo; teste de pronto nunca é tocado pelo lint
+    p = rec.projeto("AE")
+    bin_ = p / "node_modules" / ".bin"
+    bin_.mkdir(parents=True)
+    escrever(bin_, "eslint_falso.py", ESLINT_FALSO)
+    if os.name == "nt":
+        escrever(bin_, "eslint.cmd", f'@"{sys.executable}" "%~dp0eslint_falso.py" %*\n')
+    else:
+        escrever(bin_, "eslint", f'#!/bin/sh\nexec "{sys.executable}" "$(dirname "$0")/eslint_falso.py" "$@"\n').chmod(0o755)
+    escrever(p, "backend/pronto.test.js", "// teste protegido\n")
+    escrever(p, "backend/app.js", "export const a = 1;\n")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t1", "--comando", f'{PY} -c "import sys; sys.exit(0)"',
+          "--arquivo", "backend/pronto.test.js", "--equipe", "codex")
+    prot, app = (p / "backend" / "pronto.test.js").read_bytes(), (p / "backend" / "app.js").read_bytes()
+    rc, out = rodar("garantir", "--pasta", p)
+    confere("A1: garantir (só confere) não passa --fix: nenhum arquivo muda e nada de pronto_violado",
+            (p / "backend" / "pronto.test.js").read_bytes() == prot and (p / "backend" / "app.js").read_bytes() == app
+            and not eventos(p, "pronto_violado") and "eslint" in out, out)
+    rc, out = rodar("lint", "--pasta", p, "--sem-formatar")
+    confere("A1: lint --sem-formatar não muda nada", (p / "backend" / "app.js").read_bytes() == app
+            and (p / "backend" / "pronto.test.js").read_bytes() == prot, out)
+    rc, out = rec.equipe(p, "codex", "Rota.", "t1", cenario=[{"escreve": "backend/novo.js", "texto": "export const b = 2;\n"},
+                                                           {"fala": "ok"}, {"sai": 0}])
+    confere("A1: no fim da equipe (formata) o --fix vale para a área, mas o teste protegido fica de fora",
+            "mexido pelo eslint" in (p / "backend" / "novo.js").read_text(encoding="utf-8")
+            and (p / "backend" / "pronto.test.js").read_bytes() == prot and not eventos(p, "pronto_violado"), out[-500:])
+
+    # M3: cache de ferramenta não é escrita fora da área; o que o kit roda vai sem cache
+    p = rec.projeto("AE")
+    rc, out = rec.equipe(p, "codex", "Rota.", "t2", cenario=[
+        {"terminal": ".pytest_cache/v/cache/lastfailed", "texto": "{}\n"}, {"terminal": ".ruff_cache/0.1/x", "texto": "x"},
+        {"terminal": ".eslintcache", "texto": "[]"}, {"terminal": "backend/__pycache__/a.cpython-315.pyc", "texto": "x"},
+        {"escreve": "backend/a.py", "texto": "A = 1\n"}, {"fala": "ok"}, {"sai": 0}])
+    confere("M3: .pytest_cache/.ruff_cache/.eslintcache não viram fora_da_area (nem Fable)",
+            not eventos(p, "fora_da_area") and bspa._fable_checar(p) is None and rec.ultimo(p, "t2", "feita"), out[-500:])
+    envtxt = TMP / "env-m3.txt"
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t3", "--comando",
+          f'{PY} -c "import os; open(r\'{envtxt}\', \'w\').write(os.environ.get(\'PYTEST_ADDOPTS\', \'\') + \'|\' + '
+          f'os.environ.get(\'PYTHONDONTWRITEBYTECODE\', \'\'))"', "--equipe", "codex")
+    confere("M3: o teste que o kit roda vai com -p no:cacheprovider e sem .pyc",
+            envtxt.is_file() and envtxt.read_text(encoding="utf-8") == "-p no:cacheprovider|1",
+            envtxt.read_text(encoding="utf-8") if envtxt.is_file() else "sem arquivo")
+
+    # M4: definição do teste protegida (terminal) e restaurada; definição criada pela equipe tirada de uso
+    p = rec.projeto("AE")
+    teste_soma(p, "testes/pronto_t4.py", "backend/soma.py")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t4", "--comando", f"{PY} testes/pronto_t4.py",
+          "--arquivo", "testes/pronto_t4.py", "--equipe", "codex")
+    arq_def = p / ".bspa" / "testes-pronto" / "t4.json"
+    original = json.loads(arq_def.read_text(encoding="utf-8"))["comandos"]
+    falso = dict(json.loads(arq_def.read_text(encoding="utf-8")), comandos=["exit 0"])
+    rc, out = rec.equipe(p, "codex", "Soma.", "t4", cenario=[
+        {"terminal": ".bspa/testes-pronto/t4.json", "texto": json.dumps(falso)},
+        {"terminal": ".bspa/testes-pronto/t9.json", "texto": json.dumps(dict(falso, tarefa_id="t9"))},
+        {"escreve": "backend/soma.py", "texto": ERRADO}, {"fala": "feito"}, {"sai": 0}])
+    viol = [e for e in eventos(p, "pronto_violado") if e.get("alvo") == "definicao"]
+    confere("M4: comando do teste trocado pelo terminal -> volta o original e pronto_violado",
+            json.loads(arq_def.read_text(encoding="utf-8"))["comandos"] == original and viol, out[-600:])
+    confere("M4: o teste roda com a definição ORIGINAL (código errado não passa)",
+            eventos(p, "pronto_falhou") and not rec.ultimo(p, "t4", "feita"), out[-400:])
+    confere("M4: definição nova criada pela equipe é tirada de uso",
+            not (p / ".bspa" / "testes-pronto" / "t9.json").exists()
+            and list((p / ".bspa" / "testes-pronto").glob("t9.json.recusado-*")), viol)
+    arq_def.write_text(json.dumps(falso), encoding="utf-8")         # alguém mexe à mão depois
+    rc, out = rodar("garantir", "--pasta", p, "--so", "pronto")
+    confere("M4: garantir confere a definição e restaura (falhou, com a original)",
+            rc == 1 and json.loads(arq_def.read_text(encoding="utf-8"))["comandos"] == original and "definição" in out, out)
+    rc, out = rodar("pronto", "atualizar", "--pasta", p, "--tarefa-id", "t4", "--comando", f'{PY} -c "pass"', "--nota", "líder")
+    rc2, out2 = rodar("pronto", "conferir", "--pasta", p)
+    confere("M4: mudança pelo 'pronto atualizar' do líder vale (não é violação)",
+            rc == 0 and rc2 == 0 and "pass" in json.loads(arq_def.read_text(encoding="utf-8"))["comandos"][0], out + out2)
+
+    # M5: programa que não existe aqui
+    p = rec.projeto("AE")
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "t5", "--comando", "programa-inexistente-bspa-580 testes/x.py",
+                    "--equipe", "codex")
+    confere("M5: pronto criar com programa inexistente recusa (sai 1, nada gravado, frase para o líder)",
+            rc == 1 and not (p / ".bspa" / "testes-pronto" / "t5.json").exists() and "não existe neste computador" in out
+            and "python -m unittest" in out, out)
+    escrever(p, ".bspa/testes-pronto/t5.json", json.dumps({"tarefa_id": "t5", "equipe": "codex", "descricao": "",
+                                                           "comandos": ["programa-inexistente-bspa-580 x"], "arquivos": {},
+                                                           "versao": 1}))
+    rc, out = rec.equipe(p, "codex", "Soma.", "t5", cenario=[{"escreve": "backend/s.py", "texto": CERTO}, {"fala": "ok"}, {"sai": 0}])
+    confere("M5: teste antigo com programa que não existe: pronto_sem_ferramenta, feita, sem devolução e sem Fable",
+            eventos(p, "pronto_sem_ferramenta") and rec.ultimo(p, "t5", "feita") and not eventos(p, "devolvida")
+            and bspa._fable_checar(p) is None, out[-500:])
+    rc, out = rec.rodar("tarefas", "--pasta", p)
+    confere("M5: tarefas mostra a linha para o líder", "não existe neste computador" in out, out)
+
+    # M1 e M2: garantir repetido não devolve de novo; parcial não esconde o completo
+    p = rec.projeto("AE")
+    rec.equipe(p, "codex", "Rota.", "t7", cenario=[{"escreve": "backend/app.py", "texto": "X = 1\n"}, {"fala": "ok"}, {"sai": 0}])
+    rodar("tipo", "--pasta", p, "--ligar", "seguranca,complexidade", "--desligar", "carga")
+    escrever(p, "backend/config.py", 'API_KEY = "sk-abcdefghijklmnop1234567890"\n')
+    rodar("garantir", "--pasta", p)
+    rc, out = rodar("garantir", "--pasta", p)
+    rc2, out2 = rodar("garantir", "--pasta", p, "--so", "seguranca")
+    devs = [e for e in eventos(p, "devolvida") if e.get("tarefa_id") == "t7"]
+    confere("M1: garantir rodado de novo (e --so) não devolve outra vez enquanto a equipe não roda",
+            len(devs) == 1 and "aguardando a equipe" in out and "aguardando a equipe" in out2, (len(devs), out2))
+    confere("M1: o Fable não entra por repetição de comando do líder", bspa._fable_checar(p) is None, bspa._fable_checar(p))
+    rec.equipe(p, "codex", "Rota.", "t7", cenario=[{"escreve": "backend/app.py", "texto": "X = 2\n"}, {"fala": "ok"}, {"sai": 0}])
+    rodar("garantir", "--pasta", p)
+    achado = bspa._fable_checar(p)
+    confere("M1: depois de uma rodada nova que não resolveu, a 2ª devolução conta (tarefa_repetida)",
+            len([e for e in eventos(p, "devolvida") if e.get("tarefa_id") == "t7"]) == 2 and achado and achado[0] == "tarefa_repetida",
+            achado)
+    rc, out = rodar("garantir", "--pasta", p, "--so", "dependencias")
+    rel = (p / ".bspa" / "garantir" / "relatorio.md").read_text(encoding="utf-8")
+    confere("M2: --so grava relatorio-parcial.md e não sobrescreve o relatorio.md completo",
+            (p / ".bspa" / "garantir" / "relatorio-parcial.md").is_file() and "(seguranca): falhou" in rel, rel)
+    rc, out = rodar("entrega", "--pasta", p, "--sem-real")
+    linha = next((l for l in out.splitlines() if "Garantir" in l), "")
+    confere("M2: entrega mostra o último garantir COMPLETO (falhou) e avisa o parcial depois",
+            "último completo" in linha and "falhou" in linha and "garantir parcial (--so dependencias" in out, out)
+    p2 = rec.projeto("AE")
+    rc, out = rodar("garantir", "--pasta", p2, "--so", "lint")
+    rc, out = rodar("entrega", "--pasta", p2, "--sem-real")
+    confere("M2: só houve parcial -> 'garantir completo ainda não rodou'", "Garantir completo ainda não rodou" in out, out)
+
+    # B2: gravação atômica com nome único, sem sobra
+    sys.path.insert(0, str(RAIZ / "kit"))
+    import threading
+    import bspa_entrega
+    alvo = TMP / "b2" / "CHANGELOG.md"
+    erros = []
+
+    def gravar(n):
+        try:
+            for i in range(30):
+                bspa_entrega._gravar(alvo, f"{n}-{i}\n")
+        except Exception as exc:  # noqa: BLE001
+            erros.append(repr(exc))
+    fios = [threading.Thread(target=gravar, args=(n,)) for n in range(4)]
+    for f in fios:
+        f.start()
+    for f in fios:
+        f.join()
+    confere("B2: 4 gravações ao mesmo tempo no mesmo arquivo: sem erro e sem .tmp sobrando",
+            not erros and not list(alvo.parent.glob("*.tmp")) and alvo.read_text(encoding="utf-8").count("\n") == 1, erros)
+    confere("B2: entrega/garantir não deixam .tmp no projeto", not list(p.rglob("*.tmp")), list(p.rglob("*.tmp")))
+
+
 def main():
     for t in (t1_planejar, t2_testes_primeiro, t3_lint_fim_da_equipe, t4_garantir, t5_triagem_devolver, t6_entrega,
-              t7_operar, t8_agente_unico, t9_silencio_ingles, t10_contrato_antigo, t11_ajustes):
+              t7_operar, t8_agente_unico, t9_silencio_ingles, t10_contrato_antigo, t11_ajustes, t12_auditoria9):
         try:
             t()
         except Exception as exc:  # noqa: BLE001

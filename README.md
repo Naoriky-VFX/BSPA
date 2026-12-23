@@ -142,7 +142,7 @@ Ideas that came from the community (comments on dev.to) and from a power cut in 
 - **Contract in a file.** `contrato criar --metodo 08 --categoria AE` records which folders and files belong to each team. Types and schemas shared by more than one team live in `contratos/`, which only the leader changes. `contrato mudar` raises the version and tells the affected teams.
 - **Write lock.** If a team edits a file outside its area, the kit undoes it right away and logs "blocked".
 - **Log.** `.bspa/registro.jsonl` only gets new lines: who reserved a task, signs of life, blocked, done, released and the reason.
-- **Protected done test (5.8).** Only the leader creates or changes a done test (`pronto atualizar --nota`). If a team touches the test file, the lock undoes it. If the change got past the lock, the kit restores the test and logs `pronto_violado`, which `fable checar` reads as a violated contract.
+- **Protected done test (5.8).** Only the leader creates or changes a done test (`pronto atualizar --nota`). If a team touches the test file, the lock undoes it. If the change got past the lock, the kit restores the test and logs `pronto_violado`, which `fable checar` reads as a violated contract. The definition (`.bspa/testes-pronto/<id>.json`) is protected too: a hand edit is undone. `pronto criar` and `pronto atualizar` refuse a command whose program does not exist on this computer (use one that runs here, such as `python -m unittest`).
 - **Return with triage (5.8).** `devolver` goes through triage before saving. A bug goes back to the team; only what the triage sees, with confidence, as a product change goes to the leader. `--tipo bug` or `--tipo mudanca` is the leader's decision and always wins.
 - **Recovery.** `retomar` says why the work stopped (power, internet, quota or crash) and what each team has done, left half done or not started. Whatever is saved to a file is never lost.
 - **Quota for every AI.** `cotas` reads the quota of Claude, Codex and Antigravity without spending anything (the free OpenCode is estimated from today's usage). Alert at 80%; at 90% or more, the AI stays out of the split (0% of the work) and the project goes on with the others (5.7.3).
@@ -187,13 +187,15 @@ The owner's decisions (23/12). BSPA now always follows the same order: **Plan â†
 |---|---|---|
 | Security | login, payment or customer data | looks for secrets in the code (the value never shows) and builds the OWASP Top 10 checklist; suggests two plugins: Security Guidance and Claude Security plugin |
 | Dependencies | many libraries (15 or more) | `npm audit` and `pip-audit`, if present, and local checks (a name close to another package, an unpinned version) |
-| Load | a site, API or bot that stays online | a light load test, on a local address only |
+| Load | a site, API or bot that stays online | a light load test, on a local address only and only with `carga.url` or `carga.comando` in the contract (the kit never starts the app on its own) |
 | Complexity | big code (3000 lines or 40 files) | measures each function: above 15 it warns, above 30 it sends back |
 | GitHub CI | a repository on GitHub | writes `.github/workflows/bspa-testes.yml` |
 | Operate | an online app with production signs | reads the logs, groups the errors and opens an issue; suggests the sentry plugin |
 | Project index | a big project or one with lots of docs | writes `.bspa/indice.md` and puts the area's slice at the start of each team's task; suggests the serena plugin |
 
-- **How the kit decides the type.** It reads twice: from the request (`contrato criar --pedido` or `tipo --pedido`) and from the files (in `garantir`). Each step only turns on with points from several signals: a README that only mentions "login" does not turn security on. The reason for each step goes to `.bspa/tipo.json` and the log. The leader can force it with `tipo --ligar` and `tipo --desligar`.
+- **How the kit decides the type.** It reads twice: from the request (`contrato criar --pedido` or `tipo --pedido`) and from the files (in `garantir`; with no `.bspa/tipo.json`, `ci`, `entrega` and `operar` also detect it on the spot). Each step only turns on with points from several signals: a README that only mentions "login" does not turn security on. The reason for each step goes to `.bspa/tipo.json` and the log. The leader can force it with `tipo --ligar` and `tipo --desligar`. The second reading may turn off a load test that only the request turned on, when there is no server (turn it back on: `tipo --ligar carga`); a leader's decision is never undone.
+- **Checking changes nothing.** `garantir` and `lint --sem-formatar` only check. Formatting only happens at the end of a team, in its area, and never on the done tests. Running `garantir` again does not return the same task again until the team runs. `garantir --so` saves a partial report, and `entrega` shows the last full `garantir`.
+- **Delivery.** If the project has no README, `entrega` creates a minimal one. Every 5.8 command takes `--pasta` and `--en`.
 - **No cost and no noise.** Everything runs by script, with no AI and no quota, silently: it only goes to the log. No new question; guided mode (G/GE) asks only what it already asked.
 - **No tool, it goes on.** Without ruff, eslint, pip-audit or gh installed, the step is "skipped", with the reason, and the work goes on. The kit never installs anything. An old contract still works.
 
@@ -208,9 +210,9 @@ python bspa.py operar --logs logs/ --pasta . --en            # app logs, issue a
 
 **Left out on purpose:** Elasticsearch, Kibana and Logstash (`operar` reads the logs by script); mandatory mutation testing (on a critical project, the leader can add it as an extra command of a done test); separate PRD and Techspec documents (instead, the "Decisions" section inside the spec).
 
-**Honest limits:** `operar` is not a 24/7 watchdog, and BSPA does not deploy; the load test runs on a local address only; OWASP by script is a hint, not proof: Opus's review answers the checklist.
+**Honest limits:** `operar` is not a 24/7 watchdog, and BSPA does not deploy; the load test runs on a local address only and only measures what the contract points to; OWASP by script is a hint, not proof: Opus's review answers the checklist.
 
-Tested only on the computer (`python fontes/testar_580.py` and five more module suites, 371 checks, all passed), with the simulator and a fake Claude: no AI, no quota and no network. The 16 older suites still pass: 22 suites, 976 checks in all.
+Tested only on the computer (`python fontes/testar_580.py` and five more module suites, 400 checks, all passed), with the simulator and a fake Claude: no AI, no quota and no network. The 16 older suites still pass: 22 suites, 1,005 checks in all.
 
 ### New in 5.7.7: the kit itself calls Fable at once, and Claude's quota outside the terminal
 

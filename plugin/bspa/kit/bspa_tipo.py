@@ -27,6 +27,8 @@ import datetime
 import fnmatch
 import hashlib
 import json
+import time
+import itertools
 import os
 import re
 import unicodedata
@@ -217,13 +219,38 @@ TIPOS_REGRAS = [
 
 
 # ---------------------------------------------------------------- utilidades
-def _gravar_atomico(arq, texto):
-    """Grava em .tmp e troca (os.replace), em UTF-8."""
+_SEQ_TMP = itertools.count(1)
+
+
+def _trocar_atomico(arq, escrever):
+    """5.8.0 (B2 da 9ª auditoria): grava numa cópia de nome único (PID + contador, como o kit), vai ao disco e troca;
+    repete no Windows se outro processo segura o arquivo; se der errado, a cópia não fica para trás."""
     arq = Path(arq)
     arq.parent.mkdir(parents=True, exist_ok=True)
-    tmp = arq.with_name(arq.name + f".{os.getpid()}.tmp")
-    tmp.write_text(texto, encoding="utf-8", newline="\n")
-    os.replace(tmp, arq)
+    tmp = arq.with_name(f"{arq.name}.{os.getpid()}.{next(_SEQ_TMP)}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            escrever(f)
+            f.flush()
+            os.fsync(f.fileno())
+        for n in range(20):
+            try:
+                os.replace(tmp, arq)
+                return
+            except PermissionError:
+                time.sleep(0.05 * (n + 1))
+        os.replace(tmp, arq)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def _gravar_atomico(arq, texto):
+    """Grava em .tmp e troca (os.replace), em UTF-8."""
+    _trocar_atomico(arq, lambda f: f.write(texto.replace("\r\n", "\n")))
 
 
 def _resposta(situacao, motivo, **extra):
@@ -1056,23 +1083,41 @@ def _indexar(pasta, limite_linhas, en, limites):
         except (OSError, ValueError, AttributeError, TypeError):
             pass
     arquivos, docs, contagem = [], [], {}
+    # Desempenho (9ª auditoria): só relê o arquivo que mudou (tamanho ou data); o resto vem do índice anterior.
+    cache_velho = velho.get("cache") if isinstance(velho, dict) and velho.get("versao") == VERSAO and         isinstance(velho.get("cache"), dict) else {}
+    cache = {}
     for it in validos:
-        txt = leitor.texto(it)
-        if it["classe"] == "doc":
-            docs.append({"caminho": it["rel"], "titulos": _titulos_md(txt) if txt else [], "bytes": it["tam"]})
-            continue
-        lang = CODIGO[it["ext"]]
-        simb = _simbolos(lang, txt) if txt else []
-        for ch in (_chaves_importadas(lang, txt) if txt else set()):
+        ant = cache_velho.get(it["rel"])
+        if isinstance(ant, dict) and ant.get("tam") == it["tam"] and ant.get("mtime") == it["mtime"]:
+            cache[it["rel"]] = ant
+            if it["classe"] == "doc":
+                docs.append({"caminho": it["rel"], "titulos": list(ant.get("titulos") or []), "bytes": it["tam"]})
+                continue
+            lang, simb, n_lin, chaves, legivel = CODIGO[it["ext"]], [tuple(x) for x in ant.get("simb") or []],                 int(ant.get("linhas") or 0), list(ant.get("chaves") or []), bool(ant.get("legivel"))
+        else:
+            txt = leitor.texto(it)
+            if it["classe"] == "doc":
+                tit = _titulos_md(txt) if txt else []
+                docs.append({"caminho": it["rel"], "titulos": tit, "bytes": it["tam"]})
+                if txt is not None:
+                    cache[it["rel"]] = {"tam": it["tam"], "mtime": it["mtime"], "titulos": tit}
+                continue
+            lang = CODIGO[it["ext"]]
+            simb = (_simbolos(lang, txt) if txt else [])[:40]
+            n_lin, chaves, legivel = _linhas(txt), sorted(_chaves_importadas(lang, txt) if txt else set()), txt is not None
+            if legivel:                          # não lido (corte de leitura): tenta de novo na próxima vez
+                cache[it["rel"]] = {"tam": it["tam"], "mtime": it["mtime"], "simb": [list(x) for x in simb], "linhas": n_lin,
+                                    "chaves": chaves, "legivel": legivel}
+        for ch in chaves:
             if ch != _chave_import(it["rel"]):
                 contagem[ch] = contagem.get(ch, 0) + 1
         prof = it["rel"].count("/")
         entrada = it["rel"] in entradas_pkg or (it["nome"].lower() in ENTRADAS and
                                                 (prof == 0 or (prof == 1 and it["rel"].split("/")[0].lower()
                                                                in ("src", "app", "cmd", "server", "bot", "backend"))))
-        arquivos.append({"caminho": it["rel"], "linguagem": lang, "linhas": _linhas(txt), "bytes": it["tam"],
+        arquivos.append({"caminho": it["rel"], "linguagem": lang, "linhas": n_lin, "bytes": it["tam"],
                          "entrada": entrada, "teste": _eh_teste(it["rel"]),
-                         "simbolos": [{"tipo": t, "nome": n} for t, n in simb[:40]], "legivel": txt is not None})
+                         "simbolos": [{"tipo": t, "nome": n} for t, n in simb[:40]], "legivel": legivel})
     for a in arquivos:
         a["importado_por"] = contagem.get(_chave_import(a["caminho"]), 0)
         a["importancia"] = (1000 if a["entrada"] else 0) + 40 * min(a["importado_por"], 25) + \
@@ -1131,7 +1176,7 @@ def _indexar(pasta, limite_linhas, en, limites):
 
     dados = {"versao": VERSAO, "gerado_em": datetime.datetime.now().isoformat(timespec="seconds"),
              "assinatura": assin, "limite_linhas": limite_linhas, "en": bool(en), "cortado": cortado,
-             "varredura_cortada": cortado_varr, "pastas": arvore, "arquivos": arquivos, "docs": docs}
+             "varredura_cortada": cortado_varr, "pastas": arvore, "arquivos": arquivos, "docs": docs, "cache": cache}
     _gravar_atomico(arq_json, json.dumps(dados, ensure_ascii=False, indent=1) + "\n")
     _gravar_atomico(arq_md, "\n".join(md) + "\n")
     return _resposta("passou", _t(f"índice gravado ({len(arquivos)} arquivos de código, {len(docs)} documentos)",
