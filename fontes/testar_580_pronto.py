@@ -151,9 +151,10 @@ def t2_tdd_bordas():
     (p / ".bspa" / "testes-pronto" / "x.json").write_text(json.dumps(
         {"tarefa_id": "x", "comandos": ["comando-que-nao-existe-bspa-580 --versao"], "arquivos": {}}), encoding="utf-8")
     r = bp.rodar(p, "x")
-    confere("M5: programa inexistente no rodar = sem_ferramenta (aviso para o líder, não falha da equipe)",
-            r["situacao"] == "aviso" and r["tarefas"].get("x") == "sem_ferramenta" and "não existe neste computador" in r["achados"][0]["motivo"]
-            and "líder" in r["motivo"], r)
+    confere("O1 (14ª): programa inexistente no rodar = aguardando o líder (com_lider; aviso, não falha da equipe), "
+            "com a frase própria", r["situacao"] == "aviso" and r["tarefas"].get("x") == "com_lider"
+            and r["achados"][0].get("com_lider") and "não existe mais neste computador: instale ou troque o comando com "
+            "`pronto atualizar`" in r["achados"][0]["motivo"] and "aguardando o líder" in r["motivo"], r)
     r = bp.atualizar(p, "x", comando="outro-programa-inexistente-bspa y")
     confere("M5: atualizar para programa que não existe = recusado", r["situacao"] == "falhou"
             and "não existe neste computador" in r["motivo"], r)
@@ -349,9 +350,10 @@ def t6_auditoria13():
             rr = bp.rodar(p, "a")
         finally:
             bp._executar = real
-        confere("M1 (13ª): comando que o sistema não abre: vermelho 'indefinido' (o criar recusa) e no rodar "
-                "'sem ferramenta' (nunca falha da equipe)", v.get("estado") == "indefinido" and "não roda neste computador"
-                in str(v.get("achados")) and rr["tarefas"].get("a") == "sem_ferramenta" and rr["situacao"] == "aviso", (v, rr))
+        confere("M1 (13ª) e O1 (14ª): comando que o sistema não abre: vermelho 'indefinido' (o criar recusa) e no rodar "
+                "'aguardando o líder' (nunca falha da equipe)", v.get("estado") == "indefinido" and "não roda neste "
+                "computador" in str(v.get("achados")) and rr["tarefas"].get("a") == "com_lider" and rr["situacao"] == "aviso",
+                (v, rr))
 
         # M2: programa da pasta WindowsApps vale só se '<programa> --version' sair 0 (simulado, sem a Loja)
         wa = FERR / "WindowsApps"
@@ -425,6 +427,168 @@ def t6_auditoria13():
         os.environ["PATH"] = path_antes
 
 
+def t7_auditoria14():
+    print("\n[7] décima quarta auditoria (arquivo de teste tirado do comando, config protegido e devolvido, formas que "
+          "o cmd não roda inteiras, ids, um estado só de espera do líder)")
+    path_antes = os.environ.get("PATH", "")
+    bin_ = FERR / "bin13"
+    os.environ["PATH"] = str(bin_) + os.pathsep + path_antes
+    try:
+        # A2: sem --arquivo, o criar tira do comando os arquivos de teste que já existem e os protege
+        ut = "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.fail()\n"
+        p = projeto("a2-14", {"tests/__init__.py": "", "tests/test_cart.py": ut, "testes/test_b.py": ut,
+                              "testes/test_c.py": ut, "frontend/app.js": "// código\n", "testes/cfg.json": "{}"})
+        r = bp.criar(p, "1", "python -m unittest tests.test_cart", descricao="o carrinho soma o total")
+        confere("A2 (14ª): 'python -m unittest tests.test_cart' sem --arquivo protege tests/test_cart.py e diz qual",
+                r["situacao"] == "passou" and list(r["teste"]["arquivos"]) == ["tests/test_cart.py"]
+                and "tests/test_cart.py" in r["motivo"] and "tests/test_cart.py" in bp.protegidos(p), r)
+        r = bp.criar(p, "2", 'python -m unittest discover -s testes -p "test_*.py"')
+        confere("A2 (14ª): 'discover -s testes -p ...' protege os arquivos que o padrão pega",
+                sorted(r["teste"]["arquivos"]) == ["testes/test_b.py", "testes/test_c.py"], r)
+        r = bp.criar(p, "3", f'"{PY}" frontend/app.js --config testes/cfg.json', en=True)
+        confere("A2 (14ª): comando que só cita código (sem nome de teste) não protege nada e avisa (o criar continua)",
+                r["situacao"] == "passou" and not r["teste"]["arquivos"] and "no test file protected" in r["motivo"]
+                and "--arquivo" in r["motivo"], r)
+        r = bp.atualizar(p, "3", comando="python -m unittest tests.test_cart")
+        confere("A2 (14ª): 'pronto atualizar' com --comando novo também tira os arquivos de teste dele",
+                r["situacao"] == "passou" and "tests/test_cart.py" in r["teste"]["arquivos"], r)
+
+        # A1: os arquivos de --config dos testes ficam fora do format do kit
+        bp.criar(p, "4", f'"{PY}" frontend/app.js --config testes/cfg.json', arquivos=["frontend/app.js"])
+        confere("A1 (14ª): fixos_protegidos lista o --config dos testes (o format/lint do kit tira da área)",
+                bp.fixos_protegidos(p) == ["testes/cfg.json"], bp.fixos_protegidos(p))
+
+        # M3: o atualizar mostra o antes e o depois do config; M1 a M3: voltar_fixos volta script e config
+        (p / "testes" / "cfg.json").write_text('{"alvo": "outro"}', encoding="utf-8")
+        r = bp.atualizar(p, "4", nota="config novo")
+        confere("M3 (14ª): 'pronto atualizar' mostra as linhas do config que mudaram (antes e depois)",
+                "-{}" in r["motivo"] and '+{"alvo": "outro"}' in r["motivo"], r["motivo"])
+        contrato = json.dumps({"areas": {"claude": ["package.json", "testes/"], "antigravity": ["frontend/"]}})
+        certo = cmd_py("import sys; sys.exit(1)")
+        p = projeto("m1-14", {".bspa/contrato.json": contrato, "testes/cfg.json": '{"a": 1}', "testes/t.py": "pass\n",
+                              "package.json": json.dumps({"scripts": {"test:b": certo}}, indent=2)})
+        bp.criar(p, "b", "npm run test:b", arquivos=["testes/t.py"], equipe="antigravity")
+        bp.criar(p, "c", f'"{PY}" testes/t.py --config testes/cfg.json', arquivos=["testes/t.py"], equipe="antigravity")
+        (p / "package.json").write_text(json.dumps({"scripts": {"test:b": "exit 0"}}), encoding="utf-8")
+        (p / "testes" / "cfg.json").write_text('{"a": 2}', encoding="utf-8")
+        v = bp.voltar_fixos(p, ["package.json", "testes/cfg.json"])
+        confere("M1/M3 (14ª): voltar_fixos volta o script de OUTRA tarefa e o --config (da cópia do kit) que mudaram na "
+                "rodada", len(v) == 2 and all(x["voltou"] for x in v) and bp._ler_scripts(p / "package.json")["test:b"]
+                == certo and (p / "testes" / "cfg.json").read_text(encoding="utf-8") == '{"a": 1}', v)
+        rr = bp.rodar(p, "b", rodada={"mudados": ["package.json"], "area": ["frontend/"]})
+        confere("M2 (14ª): depois de voltar, o teste roda com o ORIGINAL (o resultado é o do código, não da troca)",
+                rr["tarefas"].get("b") == "falhou" and "saiu com código 1" in rr["achados"][0]["motivo"], rr)
+        inicio = (p / "package.json").read_bytes()
+        (p / "package.json").write_text("{ quebrado", encoding="utf-8")
+        v = bp.voltar_fixos(p, ["package.json"], inicio=lambda rel: inicio if rel == "package.json" else None)
+        confere("B4 (14ª): package.json ilegível: o kit volta o arquivo inteiro do início da rodada",
+                v and v[0]["voltou"] and (p / "package.json").read_bytes() == inicio, v)
+        (p / "package.json").write_text(json.dumps({"scripts": {"test:b": "exit 0"}}), encoding="utf-8")
+        confere("M1 (14ª): o que mudou SEM rodada no meio (não está nos mudados) não volta: fica para o líder",
+                not bp.voltar_fixos(p, ["outro.txt"]) and bp.rodar(p, "b")["tarefas"].get("b") == "com_lider", None)
+
+        # M4: com NoDefaultCurrentDirectoryInExePath, o cmd não acha .bat da pasta sem '.\'; call X confere o X
+        if os.name == "nt":
+            p = projeto("m4-14", {"run.bat": "@exit /b 1\r\n"})
+            os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+            try:
+                rs = {c: bp.criar(p, f"m{k}", c) for k, c in enumerate(("run.bat", "call run.bat", "call naoexiste.bat"))}
+                ok = bp.criar(p, "m9", ".\\run.bat")
+            finally:
+                os.environ.pop("NoDefaultCurrentDirectoryInExePath", None)
+            confere("M4 (14ª): no cmd sem busca na pasta atual, 'run.bat' e 'call run.bat' são recusados com a dica "
+                    "'.\\run.bat'; 'call naoexiste.bat' também; '.\\run.bat' é aceito",
+                    all(x["situacao"] == "falhou" for x in rs.values()) and ".\\run.bat" in rs["run.bat"]["motivo"]
+                    and "naoexiste.bat" in rs["call naoexiste.bat"]["motivo"] and ok["situacao"] == "passou", (rs, ok))
+
+        # M5 e B1: quebra de linha, %VAR% indefinida e comando longo demais são recusados
+        p = projeto("m5-14", {"t.py": "pass\n"})
+        r1 = bp.criar(p, "q", f'"{PY}" t.py\n"{PY}" t.py')
+        r2 = bp.criar(p, "q2", f'"{PY}" t.py ^\n --x')
+        r3 = bp.criar(p, "l", f'"{PY}" t.py ' + "x" * 8100)
+        confere("M5 (14ª): comando com quebra de linha é recusado (no Windows só a 1ª linha rodaria) com a dica do `&&`",
+                r1["situacao"] == r2["situacao"] == "falhou" and "quebra de linha" in r1["motivo"] and "&&" in r1["motivo"],
+                (r1, r2))
+        confere("B1 (14ª): comando maior que o limite do cmd do Windows é recusado", r3["situacao"] == "falhou"
+                and "limite" in r3["motivo"], r3["motivo"][:300])
+        if os.name == "nt":
+            os.environ.pop("PYX14", None)
+            r4 = bp.criar(p, "v", "%PYX14% t.py")
+            os.environ["PYX14"] = PY
+            try:
+                r5 = bp.criar(p, "v2", "%PYX14% t.py")
+            finally:
+                os.environ.pop("PYX14", None)
+            confere("B1 (14ª): %VAR% indefinida como programa é recusada; definida, é aceita",
+                    r4["situacao"] == "falhou" and "%PYX14%" in r4["motivo"] and r5["situacao"] == "passou", (r4, r5))
+
+        # B2 e B3: o que instala/baixa e o 'start' (abre janela) não entram no teste
+        _programa(bin_, "pnpm", "import sys\nsys.exit(1)\n")
+        p = projeto("b2-14", {"package.json": json.dumps({"scripts": {"test": cmd_py("pass")}})})
+        ruins = ["npm install", "npm ci && npm test", "npm x jest", "npm init jest", "pnpm dlx jest",
+                 "npm i -D jest"]
+        rs = [bp.criar(p, f"i{k}", c) for k, c in enumerate(ruins)]
+        confere("B2 (14ª): npm install/ci/x/init e pnpm dlx são recusados ('instale antes; o teste só roda'); "
+                "npm test segue aceito", all(r["situacao"] == "falhou" and "instale antes" in r["motivo"] for r in rs)
+                and bp.criar(p, "ok", "npm test")["situacao"] == "passou", [r["motivo"][:120] for r in rs])
+        r = bp.criar(p, "st", f'start "{PY}" -c "pass"', en=True)
+        confere("B3 (14ª): 'start' é recusado (abre outra janela e não espera), em inglês com en=True",
+                r["situacao"] == "falhou" and "`start` opens another window" in r["motivo"], r)
+
+        # B5: id que o kit teria de trocar é recusado; B7: a dica usa o Python que roda o kit
+        rs = {t: bp.criar(p, t, "npm test") for t in ("../fora", "t 1", "1.", "_a", "a" * 61)}
+        confere("B5 (14ª): ids que mudam ao normalizar ('../fora', 't 1', '1.', '_a', 61 letras) são recusados, nada "
+                "gravado", all(r["situacao"] == "falhou" and "id da tarefa" in r["motivo"] for r in rs.values())
+                and not (p / ".bspa" / "testes-pronto" / "fora.json").exists()
+                and bp.criar(p, "t_1", "npm test")["situacao"] == "passou", {k: v["motivo"][:80] for k, v in rs.items()})
+        r = bp.criar(p, "nx", "programa-inexistente-bspa14 a")
+        confere("B7 (14ª): a dica das recusas usa o nome do Python que roda o kit",
+                f"`{Path(sys.executable).stem.lower()} -m unittest ...`" in r["motivo"], r["motivo"])
+    finally:
+        os.environ["PATH"] = path_antes
+
+
+def t8_auditoria15():
+    print("\n[8] décima quinta auditoria (arquivo de outro disco no comando, formas que instalam, exec com a dica certa)")
+    path_antes = os.environ.get("PATH", "")
+    bin_ = FERR / "bin15"
+    os.environ["PATH"] = str(bin_) + os.pathsep + path_antes
+    try:
+        # N2: arquivo fora do projeto (outro disco, no Windows) no comando ou no --config: aceito, sem erro interno
+        ut = "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.fail()\n"
+        p = projeto("n2-15", {"testes/test_t.py": ut})
+        fora = Path(os.environ.get("SystemRoot", "C:/Windows")) / "win.ini" if os.name == "nt" else Path("/etc/hostname")
+        fora = fora if fora.is_file() else Path(sys.executable)
+        r1 = bp.criar(p, "d1", f'python testes/test_t.py "{fora}"')
+        r2 = bp.criar(p, "d2", f'python testes/test_t.py --config "{fora}"', en=True)
+        confere("N2 (15ª): arquivo de fora do projeto (outro disco) no comando ou no --config: aceito, só o teste do "
+                "projeto é protegido, nada de fora é deduzido nem copiado, sem 'erro interno'",
+                r1["situacao"] == "passou" and r2["situacao"] == "passou"
+                and list(r1["teste"]["arquivos"]) == ["testes/test_t.py"] and not r2["teste"].get("configs")
+                and "interno" not in r1["motivo"] + r2["motivo"], (r1["motivo"], r2["motivo"]))
+
+        # N3: o que instala passa a ser recusado; exec com a dica de npx/node_modules; scripts com esses nomes seguem
+        for nome in ("npm", "yarn", "pnpm"):
+            _programa(bin_, nome, "import sys\nsys.exit(0)\n")
+        p = projeto("n3-15", {"package.json": json.dumps({"scripts": {"test": cmd_py("pass"), "install-x": cmd_py("pass"),
+                                                                       "update": cmd_py("pass")}}),
+                              "node_modules/.bin/fakejest.cmd": "@exit /b 0\n", "node_modules/.bin/fakejest": "x\n"})
+        ruins = ["npm it", "npm install-test", "npm cit", "npm install-ci-test", "npm update", "npm up", "npm upgrade",
+                 "npm rebuild", "yarn", "yarn --frozen-lockfile", "npm --loglevel silent install"]
+        rs = [bp._analisar(p, [c])["forma"] for c in ruins]
+        ex = [bp._analisar(p, [c])["forma"] for c in ("npm exec fakejest", "pnpm exec fakejest")]
+        bons = [bp._analisar(p, [c]) for c in ("npm run install-x", "npm run update", "npm test -- --init",
+                                               "python x.py install", "npm -s run update", "npm --loglevel silent test")]
+        confere("N3 (15ª): npm it/install-test/cit/install-ci-test/update/up/upgrade/rebuild, yarn sozinho e opção "
+                "antes do install são recusados; npm/pnpm exec com a dica de npx e node_modules\\.bin; 'npm run "
+                "install-x', 'npm run update', 'npm test -- --init' e 'python x.py install' seguem aceitos",
+                all(f and "instale antes" in f[0] for f in rs)
+                and all(f and "npx fakejest" in f[0] and "node_modules" in f[0] for f in ex)
+                and all(not a["forma"] for a in bons), (rs, ex, [a["forma"] for a in bons]))
+    finally:
+        os.environ["PATH"] = path_antes
+
+
 def main():
     t1_tdd()
     t2_tdd_bordas()
@@ -432,6 +596,8 @@ def main():
     t4_complexidade()
     t5_a1_so_confere()
     t6_auditoria13()
+    t7_auditoria14()
+    t8_auditoria15()
     total = len(falhas)
     print(f"\n{'TUDO CERTO' if not total else f'{total} FALHA(S)'}")
     return 1 if total else 0

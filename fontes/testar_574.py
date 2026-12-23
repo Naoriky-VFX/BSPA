@@ -2,6 +2,7 @@
 """Teste local da 5.7.4 (correções da quarta auditoria, 23/12): testes de COMPORTAMENTO.
 Nenhuma IA real, nenhuma cota gasta, nenhuma janela e nenhuma notificação: cotas de exemplo e equipes no simulador.
 Uso: python fontes/testar_574.py"""
+from datetime import datetime, timedelta, timezone
 import json
 import os
 import sys
@@ -37,7 +38,7 @@ def projeto(metodo="08"):
 def medidas_reais_de_hoje():
     """As cotas reais lidas na quarta auditoria (22/12 17:49): Antigravity com 19% livre na semana."""
     hora = bspa._hora()
-    volta = "2026-12-23T18:00:00-03:00"
+    volta = (datetime.now(timezone(timedelta(hours=-3))) + timedelta(days=1)).isoformat(timespec="seconds")  # sempre no futuro (data fixa vencia)
     return {"claude": bspa._medida("claude", [{"pct": 48, "janela": "5h", "volta": volta},
                                               {"pct": 11, "janela": "semana", "volta": volta}], "t", hora),
             "codex": bspa._medida("codex", [{"pct": 100, "janela": "semana", "volta": volta},
