@@ -1079,10 +1079,134 @@ def t14_auditoria11():
             r.get("pronto") == "erro" and "pronto_erro" in regs and "pronto_sem_teste" not in regs, (r, regs))
 
 
+def t15_auditoria12():
+    print("\n--- 15: décima segunda auditoria (comando que roda aqui, dono do script, --prefix, janela longa, "
+          "erro do kit no garantir, tarefas sem id) ---")
+    bspa = _kit()
+    sem_rede = {"NPM_CONFIG_OFFLINE": "true"}
+
+    # M1 a) VAR=valor no começo: o kit põe no ambiente do teste (CI=7 chega ao processo)
+    p = rec.projeto("AE")
+    escrever(p, "testes/ci.py", "import os, sys\nsys.exit(0 if os.environ.get('CI') == '7' and os.path.isfile('backend/ok.py') else 1)\n")
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v1", "--comando", f"CI=7 {PY} testes/ci.py",
+                    "--arquivo", "testes/ci.py", "--equipe", "codex")
+    rc2, out2 = rec.equipe(p, "codex", "Ok.", "v1", cenario=[{"escreve": "backend/ok.py", "texto": "X = 1\n"}, {"fala": "ok"}, {"sai": 0}])
+    confere("M1 (12ª): 'CI=7 python ...': aceito, e o CI=7 chega ao processo do teste (passou e feita com o código)",
+            rc == 0 and rec.ultimo(p, "v1", "pronto_passou") and rec.ultimo(p, "v1", "feita"), out + out2[-300:])
+    escrever(p, "backend/soma_mod.py", "")
+    escrever(p, "testes/pp.py", "import sys\nimport soma_mod\nsys.exit(0 if hasattr(soma_mod, 'soma') else 1)\n")
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v2", "--comando", f"PYTHONPATH=backend {PY} testes/pp.py",
+                    "--arquivo", "testes/pp.py", "--equipe", "codex")
+    rc2, out2 = rec.equipe(p, "codex", "Soma.", "v2", cenario=[{"escreve": "backend/soma_mod.py", "texto": CERTO}, {"fala": "ok"}, {"sai": 0}])
+    confere("M1 (12ª): 'PYTHONPATH=backend python ...' roda igual em todo sistema (vermelho antes, passou com o código)",
+            rc == 0 and "vermelho confirmado" in out and rec.ultimo(p, "v2", "feita"), out + out2[-300:])
+    # b) aspas simples
+    cmd_q = f"{PY} -c 'import os, sys; sys.exit(0 if os.path.isfile(\"backend/q.py\") else 1)'"
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v3", "--comando", cmd_q, "--equipe", "codex")
+    rc2, out2 = rec.equipe(p, "codex", "Q.", "v3", cenario=[{"escreve": "backend/q.py", "texto": "Q = 1\n"}, {"fala": "ok"}, {"sai": 0}])
+    confere("M1 (12ª): aspas simples ('python -c ...') rodam pelo kit sem shell: vermelho certo e passou com o código",
+            rc == 0 and "vermelho confirmado" in out and rec.ultimo(p, "v3", "feita"), out + out2[-300:])
+    if os.name == "nt":
+        rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v4", "--comando",
+                        f"{PY} -c 'print(1)' | findstr 1", "--equipe", "codex")
+        confere("M1 (12ª): aspas simples num comando que precisa do cmd (pipe) = recusado com 'use aspas duplas'",
+                rc == 1 and "aspas duplas" in out and not (p / ".bspa" / "testes-pronto" / "v4.json").exists(), out)
+        # c) atalho vazio da Loja (arquivo de 0 byte numa pasta WindowsApps)
+        wa = TMP / "WindowsApps"
+        wa.mkdir(parents=True, exist_ok=True)
+        (wa / "pyvazio-bspa.exe").write_bytes(b"")
+        rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v5", "--comando", "pyvazio-bspa testes/ci.py",
+                        "--equipe", "codex", extra={"PATH": str(wa) + os.pathsep + os.environ.get("PATH", "")})
+        confere("M1 (12ª): programa que é atalho vazio da Loja da Microsoft = não existe (recusado, sugere python)",
+                rc == 1 and "atalho vazio" in out and "python" in out and not (p / ".bspa" / "testes-pronto" / "v5.json").exists(), out)
+    # d) rede de segurança do vermelho: código do shell para "não encontrado"/"não executável" (127) no criar
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "v6", "--comando", f'{PY} -c "import sys; sys.exit(127)"',
+                    "--equipe", "codex")
+    confere("M1 (12ª): vermelho com o código do shell para 'comando não encontrado' (127; 9009 no Windows) = recusado no "
+            "criar, nada gravado", rc == 1 and "não existe neste computador" in out
+            and not (p / ".bspa" / "testes-pronto" / "v6.json").exists(), out)
+
+    # M2: script do npm num arquivo FORA da área da equipe, mudado pelo líder: com o líder, nunca devolvido
+    p = rec.projeto("AE")
+    fb = TMP / "npm-falso-12"
+    _programa_falso(fb, "npm", FAKE_NPM)
+    _programa_falso(fb, "yarn", FAKE_NPM)
+    env_npm = dict(sem_rede, PATH=str(fb) + os.pathsep + os.environ.get("PATH", ""))
+    escrever(p, "package.json", json.dumps({"name": "r", "scripts": {"test": f"{PY} frontend/a_teste.py"}}))
+    escrever(p, "frontend/a_teste.py", "import os, sys\nsys.exit(0 if os.path.isfile('frontend/a.js') else 1)\n")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "s1", "--comando", "npm test", "--arquivo", "frontend/a_teste.py",
+          "--equipe", "antigravity", extra=env_npm)
+    escrever(p, "package.json", json.dumps({"name": "r", "scripts": {"test": f"{PY} frontend/a_teste.py --coverage"}}))
+    rc, out = rodar("pronto", "conferir", "--pasta", p, extra=env_npm)
+    confere("M2 (12ª): 'pronto conferir' acusa o script mudado (sai 1, 'rode `pronto atualizar`')",
+            rc == 1 and "mudou depois do teste de pronto" in out and "pronto atualizar" in out, out)
+    rc, out = rec.equipe(p, "antigravity", "A.", "s1", env=env_npm,
+                         cenario=[{"escreve": "frontend/a.js", "texto": "x\n"}, {"fala": "ok"}, {"sai": 0}])
+    confere("M2 (12ª): script fora da área da equipe mudado pelo líder = pronto_com_lider, sem devolução e sem Fable",
+            rec.ultimo(p, "s1", "pronto_com_lider") and not rec.ultimo(p, "s1", "devolvida")
+            and not rec.ultimo(p, "s1", "pronto_falhou") and bspa._fable_checar(p) is None, out[-400:])
+    rc, out_t = rodar("tarefas", "--pasta", p)
+    rc_g, out_g = rodar("garantir", "--pasta", p, "--so", "pronto", extra=env_npm)
+    confere("M2 (12ª): tarefas e garantir mostram 'o script `test` de package.json mudou depois do teste de pronto: rode "
+            "`pronto atualizar`'; o garantir não manda para a entrega e não devolve",
+            "o script `test` de package.json mudou depois do teste de pronto" in out_t
+            and "o script `test` de package.json mudou depois do teste de pronto" in out_g
+            and "depois a entrega" not in out_g and not rec.ultimo(p, "s1", "devolvida"), out_t + out_g)
+    rc, out = rodar("pronto", "atualizar", "--pasta", p, "--tarefa-id", "s1", "--nota", "coverage", extra=env_npm)
+    rc2, out2 = rodar("pronto", "conferir", "--pasta", p, extra=env_npm)
+    confere("M2 (12ª): depois do 'pronto atualizar' o conferir fica limpo", rc == 0 and rc2 == 0, out + out2)
+
+    # B1: --prefix / --cwd: o package.json certo; forma que o kit não lê = recusada
+    escrever(p, "frontend/package.json", json.dumps({"name": "f", "scripts": {"test": f"{PY} a_teste.py"}}))
+    for k, cmd in enumerate(("npm --prefix frontend test", "npm -C frontend test", "yarn --cwd frontend test")):
+        rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", f"p{k}", "--comando", cmd, "--equipe", "antigravity",
+                        extra=env_npm)
+        arq = p / ".bspa" / "testes-pronto" / f"p{k}.json"
+        sc = (json.loads(arq.read_text(encoding="utf-8")).get("scripts") or [{}]) if arq.is_file() else [{}]
+        confere(f"B1 (12ª): '{cmd}' guarda o script de frontend/package.json (não o da raiz)",
+                rc == 0 and sc[0].get("arquivo") == "frontend/package.json" and "a_teste.py" in sc[0].get("texto", "")
+                and "--coverage" not in sc[0].get("texto", ""), (out, sc))
+    rc, out = rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "p9", "--comando", "npm --workspace frontend test",
+                    "--equipe", "antigravity", extra=env_npm)
+    confere("B1 (12ª): forma que o kit não lê (--workspace) = recusada pedindo 'cd PASTA && npm test'",
+            rc == 1 and "cd PASTA" in out and not (p / ".bspa" / "testes-pronto" / "p9.json").exists(), out)
+
+    # B2: janela viva longa: só é dúvida o que mudou depois de a janela abrir
+    import time as _t
+    escrever(p, "frontend/antes.js", "x\n")
+    antes = _t.time()
+    agora = [(None, {"inicio": antes + 60})]
+    passado = [(None, {"inicio": antes - 60})]
+    confere("B2 (12ª): arquivo escrito ANTES de a janela abrir não vira dúvida (como sempre); depois, vira",
+            bspa._depois_da_janela(p, "frontend/antes.js", agora) is False
+            and bspa._depois_da_janela(p, "frontend/antes.js (novo)", passado) is True
+            and bspa._depois_da_janela(p, "frontend/antes.js", []) is False)
+
+    # B3: erro interno no passo de testes de pronto do garantir = erro do kit, sai 1, não manda para a entrega
+    p = rec.projeto("AE")
+    escrever(p, ".bspa/testes-pronto/e1.json", json.dumps({"tarefa_id": "e1", "comandos": ["exit 0"], "arquivos": {},
+                                                           "configs": ["quebrado"]}))
+    rc, out = rodar("garantir", "--pasta", p, "--so", "pronto")
+    confere("B3 (12ª): erro interno nos testes de pronto do garantir: passo 'erro', sai 1, erro_580 e sem 'entrega'",
+            rc == 1 and "erro do kit" in out and "depois a entrega" not in out and "não siga para a entrega" in out
+            and eventos(p, "erro_580"), out)
+
+    # B4: tarefas sem nenhuma tarefa com id ainda mostra as linhas para o líder
+    p = rec.projeto("AE")
+    teste_soma(p, "testes/b4.py", "backend/soma.py")
+    rodar("pronto", "criar", "--pasta", p, "--tarefa-id", "b4", "--comando", f"{PY} testes/b4.py", "--arquivo", "testes/b4.py",
+          "--equipe", "codex")
+    escrever(p, "testes/b4.py", (p / "testes" / "b4.py").read_text(encoding="utf-8") + "# à mão\n")
+    rodar("pronto", "conferir", "--pasta", p)
+    rc, out = rodar("tarefas", "--pasta", p)
+    confere("B4 (12ª): 'tarefas' sem tarefa com id mostra 'Para o líder: teste de pronto editado sem `pronto atualizar`'",
+            "Nenhuma tarefa com id" in out and "Para o líder: teste de pronto editado" in out, out)
+
+
 def main():
     for t in (t1_planejar, t2_testes_primeiro, t3_lint_fim_da_equipe, t4_garantir, t5_triagem_devolver, t6_entrega,
               t7_operar, t8_agente_unico, t9_silencio_ingles, t10_contrato_antigo, t11_ajustes, t12_auditoria9,
-              t13_auditoria10, t14_auditoria11):
+              t13_auditoria10, t14_auditoria11, t15_auditoria12):
         try:
             t()
         except Exception as exc:  # noqa: BLE001

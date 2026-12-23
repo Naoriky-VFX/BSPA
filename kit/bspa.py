@@ -1338,14 +1338,17 @@ def _equipe_aqui(args, pasta, criados):
         arts, mudou_kit = _janelas_kit(pasta, hora_inicio)
         # O líder trabalha ao mesmo tempo na área dele (testes, contratos): mudança ali não é culpa da equipe.
         # Fica anotada à parte, sem acusar ninguém, para o líder conferir.
-        fora_bruto = trava.mudados_fora(ignorar + [contrato["areas"].get("claude") or []])
-        do_lider = [f for f in trava.mudados_fora(ignorar) if f not in fora_bruto and _rel_norm(_rel_item(f)) not in arts]
+        # uma varredura só (12ª, desempenho): o que é da área do líder sai da mesma lista
+        todos_fora = trava.mudados_fora(ignorar)
+        area_lider = contrato["areas"].get("claude") or []
+        fora_bruto = [f for f in todos_fora if not _na_area(_rel_item(f), area_lider)]
+        do_lider = [f for f in todos_fora if f not in fora_bruto and _rel_norm(_rel_item(f)) not in arts]
         fora, duvida = [], []
         for item in fora_bruto:
             chave = _rel_norm(_rel_item(item))
             if chave in arts:
                 continue                                   # (a) artefato do kit
-            if not trava.em_contratos(_rel_item(item)) and (chave in mudou_kit or abertas):
+            if not trava.em_contratos(_rel_item(item)) and (chave in mudou_kit or _depois_da_janela(pasta, item, abertas)):
                 duvida.append(item)                        # (b) mudou durante a janela do kit: o líder confere
                 continue
             fora.append(item)                              # (c)/(d) como sempre
@@ -1786,7 +1789,8 @@ def _estado_tarefas(linhas, silencio_seg=None):
             det = str(l.get("detalhe", ""))
             t.update(estado="livre", equipe=l.get("equipe", t["equipe"]), hora=l.get("hora", ""),
                      detalhe=det if det.startswith(prefixo) else prefixo + det)
-        elif ev in ("pronto_passou", "pronto_falhou", "pronto_sem_teste", "pronto_sem_ferramenta", "pronto_erro"):
+        elif ev in ("pronto_passou", "pronto_falhou", "pronto_sem_teste", "pronto_sem_ferramenta", "pronto_erro",
+                    "pronto_com_lider"):
             t["pronto"] = ev[len("pronto_"):]       # 5.8.0: último resultado do teste de pronto desta tarefa
     boot = _hora_boot()
     for t in tarefas.values():
@@ -1811,6 +1815,7 @@ def tasks_run(args):
     if not tarefas:
         print(tr("Nenhuma tarefa com id no registro (.bspa/registro.jsonl). Use equipe --tarefa-id N.",
                  "No task with an id in the log (.bspa/registro.jsonl). Use equipe --tarefa-id N."))
+        _linhas_lider_tarefas(pasta)                 # B4 (12ª): as linhas para o líder saem mesmo sem tarefa com id
         return 0
     prontos = _prontos_registrados(pasta)
     for tid in tarefas:   # na ordem em que apareceram no registro
@@ -1848,6 +1853,12 @@ def _linhas_lider_tarefas(pasta):
     for f in fora_reg[-5:]:
         print(tr("Para o líder: teste de pronto editado sem `pronto atualizar` (voltou o original): ",
                  "For the leader: done test edited without `pronto atualizar` (original back): ") + f)
+    if (Path(pasta) / PASTA_BSPA / "testes-pronto").is_dir():
+        try:
+            for f in _mod580("bspa_pronto").fixos_fora(pasta, en=EN):
+                print(tr("Para o líder: ", "For the leader: ") + f)
+        except Exception as exc:
+            _erro580(pasta, "tarefas_fixos", exc)
 
 
 # ---- devolver: o motivo da reprovação fica gravado no projeto (19/12, sugestão do XY Inflection no dev.to) ---------
@@ -2364,6 +2375,11 @@ def _texto_area(area, contratos, versao):
             f"essa parte). Não escreva fora da sua área: o kit desfaz na hora qualquer edição fora dela.")
 
 
+def _ler_bytes(caminho):
+    with open(caminho, "rb") as f:
+        return f.read()
+
+
 class _Trava:
     """Trava de escrita: guarda, ANTES de a IA rodar, uma cópia dos arquivos que não são da equipe. Quando a IA
     reporta uma edição fora da área (ou na pasta de contratos), volta o conteúdo do início ou apaga o arquivo novo.
@@ -2392,10 +2408,10 @@ class _Trava:
             if self.permitido(rel):
                 continue
             try:
-                st = p.stat()
+                st = os.stat(p)
                 self.marcas[_rel_norm(rel)] = (rel, st.st_size, st.st_mtime_ns)
                 if st.st_size <= self.MAX_COPIA:
-                    self.copias[_rel_norm(rel)] = p.read_bytes()
+                    self.copias[_rel_norm(rel)] = _ler_bytes(p)
             except OSError:
                 continue
 
@@ -2405,8 +2421,11 @@ class _Trava:
             limite = int(os.environ.get("BSPA_TRAVA_MAX_ARQUIVOS") or self.MAX_ARQUIVOS)
         except ValueError:
             limite = self.MAX_ARQUIVOS
-        for raiz, pastas, nomes in os.walk(self.pasta):
+        base = str(self.pasta)
+        corte = len(base.rstrip("\\/")) + 1
+        for raiz, pastas, nomes in os.walk(base):
             pastas[:] = [d for d in pastas if d not in _VigiaCodigo.PULAR]
+            prefixo = raiz[corte:].replace("\\", "/") if len(raiz) >= corte else ""
             for nome in nomes:
                 if nome in _VigiaCodigo.PULAR_ARQ or nome.startswith(".coverage."):
                     continue
@@ -2414,8 +2433,8 @@ class _Trava:
                 if n > limite:
                     self.incompleta = True
                     return
-                p = Path(raiz) / nome
-                yield p.relative_to(self.pasta).as_posix(), p
+                # caminho em texto (12ª, desempenho): Path.relative_to em milhares de arquivos pesava
+                yield (f"{prefixo}/{nome}" if prefixo else nome), os.path.join(raiz, nome)
 
     def em_contratos(self, rel):
         return _casa(rel, self.contratos)
@@ -2458,7 +2477,7 @@ class _Trava:
                 return tr("sem cópia: confira à mão (nada apagado)", "no copy: check by hand (nothing deleted)")
         if chave in self.copias:
             try:
-                if not p.is_file() or p.read_bytes() != self.copias[chave]:
+                if not p.is_file() or _ler_bytes(p) != self.copias[chave]:
                     p.parent.mkdir(parents=True, exist_ok=True)
                     p.write_bytes(self.copias[chave])
                 return tr("restaurado", "restored")
@@ -2530,11 +2549,11 @@ class _Trava:
                 mudados.append(rel + tr(" (novo)", " (new)"))
                 continue
             try:
-                st = p.stat()
+                st = os.stat(p)
             except OSError:
                 continue
             if chave in self.copias:
-                if st.st_size != self.marcas[chave][1] or p.read_bytes() != self.copias[chave]:
+                if st.st_size != self.marcas[chave][1] or _ler_bytes(p) != self.copias[chave]:
                     mudados.append(rel)
             elif (st.st_size, st.st_mtime_ns) != self.marcas[chave][1:]:
                 mudados.append(rel)
@@ -3150,6 +3169,17 @@ def _janelas_kit(pasta, desde=""):
             for x in l.get("mudou") or l.get("arquivos") or []:
                 mudou.setdefault(_rel_norm(x), str(l.get("origem") or "kit"))
     return arts, mudou
+
+
+def _depois_da_janela(pasta, item, abertas):
+    """B2 (12ª): com janela do kit ainda viva, só é dúvida o que mudou DEPOIS de a janela mais antiga abrir."""
+    if not abertas:
+        return False
+    inicio = min(float(dd.get("inicio") or 0) for _, dd in abertas)
+    try:
+        return (Path(pasta) / _rel_item(item)).stat().st_mtime >= inicio - 1
+    except OSError:
+        return False                       # apagado: não dá para saber quando; como sempre
 
 
 def _rel_item(item):
@@ -7718,7 +7748,8 @@ CONF_MUDANCA = 0.8        # triagem: "mudança" só desvia a devolução com con
 PONTOS_MUDANCA = 4.0      # ... e pelo menos 4 pontos de mudança (um "adicionar" solto num defeito não basta)
 CAMPOS_580 = {"tipo": {"forcar": {}, "limites": {}}, "carga": {"url": "", "comando": ""},
               "operar": {"logs": [], "github": False}, "garantir": {"complexidade": 15, "complexidade_falha": 30}}
-SIT_EN = {"passou": "passed", "falhou": "failed", "aviso": "warning", "pulado": "skipped", "desligado": "off"}
+SIT_EN = {"passou": "passed", "falhou": "failed", "aviso": "warning", "pulado": "skipped", "desligado": "off",
+          "erro": "kit error"}
 
 
 def _mod580(nome):
@@ -8186,6 +8217,13 @@ def _fim_equipe_580(pasta, ia, tid, area, registrar, trava):
             registrar("pronto_falhou", saida["falhou"][:300], relatorio=rp.get("relatorio") or None)
             _linha("erro", "✖", saida["falhou"][:300] + tr(" · a tarefa volta para a equipe (não conta como entregue).",
                                                           " · the task goes back to the team (not counted as delivered)."))
+        elif (rp.get("tarefas") or {}).get(bp._tid(tid)) == "com_lider" and sit == "aviso":
+            # M2 (12ª): o script/config do teste mudou num arquivo fora da área da equipe: a equipe não pode consertar.
+            # Mesmo tratamento do "sem ferramenta": registra, sem devolução e sem Fable; o líder roda pronto atualizar.
+            saida["pronto"] = "com_lider"
+            registrar("pronto_com_lider", rp.get("motivo", "")[:300])
+            _linha("cinza", "·", tr("Teste de pronto não rodou (para o líder): ", "Done test did not run (for the leader): ")
+                   + "; ".join(str(a.get("motivo") or "") for a in rp.get("achados") or [] if a.get("com_lider"))[:400])
         elif (rp.get("tarefas") or {}).get(bp._tid(tid)) == "sem_ferramenta" and sit == "aviso":
             # M5: o programa do teste não existe aqui. A equipe não pode consertar: não devolve e não chama o Fable.
             saida["pronto"] = "sem_ferramenta"
@@ -8285,6 +8323,12 @@ def _pronto_txt(estado, registrado):
                                                "(com o líder: pronto atualizar)", "did not run in the gate: the test program "
                                                "does not exist on this computer (for the leader: pronto atualizar)"),
                  "erro": tr("não rodou (erro do kit)", "did not run (kit error)"),
+                 "com_lider": tr("o script/configuração do teste mudou fora da área da equipe (com o líder: rode "
+                                 "`pronto atualizar`)", "the test script/config changed outside the team's area (for the "
+                                 "leader: run `pronto atualizar`)"),
+                 "com_lider_garantir": tr("não rodou no garantir: o script/configuração do teste mudou fora da área da "
+                                          "equipe (com o líder: rode `pronto atualizar`)", "did not run in the gate: the test "
+                                          "script/config changed outside the team's area (for the leader: run `pronto atualizar`)"),
                  "sem_ferramenta": tr("o programa do teste não existe neste computador (com o líder: pronto atualizar)",
                                       "the test program does not exist on this computer (for the leader: pronto atualizar)")}
         return tr(" | teste de pronto: ", " | done test: ") + nomes.get(estado, estado)
@@ -8583,7 +8627,10 @@ def _pronto_run(args):
         if defs:
             print(tr("Definição mexida (restaurada a original): ", "Definition changed (original restored): ") + ", ".join(defs))
             return 1
-        return 1 if fora_reg else 0
+        fixos = bp.fixos_fora(pasta, en=EN)            # M2 (12ª): script do npm / --config mudado depois do teste
+        for f in fixos:
+            print(f)
+        return 1 if (fora_reg or fixos) else 0
     if acao == "atualizar":
         if not _so_lider(acao):
             return 1
@@ -8689,7 +8736,12 @@ def _garantir_run(args):
     resultados = []
 
     def guardar(passo, r):
-        r = r if isinstance(r, dict) else {"situacao": "aviso", "motivo": tr("sem resultado", "no result")}
+        r = r if isinstance(r, dict) else {"situacao": "erro", "motivo": tr("sem resultado (erro do kit)",
+                                                                           "no result (kit error)")}
+        if r.get("erro_interno"):
+            # B3 (12ª): erro interno de um passo nunca vira "aviso" silencioso: o passo é "erro" e o garantir sai 1.
+            _erro580(pasta, f"garantir_{passo}", RuntimeError(str(r.get("motivo") or "")))
+            r = dict(r, situacao="erro")
         resultados.append((passo, r))
         return r
 
@@ -8698,8 +8750,10 @@ def _garantir_run(args):
             return guardar(passo, func())
         except Exception as exc:
             _erro580(pasta, f"garantir_{passo}", exc)
-            return guardar(passo, {"situacao": "aviso", "motivo": tr(f"não rodou ({type(exc).__name__})",
-                                                                      f"did not run ({type(exc).__name__})")})
+            return guardar(passo, {"situacao": "erro", "motivo": tr(f"não rodou: erro do kit ({type(exc).__name__}; veja "
+                                                                     f".bspa/erros-580.log e o evento erro_580)",
+                                                                     f"did not run: kit error ({type(exc).__name__}; see "
+                                                                     f".bspa/erros-580.log and the erro_580 event)")})
 
     # (0) tipo: segunda leitura, pelos arquivos (mantém o que o líder forçou e o pedido gravado)
     tipo = None
@@ -8767,6 +8821,14 @@ def _garantir_run(args):
                                      f"done tests: the test program does not exist on this computer (task(s) "
                                      f"{', '.join(sem_f)}); the leader changes it with pronto atualizar to a command that runs here"))
                 r = dict(r, achados=[a for a in r.get("achados") or [] if not (isinstance(a, dict) and a.get("sem_ferramenta"))])
+            com_l = [a for a in r.get("achados") or [] if isinstance(a, dict) and a.get("com_lider")]
+            if com_l:
+                # M2 (12ª): script/config mudado fora da área da equipe: com o líder, nunca devolvido à equipe.
+                for a in com_l:
+                    para_lider.append(tr(f"testes de pronto (tarefa {a.get('tarefa_id')}): ", f"done tests (task "
+                                         f"{a.get('tarefa_id')}): ") + str(a.get("motivo") or ""))
+                r = dict(r, achados=[a for a in r.get("achados") or [] if not (isinstance(a, dict) and a.get("com_lider"))])
+            if sem_f or com_l:
                 if not [a for a in r["achados"] if isinstance(a, dict) and not a.get("nota")]:
                     continue
         if r.get("situacao") != "falhou" or passo == "tipo":
@@ -8813,12 +8875,13 @@ def _garantir_run(args):
         para_lider.append(tr(f"{len(duvidas)} arquivo(s) mudaram fora das áreas enquanto o kit rodava testes: confira ",
                              f"{len(duvidas)} file(s) changed outside the areas while the kit was running tests: check ")
                           + ", ".join(duvidas[:20]))
-    sem_ferr = sorted(t for t, st in ((dict(resultados).get("pronto") or {}).get("tarefas") or {}).items() if st == "sem_ferramenta") \
+    sem_ferr = sorted(t for t, st in ((dict(resultados).get("pronto") or {}).get("tarefas") or {}).items() if st in ("sem_ferramenta", "com_lider")) \
         if dict(resultados).get("pronto") else []
     # Relatório, registro e o que o Opus faz em seguida
     plugins = list(dict.fromkeys(list(tipo.get("plugins_sugeridos") or [])))
     sits = [r.get("situacao") for p, r in resultados]
-    geral = "falhou" if "falhou" in sits else ("aviso" if "aviso" in sits else "passou")
+    com_erro = [p for p, r in resultados if r.get("situacao") == "erro"]
+    geral = "falhou" if ("falhou" in sits or com_erro) else ("aviso" if "aviso" in sits else "passou")
     md = [f"# {tr('Garantir', 'Gate')} · {_hora()}", "",
           tr(f"Situação geral: **{geral}**.", f"Overall: **{_sit_txt(geral)}**."), ""]
     for i, (passo, r) in enumerate(resultados):
@@ -8866,6 +8929,12 @@ def _garantir_run(args):
     if para_lider:
         print(tr("Para o líder resolver (sem equipe dona única, ou mudança de produto): ",
                  "For the leader (no single owner team, or a product change): ") + " | ".join(para_lider))
+    if com_erro:
+        print(tr(f"Próximo passo do Opus: o(s) passo(s) {', '.join(com_erro)} não rodaram (erro do kit): veja "
+                 f".bspa/erros-580.log, corrija e rode o garantir de novo; não siga para a entrega.",
+                 f"Opus's next step: step(s) {', '.join(com_erro)} did not run (kit error): see .bspa/erros-580.log, fix "
+                 f"it and run the gate again; do not go on to the delivery."))
+        return 1
     if geral == "falhou":
         print(tr("Próximo passo do Opus: tratar o que voltou (acima) e rodar o garantir de novo antes da revisão final.",
                  "Opus's next step: handle what came back (above) and run the gate again before the final review."))

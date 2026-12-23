@@ -55,7 +55,8 @@ def _seguro(func):
         except Exception as e:  # noqa: BLE001
             en = bool(k.get("en"))
             return _res("aviso", _t(f"o passo não terminou ({type(e).__name__}); fica para a revisão final",
-                                    f"the step did not finish ({type(e).__name__}); left for the final review", en))
+                                    f"the step did not finish ({type(e).__name__}); left for the final review", en),
+                        erro_interno=True)
     return envolta
 
 

@@ -67,7 +67,8 @@ def _seguro(padrao):
 
 
 def _erro_interno(exc, en=False):
-    return _res("aviso", _t(f"erro interno do módulo de pronto: {exc}", f"internal error in the done module: {exc}", en))
+    return _res("aviso", _t(f"erro interno do módulo de pronto: {exc}", f"internal error in the done module: {exc}", en),
+                erro_interno=True)
 
 
 def _agora():
@@ -300,7 +301,7 @@ def ambiente_sem_cache(base=None):
     return {"PYTHONDONTWRITEBYTECODE": "1", "PYTEST_ADDOPTS": addopts, "RUFF_NO_CACHE": "true"}
 
 
-def _executar(cmd, pasta, timeout, modo_teste=False, caminhos=()):
+def _executar(cmd, pasta, timeout, modo_teste=False, caminhos=(), env_extra=None, cwd=None):
     """5.8.0: roda um comando sem janela e sem entrada (texto = linha do shell; lista = argv).
     Devolve (codigo, saida, erro, problema), problema = '' | 'nao_encontrado' | 'timeout' | texto do erro.
     A saída vai para arquivo temporário: filho preso não trava a leitura. modo_teste (teste de pronto): a conferência
@@ -309,18 +310,24 @@ def _executar(cmd, pasta, timeout, modo_teste=False, caminhos=()):
     shell = isinstance(cmd, str)
     if shell and not modo_teste and not _existe_comando(_primeiro_token(cmd), pasta):
         return None, "", "", "nao_encontrado"
+    caminho_path = os.pathsep.join(list(caminhos) + [os.environ.get("PATH", "")]) if caminhos else None
     if not shell:
         cmd = [str(c) for c in cmd]
         if not cmd:
             return None, "", "", "nao_encontrado"
         exe = cmd[0]
         if not os.path.dirname(exe):
-            achado = shutil.which(exe)
+            busca = caminho_path if caminho_path else os.environ.get("PATH", "")
+            if os.name == "nt":
+                busca = str(cwd or pasta) + os.pathsep + busca      # o cmd acha programa na pasta atual
+            achado = shutil.which(exe, path=busca)
             if not achado:
                 return None, "", "", "nao_encontrado"
             cmd[0] = achado
-        elif not os.path.exists(exe) and not os.path.exists(os.path.join(str(pasta), exe)):
+        elif not os.path.exists(exe) and not os.path.exists(os.path.join(str(cwd or pasta), exe)):
             return None, "", "", "nao_encontrado"
+        elif not os.path.isabs(exe):
+            cmd[0] = os.path.join(str(cwd or pasta), exe)
     env = dict(os.environ)
     env.setdefault("PYTHONIOENCODING", "utf-8")
     env.update(ambiente_sem_cache(env))               # M3: o que o kit roda não deixa cache na raiz das equipes
@@ -329,10 +336,11 @@ def _executar(cmd, pasta, timeout, modo_teste=False, caminhos=()):
     env.setdefault("NPM_CONFIG_UPDATE_NOTIFIER", "false")
     if caminhos:
         env["PATH"] = os.pathsep.join(list(caminhos) + [env.get("PATH", "")])
+    env.update({str(k): str(v) for k, v in (env_extra or {}).items()})
     extra = {} if os.name == "nt" else {"start_new_session": True}
     with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
         try:
-            p = subprocess.Popen(cmd, cwd=str(pasta), shell=shell, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe,
+            p = subprocess.Popen(cmd, cwd=str(cwd or pasta), shell=shell, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe,
                                  env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), **extra)
         except (FileNotFoundError, NotADirectoryError):
             return None, "", "", "nao_encontrado"
@@ -450,17 +458,124 @@ def _dividir_shell(texto):
     return [x.strip() for x in partes if x.strip()]
 
 
-def _tokens(parte):
-    try:
-        toks = shlex.split(parte, posix=(os.name != "nt"))
-    except ValueError:
-        toks = parte.split()
-    toks = [t[1:-1] if len(t) >= 2 and t[0] == t[-1] and t[0] in "\"'" else t for t in toks]
-    while toks and re.match(r"^[A-Za-z_]\w*=", toks[0]):        # VAR=valor comando
-        toks.pop(0)
+def _tokens_env(parte):
+    """(ambiente, tokens) de uma parte: aspas simples e duplas valem igual em qualquer sistema; o VAR=valor do começo
+    (CI=1 npm test) vira ambiente do teste (12ª auditoria: o kit entende, em vez de deixar o cmd do Windows falhar)."""
+    toks, atual, aspa, tem = [], [], "", False
+    for ch in parte:                     # separa por espaço fora de aspas; aspas simples e duplas agrupam; sem escape
+        if aspa:
+            if ch == aspa:
+                aspa = ""
+            else:
+                atual.append(ch)
+        elif ch in "\"'":
+            aspa, tem = ch, True
+        elif ch.isspace():
+            if atual or tem:
+                toks.append("".join(atual))
+            atual, tem = [], False
+        else:
+            atual.append(ch)
+    if atual or tem:
+        toks.append("".join(atual))
+    env = {}
+    while toks and re.match(r"^[A-Za-z_]\w*=", toks[0]):
+        k, v = toks.pop(0).split("=", 1)
+        env[k] = v
     if len(toks) >= 2 and toks[0].lower() == "set" and "=" in toks[1]:
-        return []
-    return toks
+        return env, []
+    return env, toks
+
+
+def _tokens(parte):
+    return _tokens_env(parte)[1]
+
+
+_RE_SO_SHELL = re.compile(r"[|<>`^()%$*?]|(?<!&)&(?!&)")
+_SO_SHELL_PROG = {"echo", "exit", "set", "type", "dir", "copy", "del", "ver", "rem", "true", "false", "test", "[", ":",
+                  ".", "call", "if", "for", "start", "setlocal", "endlocal", "export", "source"}
+
+
+def _fora_de_aspas(texto):
+    """O texto sem o que está entre aspas (para achar operadores do shell)."""
+    saida, aspa = [], ""
+    for ch in texto:
+        if aspa:
+            if ch == aspa:
+                aspa = ""
+        elif ch in "\"'":
+            aspa = ch
+        else:
+            saida.append(ch)
+    return "".join(saida)
+
+
+def _plano(cmd):
+    """12ª auditoria (M1): o jeito de rodar o comando do teste. Lista de passos [(conector, env, argv, cwd)] quando o
+    kit roda sozinho, sem shell (a mesma leitura da análise: VAR=valor, aspas simples e duplas, cd, &&, ||, ;); None
+    quando precisa do shell (pipe, redirecionamento, variável, comando embutido do shell)."""
+    if isinstance(cmd, (list, tuple)):
+        return [(None, {}, [str(x) for x in cmd], ".")]
+    texto = str(cmd)
+    if _RE_SO_SHELL.search(_fora_de_aspas(texto).replace("||", " ").replace("&&", " ")):
+        return None
+    passos, cwd = [], "."
+    conector, i, atual, aspa, pedacos = None, 0, [], "", []
+    while i < len(texto):                      # divide guardando o conector de cada parte
+        ch = texto[i]
+        if aspa:
+            atual.append(ch)
+            if ch == aspa:
+                aspa = ""
+        elif ch in "\"'":
+            aspa = ch
+            atual.append(ch)
+        elif texto.startswith("&&", i) or texto.startswith("||", i):
+            pedacos.append((conector, "".join(atual)))
+            conector, atual = texto[i:i + 2], []
+            i += 1
+        elif ch == ";":
+            pedacos.append((conector, "".join(atual)))
+            conector, atual = ";", []
+        else:
+            atual.append(ch)
+        i += 1
+    pedacos.append((conector, "".join(atual)))
+    pend = None
+    for con, parte in pedacos:
+        if not parte.strip():
+            continue
+        env, toks = _tokens_env(parte)
+        if not toks:
+            return None
+        if toks[0].lower() in ("cd", "pushd", "chdir"):
+            alvo = [t for t in toks[1:] if t.lower() != "/d"]
+            if alvo:
+                cwd = os.path.normpath(os.path.join(cwd, alvo[0]))
+            pend = pend or con
+            continue
+        if _nome_prog(toks[0]) in _SO_SHELL_PROG:
+            return None
+        passos.append((pend or con, env, toks, cwd))
+        pend = None
+    return passos
+
+
+def _shell_problema(cmd):
+    """Comando que vai para o shell e que o cmd do Windows não roda como está escrito: 'aspas' (aspas simples) ou
+    'var' (VAR=valor no começo de uma parte). '' se nada."""
+    if isinstance(cmd, (list, tuple)) or os.name != "nt" or _plano(cmd) is not None:
+        return ""
+    texto, dupla = str(cmd), False
+    for ch in texto:
+        if ch == '"':
+            dupla = not dupla
+        elif ch == "'" and not dupla:
+            return "aspas"
+    for parte in _dividir_shell(texto):
+        if re.match(r"^\s*[A-Za-z_]\w*=", parte):
+            return "var"
+    return ""
 
 
 def _partes_cmd(cmd):
@@ -553,6 +668,18 @@ def _bin_local(pasta, cwd, nome):
     return False
 
 
+def _atalho_vazio(caminho):
+    """Alias de execução do Windows (WindowsApps\\python3.exe da Loja): arquivo de 0 byte / ponto de nova análise que
+    abre a Loja em vez de rodar. Conta como programa que não existe (12ª auditoria)."""
+    try:
+        if os.name != "nt" or not caminho or "windowsapps" not in str(caminho).lower():
+            return False
+        st = os.lstat(caminho)
+        return st.st_size == 0 or bool(getattr(st, "st_file_attributes", 0) & 0x400)
+    except OSError:
+        return False
+
+
 def _onde_programa(prog, base, raiz, cwd):
     """'ambiente' | 'projeto' | '' (não existe). Embutido do shell e variável = 'ambiente'."""
     if not prog or "=" in prog or "%" in prog or "$" in prog or prog.lower() in _EMBUTIDOS_SHELL:
@@ -569,6 +696,8 @@ def _onde_programa(prog, base, raiz, cwd):
         if achado:
             return "projeto"
     achado = shutil.which(prog)
+    if achado and _atalho_vazio(achado):
+        return ""
     if achado:
         return "projeto" if _dentro(achado, raiz) else "ambiente"
     return ""
@@ -580,6 +709,33 @@ _EMBUTIDOS_YARN = {"add", "install", "i", "remove", "rm", "upgrade", "up", "why"
                    "create", "help", "import", "licenses", "login", "logout", "owner", "policies", "tag", "team",
                    "version", "versions", "workspace", "workspaces", "node", "set", "plugin", "rebuild", "store",
                    "fetch", "patch", "prune", "root", "update", "setup", "env", "x"}
+
+
+_OPC_PASTA = {"npm": ("--prefix", "-C"), "yarn": ("--cwd",), "pnpm": ("-C", "--dir")}
+_OPC_SEM_SUPORTE = ("--workspace", "-w", "--workspaces", "-ws", "--filter", "-F", "--recursive", "-r")
+
+
+def _pasta_do_gerenciador(nome, toks):
+    """(pasta do --prefix/-C/--cwd/--dir ou '', tokens sem ela, entendeu?) — B1 da 12ª auditoria."""
+    if nome not in _OPC_PASTA:
+        return "", toks, True
+    saida, pasta, k = [toks[0]], "", 1
+    while k < len(toks):
+        t = toks[k]
+        chave = t.split("=", 1)[0]
+        if chave in _OPC_SEM_SUPORTE:
+            return "", toks, False
+        if chave in _OPC_PASTA[nome]:
+            if "=" in t:
+                pasta = t.split("=", 1)[1]
+            elif k + 1 < len(toks):
+                pasta, k = toks[k + 1], k + 1
+            else:
+                return "", toks, False
+        else:
+            saida.append(t)
+        k += 1
+    return pasta, saida, True
 
 
 def _script_de(nome, toks):
@@ -661,13 +817,23 @@ def _analisar(pasta, cmds):
             an["faltam_ferramentas"].append(chave)
 
     for c in cmds:
+        prob = _shell_problema(c)
+        if prob == "aspas":
+            faltou(_t("aspas simples não funcionam no cmd do Windows: use aspas duplas", "single quotes do not work in "
+                      "the Windows cmd: use double quotes", False) + f" ({_mostrar_cmd(c)})")
+        elif prob == "var":
+            faltou(_t("VAR=valor no meio de um comando com pipe/redirecionamento não roda no cmd do Windows: use "
+                      "`set VAR=valor&& comando` ou tire o pipe", "VAR=value inside a command with pipe/redirection does "
+                      "not run in the Windows cmd", False) + f" ({_mostrar_cmd(c)})")
         for toks, cwd in _partes_cmd(c):
             prog, base = toks[0], pasta / cwd
             nome = _nome_prog(prog)
             onde = _onde_programa(prog, base, pasta, cwd)
             an["ferramentas"][f"prog:{prog}"] = onde or an["ferramentas"].get(f"prog:{prog}", "")
             if not onde:
-                faltou(prog, f"prog:{prog}")
+                achado = shutil.which(prog)
+                faltou(f"{prog} (atalho vazio da Loja da Microsoft; use `python`)" if _atalho_vazio(achado) else prog,
+                       f"prog:{prog}")
                 continue
             if _eh_python(prog) and _modulo_m(toks):
                 mod = _modulo_m(toks)
@@ -687,9 +853,17 @@ def _analisar(pasta, cmds):
                         faltou(f"npx {pacote} (não instalado no projeto nem no PATH; o kit não baixa nada)",
                                f"npx:{pacote_bin}")
             elif nome in ("npm", "yarn", "pnpm"):
-                script = _script_de(nome, toks)
+                pasta_g, toks_g, entendeu = _pasta_do_gerenciador(nome, toks)
+                if not entendeu:
+                    faltou(f"{' '.join(toks)} (forma que o kit não lê; use `cd PASTA && {nome} test`)")
+                    continue
+                script = _script_de(nome, toks_g)
                 if script:
-                    arq = _package_json(pasta, base)
+                    if pasta_g:
+                        base_g = Path(base) / pasta_g
+                        arq = base_g / "package.json" if (base_g / "package.json").is_file() else None
+                    else:
+                        arq = _package_json(pasta, base)
                     scripts = _ler_scripts(arq) if arq else {}
                     if script in scripts:
                         if "no test specified" in scripts[script].lower():
@@ -813,8 +987,35 @@ def criar(pasta, tarefa_id, comando, descricao="", arquivos=(), equipe="", autor
                 relatorio=arq.relative_to(pasta).as_posix(), teste=dados)
 
 
-def _fixos_mudados(pasta, dados, en):
-    """Script do package.json e arquivo de configuração que o teste roda, guardados na definição: mudaram?"""
+def _da_equipe(pasta, rel, equipe):
+    """O arquivo é da área da equipe da tarefa (pelo contrato), fora de contratos/? (M2 da 12ª auditoria)"""
+    if not equipe:
+        return False
+    try:
+        dados = json.loads((Path(pasta) / PASTA_BSPA / "contrato.json").read_text(encoding="utf-8-sig"))
+        contratos = str(dados.get("contratos") or "contratos/")
+    except (OSError, ValueError, AttributeError):
+        contratos = "contratos/"
+    area = _areas_contrato(pasta).get(str(equipe).lower()) or []
+    return bool(area) and _na_area(rel, area) and not _casa(rel, contratos)
+
+
+def fixos_fora(pasta, en=False):
+    """Linhas 'o script/config do teste mudou depois do teste de pronto' de todas as tarefas (pronto conferir)."""
+    linhas = []
+    for tid in _ids_registrados(pasta):
+        try:
+            d = _ler_teste(Path(pasta), tid) or {}
+        except ValueError:
+            continue
+        for m in _fixos_mudados(pasta, d, en, para_lider=True):
+            linhas.append(f"{tid}: {m}")
+    return linhas
+
+
+def _fixos_mudados(pasta, dados, en, para_lider=False):
+    """Script do package.json e arquivo de configuração que o teste roda, guardados na definição: mudaram?
+    Sem para_lider: [(texto, arquivo é da equipe da tarefa?)]; com para_lider: textos para o líder."""
     saida = []
     for s in dados.get("scripts") or []:
         if not isinstance(s, dict) or not s.get("arquivo"):
@@ -822,16 +1023,27 @@ def _fixos_mudados(pasta, dados, en):
         atual = _ler_scripts(Path(pasta) / s["arquivo"]).get(str(s.get("script")))
         if atual != s.get("texto"):
             como = _t("foi apagado", "was deleted", en) if atual is None else _t("foi alterado", "was changed", en)
-            saida.append(_t(f"o script `{s.get('script')}` do {s['arquivo']} {como} depois que o teste de pronto foi "
-                            f"criado (era: {s.get('texto')}); volte o script (o líder muda com pronto atualizar)",
-                            f"the `{s.get('script')}` script in {s['arquivo']} {como} after the done test was created "
-                            f"(it was: {s.get('texto')}); put the script back (the leader changes it with pronto atualizar)", en))
+            if para_lider or not _da_equipe(pasta, s["arquivo"], dados.get("equipe")):
+                saida.append((_t(f"o script `{s.get('script')}` de {s['arquivo']} mudou depois do teste de pronto: rode "
+                                 f"`pronto atualizar`", f"the `{s.get('script')}` script in {s['arquivo']} changed after "
+                                 f"the done test: run `pronto atualizar`", en), False))
+                continue
+            saida.append((_t(f"o script `{s.get('script')}` do {s['arquivo']} {como} depois que o teste de pronto foi "
+                             f"criado (era: {s.get('texto')}); volte o script (o líder muda com pronto atualizar)",
+                             f"the `{s.get('script')}` script in {s['arquivo']} {como} after the done test was created "
+                             f"(it was: {s.get('texto')}); put the script back (the leader changes it with pronto atualizar)", en), True))
     for rel, h in sorted((dados.get("configs") or {}).items()):
         if _sha256(Path(pasta) / rel) != h:
-            saida.append(_t(f"o arquivo de configuração {rel}, citado no comando do teste, mudou depois que o teste de "
-                            f"pronto foi criado; volte o arquivo (o líder muda com pronto atualizar)",
-                            f"the config file {rel}, named in the test command, changed after the done test was "
-                            f"created; put it back (the leader changes it with pronto atualizar)", en))
+            if para_lider or not _da_equipe(pasta, rel, dados.get("equipe")):
+                saida.append((_t(f"o arquivo de configuração {rel} mudou depois do teste de pronto: rode `pronto atualizar`",
+                                 f"the config file {rel} changed after the done test: run `pronto atualizar`", en), False))
+                continue
+            saida.append((_t(f"o arquivo de configuração {rel}, citado no comando do teste, mudou depois que o teste de "
+                             f"pronto foi criado; volte o arquivo (o líder muda com pronto atualizar)",
+                             f"the config file {rel}, named in the test command, changed after the done test was "
+                             f"created; put it back (the leader changes it with pronto atualizar)", en), True))
+    if para_lider:
+        return [t for t, _ in saida]
     return saida
 
 
@@ -846,6 +1058,29 @@ def _faltando_agora(pasta, cmd, dados):
     return amb, proj
 
 
+def _executar_teste(cmd, pasta, timeout, caminhos):
+    """Roda o comando do teste pelo plano (sem shell: VAR=valor e aspas valem igual em todo sistema) ou, se precisa
+    do shell, pela linha do shell. Conectores: && (só se o anterior passou), || (só se falhou), ; (sempre)."""
+    plano = _plano(cmd)
+    if plano is None:
+        return _executar(cmd, pasta, timeout, modo_teste=True, caminhos=caminhos)
+    fim = time.time() + max(0.1, float(timeout or 600))
+    codigo, saidas, erros, problema = 0, [], [], ""
+    for con, env, argv, cwd in plano:
+        if (con == "&&" and codigo != 0) or (con == "||" and codigo == 0):
+            continue
+        resta = fim - time.time()
+        if resta <= 0:
+            return None, "\n".join(saidas), "\n".join(erros), "timeout"
+        codigo, out, err, problema = _executar(argv, pasta, resta, modo_teste=True, caminhos=caminhos, env_extra=env,
+                                               cwd=Path(pasta) / cwd)
+        saidas.append(out or "")
+        erros.append(err or "")
+        if problema:
+            break
+    return codigo, "\n".join(x for x in saidas if x), "\n".join(x for x in erros if x), problema
+
+
 def _rodar_comandos(pasta, dados, timeout, en):
     """Roda cada comando do registro; devolve a lista de resultados. Regra única (11ª auditoria): saiu diferente de
     0 = não passou, seja qual for a mensagem; 'sem ferramenta' só pela conferência estática ANTES de rodar."""
@@ -853,8 +1088,11 @@ def _rodar_comandos(pasta, dados, timeout, en):
     cmds = _comandos(dados.get("comandos"))
     mudou = _fixos_mudados(pasta, dados, en)
     if mudou:
-        return [{"comando": " && ".join(_mostrar_cmd(c) for c in cmds), "codigo": None, "ok": False, "problema": "",
-                 "motivo": "; ".join(mudou), "segundos": 0, "saida": ""}]
+        # M2 (12ª): arquivo da área da equipe = ela volta (falhou); fora da área dela = com o líder (não roda, não devolve)
+        do_lider = [t for t, da_equipe in mudou if not da_equipe]
+        return [{"comando": " && ".join(_mostrar_cmd(c) for c in cmds), "codigo": None, "ok": False,
+                 "problema": "com_lider" if do_lider else "", "motivo": "; ".join(do_lider or [t for t, _ in mudou]),
+                 "segundos": 0, "saida": ""}]
     for cmd in cmds:
         ini = time.time()
         amb, proj = _faltando_agora(pasta, cmd, dados)
@@ -873,7 +1111,7 @@ def _rodar_comandos(pasta, dados, timeout, en):
                           "segundos": 0, "saida": ""})
             continue
         cwds = [cwd for _, cwd in _partes_cmd(cmd)]
-        codigo, out, err, problema = _executar(cmd, pasta, timeout, modo_teste=True, caminhos=_dirs_bin(pasta, cwds))
+        codigo, out, err, problema = _executar_teste(cmd, pasta, timeout, _dirs_bin(pasta, cwds))
         if problema == "timeout":
             motivo = _t(f"passou do tempo limite ({timeout} s) e foi encerrado", f"exceeded the time limit ({timeout} s) and was stopped", en)
         elif problema:
@@ -902,6 +1140,14 @@ def vermelho(pasta, tarefa_id, timeout=600, en=False):
         return _res("pulado", _t(f"sem teste de pronto registrado para a tarefa {tid}.", f"no done test registered for task {tid}.", en))
     res = _rodar_comandos(pasta, dados, timeout, en)
     rel = _arq_teste(pasta, tid).relative_to(pasta).as_posix()
+    nao_roda = [r for r in res if r.get("codigo") in ((9009, 126, 127) if os.name == "nt" else (126, 127))]
+    if nao_roda:
+        # 12ª auditoria (M1): código do próprio shell ("não é reconhecido"/"não encontrado"/"não executável"), antes de
+        # existir código da equipe: o comando não roda aqui. Só no criar/atualizar; depois nada é reclassificado.
+        for r in nao_roda:
+            r["problema"] = "nao_encontrado"
+            r["motivo"] = _t(f"o comando não roda neste computador (o shell saiu com {r['codigo']})",
+                             f"the command does not run on this computer (the shell exited with {r['codigo']})", en)
     if any(r["problema"] == "nao_encontrado" for r in res):
         estado, sit = "indefinido", "aviso"
         motivo = _t("não deu para confirmar o vermelho: comando do teste não encontrado.",
@@ -987,7 +1233,8 @@ def rodar(pasta, tarefa_id=None, timeout=600, en=False):
         res = _rodar_comandos(pasta, dados, timeout, en)
         ok = all(r["ok"] for r in res) and not violados
         sem_ferr = not ok and not violados and any(r["problema"] == "nao_encontrado" for r in res)
-        tarefas[tid] = "passou" if ok else ("sem_ferramenta" if sem_ferr else "falhou")
+        com_lider = not ok and not violados and any(r["problema"] == "com_lider" for r in res)
+        tarefas[tid] = "passou" if ok else ("com_lider" if com_lider else "sem_ferramenta" if sem_ferr else "falhou")
         for v in violados:
             achados.append({"tarefa_id": tid, "equipe": dados.get("equipe", ""), "arquivo": v["arquivo"],
                             "motivo": _t(f"arquivo de teste {v['problema']} depois da criação (contrato violado)",
@@ -996,23 +1243,28 @@ def rodar(pasta, tarefa_id=None, timeout=600, en=False):
             if not r["ok"]:
                 achados.append({"tarefa_id": tid, "equipe": dados.get("equipe", ""), "comando": r["comando"],
                                 "codigo": r["codigo"], "motivo": r["motivo"], "saida": r["saida"][-15:],
-                                "sem_ferramenta": r["problema"] == "nao_encontrado"})
+                                "sem_ferramenta": r["problema"] == "nao_encontrado", "com_lider": r["problema"] == "com_lider"})
         arq_r = Path(pasta) / PASTA_TESTES / f"{tid}.resultado.json"
         _gravar_json(arq_r, {"tarefa_id": tid, "situacao": tarefas[tid], "data": _agora(), "versao": dados.get("versao", 1),
                              "integro": not violados, "comandos": res})
         rels.append(arq_r.relative_to(pasta).as_posix())
     falhas = [t for t, s in tarefas.items() if s == "falhou"]
     sem_f = [t for t, s in tarefas.items() if s == "sem_ferramenta"]
+    com_l = [t for t, s in tarefas.items() if s == "com_lider"]
     txt_sem = _t(f"o programa do teste não existe neste computador (tarefa(s) {', '.join(sem_f)}): é com o líder, não "
                  f"com a equipe (pronto atualizar com um comando que rode aqui).",
                  f"the test program does not exist on this computer (task(s) {', '.join(sem_f)}): it is for the leader, "
                  f"not the team (pronto atualizar with a command that runs here).", en) if sem_f else ""
+    txt_lider = _t(f"script/configuração do teste mudou fora da área da equipe (tarefa(s) {', '.join(com_l)}): é com o "
+                   f"líder (pronto atualizar).", f"test script/config changed outside the team's area (task(s) "
+                   f"{', '.join(com_l)}): it is for the leader (pronto atualizar).", en) if com_l else ""
     if falhas:
         motivo = _t(f"teste de pronto não passou: tarefa(s) {', '.join(falhas)}.", f"done test did not pass: task(s) {', '.join(falhas)}.", en)
         motivo += (" " + txt_sem) if txt_sem else ""
+        motivo += (" " + txt_lider) if txt_lider else ""
         sit = "falhou"
-    elif sem_f:
-        motivo, sit = txt_sem, "aviso"
+    elif sem_f or com_l:
+        motivo, sit = " ".join(x for x in (txt_sem, txt_lider) if x), "aviso"
     else:
         motivo = _t(f"teste de pronto passou ({len(tarefas)} tarefa(s)).", f"done test passed ({len(tarefas)} task(s)).", en)
         sit = "passou"
